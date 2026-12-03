@@ -1051,3 +1051,130 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .sp-mobile-nav { display: grid; }
   .sp-toast { bottom: 136px; }
 }
+
+
+/* ============================================================================
+ * v3.1 Additions: Real Photo Card Overlays + 300% Bluetooth Volume Booster UI
+ * ============================================================================ */
+.sp-card-photo-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.sp-card-photo-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.05) 45%, rgba(0,0,0,0.82) 100%);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.sp-card-photo-badge {
+  align-self: flex-start;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.65);
+  color: #1ed760;
+  padding: 3px 7px;
+  border-radius: 999px;
+}
+
+.sp-card-photo-title {
+  font-size: 0.98rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+  line-height: 1.15;
+}
+
+.sp-detail-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+/* 300% Bluetooth Volume Booster Controls */
+.sp-boost-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sp-vol-pct {
+  font-size: 0.74rem;
+  font-weight: 800;
+  min-width: 40px;
+  text-align: center;
+  color: var(--muted);
+}
+.sp-vol-pct.boosted {
+  color: var(--accent);
+}
+
+.sp-bt-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(30, 200, 255, 0.14);
+  color: #1ec8ff;
+  border: 1px solid rgba(30, 200, 255, 0.4);
+  white-space: nowrap;
+}
+.sp-bt-btn.active {
+  background: #1ed760;
+  color: #000000;
+  border-color: #1ed760;
+}
+
+.sp-sheet-boost-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-top: 14px;
+}
+
+.sp-sheet-boost-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.sp-boost-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.sp-preset-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #232323;
+  color: var(--text);
+  border: 1px solid #383838;
+}
+.sp-preset-btn.active {
+  background: var(--accent);
+  color: #000000;
+  border-color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  #btnPlayerBoostMob { display: inline-flex !important; }
+}

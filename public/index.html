@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "3.0.0",
+    "softwareVersion": "3.1.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -113,7 +113,7 @@
             <div class="sp-apk-stats">
               <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
               <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.0.0</span>)</span>
+              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.1.0</span>)</span>
             </div>
             <div class="status-msg" id="downloadStatusMsg"></div>
           </div>
@@ -319,6 +319,7 @@
       </div>
       <button type="button" class="sp-act-btn" id="btnPlayerLike" title="Like">&#9825;</button>
       <button type="button" class="sp-act-btn" id="btnPlayerOffline" title="Save Offline">&#8595;</button>
+      <button type="button" class="sp-bt-btn hidden" id="btnPlayerBoostMob" title="Bluetooth 300% Volume Booster">300%</button>
     </div>
 
     <div class="sp-player-center">
@@ -338,7 +339,11 @@
 
     <div class="sp-player-right">
       <button type="button" class="sp-act-btn" id="btnOpenQueue" title="Taste Queue">Up Next</button>
-      <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="100" value="90" aria-label="Volume" />
+      <div class="sp-boost-box">
+        <button type="button" class="sp-bt-btn" id="btnOpenBoostModal" title="Bluetooth 300% Volume &amp; Bass Boost">BT Boost</button>
+        <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="300" value="100" aria-label="Volume up to 300%" />
+        <span class="sp-vol-pct" id="volPctLabel">100%</span>
+      </div>
       <button type="button" class="sp-act-btn" id="btnExpandSheet" title="Full Screen">&#9974;</button>
     </div>
   </div>
@@ -382,6 +387,24 @@
         <button type="button" class="sp-big-play" id="btnSheetPlayPause">&#9654;</button>
         <button type="button" class="sp-ctrl-btn" id="btnSheetNext">&#9197;</button>
         <button type="button" class="sp-ctrl-btn" id="btnSheetRepeat">&#8635;</button>
+      </div>
+      <div class="sp-sheet-boost-card">
+        <div class="sp-sheet-boost-head">
+          <span>Bluetooth &amp; Speaker Volume Booster</span>
+          <span class="sp-vol-pct" id="sheetVolPct">100%</span>
+        </div>
+        <div class="sp-seek-row">
+          <span>0%</span>
+          <input type="range" id="sheetVolBar" class="sp-range" min="0" max="300" value="100" aria-label="Mobile Volume Booster up to 300%" />
+          <span>300%</span>
+        </div>
+        <div class="sp-boost-presets">
+          <button type="button" class="sp-preset-btn" data-volpreset="100">100%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="150">150%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="200">200%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="300">300% BT Max</button>
+          <button type="button" class="sp-preset-btn" id="btnSheetBassToggle">Bass Boost: OFF</button>
+        </div>
       </div>
     </div>
   </div>
@@ -467,8 +490,42 @@
   <!-- TOAST -->
   <div class="sp-toast hidden" id="toastBar" role="status" aria-live="polite"></div>
 
-  <!-- HIDDEN AUDIO ENGINE -->
-  <audio id="audioEngine" preload="none"></audio>
+  
+  <!-- MODAL: BLUETOOTH 300%+ VOLUME & BASS BOOSTER -->
+  <div class="modal-backdrop hidden" id="boostModal" role="dialog" aria-modal="true" aria-label="Bluetooth Volume Booster">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Bluetooth 300% Volume Booster</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseBoostModal">Close</button>
+      </div>
+      <p class="modal-sub">
+        Bluetooth speaker, neckband ya earbuds connect hone par sound ko <strong>300%</strong> tak boost karein (built-in anti-distortion limiter ke saath).
+      </p>
+      <div class="sp-sheet-boost-head">
+        <span>Output Boost Level</span>
+        <span class="sp-vol-pct boosted" id="modalVolPct">100%</span>
+      </div>
+      <div class="sp-seek-row">
+        <span>0%</span>
+        <input type="range" id="modalVolBar" class="sp-range" min="0" max="350" value="100" aria-label="Bluetooth Volume Booster up to 350%" />
+        <span>350%</span>
+      </div>
+      <div class="sp-boost-presets">
+        <button type="button" class="sp-preset-btn" data-volpreset="100">Normal (100%)</button>
+        <button type="button" class="sp-preset-btn" data-volpreset="175">Loud (175%)</button>
+        <button type="button" class="sp-preset-btn" data-volpreset="250">Party (250%)</button>
+        <button type="button" class="sp-preset-btn" data-volpreset="300">Bluetooth 300%</button>
+        <button type="button" class="sp-preset-btn" data-volpreset="350">Max 350%</button>
+      </div>
+      <div class="sp-boost-presets">
+        <button type="button" class="btn btn-secondary" id="btnModalBassToggle">Bluetooth Bass Boost: OFF</button>
+      </div>
+      <div class="status-msg" id="boostStatusMsg">Smart Limiter Active: Prevents speaker crackling at 200%-350%.</div>
+    </div>
+  </div>
+
+  <!-- HIDDEN AUDIO ENGINE (CORS enabled for 300% Web Audio Boost) -->
+  <audio id="audioEngine" crossorigin="anonymous" preload="none"></audio>
 
   <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="/security.js" defer></script>

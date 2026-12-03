@@ -1,13 +1,6 @@
-/* ============================================================================
- * Sandify v3 Service Worker (sw.js)
- *  - Registered ONLY on HTTPS
- *  - Caches public app shell so app opens smoothly in Airplane Mode / Offline
- *  - NEVER caches Admin Portal, auth/login/OTP/user endpoints, POST requests,
- *    API responses, Authorization headers, or audio streams (stored in IndexedDB).
- * ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v3';
+const CACHE_NAME = 'sandify-shell-v3-1';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -67,7 +60,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (isForbiddenToCache(event.request, url)) return;
 
-  // Network-first for HTML/JS/CSS with offline cache fallback so updates arrive quickly
   event.respondWith(
     fetch(event.request)
       .then((response) => {
