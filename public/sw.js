@@ -1,18 +1,19 @@
 /* ============================================================================
- * Sandify v2 Service Worker (sw.js)
+ * Sandify v3 Service Worker (sw.js)
  *  - Registered ONLY on HTTPS
- *  - Caches ONLY public static app shell assets
+ *  - Caches public app shell so app opens smoothly in Airplane Mode / Offline
  *  - NEVER caches Admin Portal, auth/login/OTP/user endpoints, POST requests,
- *    API responses, Authorization headers, or external audio streams.
+ *    API responses, Authorization headers, or audio streams (stored in IndexedDB).
  * ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v2';
+const CACHE_NAME = 'sandify-shell-v3';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/security.js',
+  '/offline-db.js',
   '/app.js',
   '/manifest.json',
   '/icons/icon-192.png',
@@ -66,16 +67,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (isForbiddenToCache(event.request, url)) return;
 
+  // Network-first for HTML/JS/CSS with offline cache fallback so updates arrive quickly
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
+    fetch(event.request)
+      .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(event.request).then((c) => c || caches.match('/index.html')))
   );
 });

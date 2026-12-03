@@ -1,13 +1,13 @@
 {
   "name": "Sandify \u2014 Your Music, Your Wave",
   "short_name": "Sandify",
-  "description": "Free music streaming web app and official Android APK with daily auto-updated tracks, 1000+ song Spotify playlist import, and lifetime free account unlock.",
+  "description": "Spotify-style free music streaming web app and Android APK with Offline mode, Taste Auto-Play, weekly Sandify Auto-Playlist, and 1000+ Spotify playlist import.",
   "start_url": "/index.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0f14",
-  "theme_color": "#0b0f14",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "categories": [
     "music",
     "entertainment"

@@ -2,24 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sandify — Free Music Streaming App &amp; Official Android APK Download</title>
-  <meta name="description" content="Download Sandify official Android APK or stream music online for free. 30-min daily guest listening, 1-tap free lifetime account, daily new songs, and 1000+ song Spotify playlist import." />
-  <meta name="keywords" content="Sandify, Sandify APK download, Sandify music app, free music player APK, import Spotify playlist" />
-  <meta name="theme-color" content="#0b0f14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sandify — Free Music Player, Offline Songs &amp; Official Android APK</title>
+  <meta name="description" content="Stream daily updated music on Sandify Web &amp; Android APK. Spotify-style interface, offline song downloads, taste-based auto-play, weekly Sandify auto-playlist, and 1000+ Spotify playlist import." />
+  <meta name="keywords" content="Sandify, Sandify APK download, Sandify music app, offline music player APK, import Spotify playlist" />
+  <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Sandify — Your Music, Your Wave (Official Android APK &amp; Web App)" />
-  <meta property="og:description" content="Stream daily updated music for free, import 1000+ song Spotify playlists, and download the official Sandify Android APK." />
+  <meta property="og:description" content="Spotify-style free music app with offline downloads, taste-based auto-play, and 1000+ Spotify playlist import." />
   <meta property="og:url" content="https://sandify-sandip2312.pages.dev/" />
   <meta property="og:image" content="https://sandify-sandip2312.pages.dev/assets/sandify-og-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Sandify Music App — Official APK Download" />
-  <meta name="twitter:description" content="Daily auto-updated tracks, Spotify playlist import, Lifetime Free ID." />
   <meta name="twitter:image" content="https://sandify-sandip2312.pages.dev/assets/sandify-og-banner.png" />
 
   <link rel="icon" type="image/png" href="/icons/favicon.png" />
@@ -35,201 +34,429 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "2.0.0",
+    "softwareVersion": "3.0.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
-    "description": "Free music streaming web app and Android APK with daily auto-updated tracks and Spotify playlist import.",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "INR"
-    }
+    "description": "Free music streaming web app and Android APK with offline downloads, taste auto-play, weekly Sandify auto-playlist, and Spotify playlist import.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
   }
   </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="/">
-        <img src="/icons/icon-192.png" alt="Sandify Logo" width="40" height="40" />
+  <!-- TOP BAR (Spotify Web Style) -->
+  <header class="sp-topbar">
+    <div class="sp-top-left">
+      <button type="button" class="sp-logo-btn" id="btnBrandHome" aria-label="Sandify Home">
+        <img src="/icons/icon-192.png" alt="Sandify" width="34" height="34" />
         <span>Sandify</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary Navigation">
-        <a href="#download">Download APK</a>
-        <a href="#explore">Daily Music</a>
-        <a href="#spotify-import">Spotify Import</a>
-        <a href="#library">My Library</a>
-        <button type="button" class="trial-chip" id="btnTrialChip">Guest: 30:00 left • Unlock Free</button>
-      </nav>
+      </button>
+      <span class="sp-offline-badge hidden" id="offlineStatusBadge">Offline Mode</span>
+    </div>
+
+    <div class="sp-top-center">
+      <button type="button" class="sp-home-circle active" id="btnTopHome" title="Home" aria-label="Home">&#8962;</button>
+      <form class="sp-search-pill" id="desktopSearchForm" autocomplete="off">
+        <span class="sp-search-icon">&#128269;</span>
+        <input type="text" id="desktopSearchInput" maxlength="100" placeholder="What do you want to play?" aria-label="What do you want to play?" />
+        <button type="button" class="sp-icon-circle" id="btnOpenImportTop" title="Import Spotify Playlist">&#8681;</button>
+      </form>
+    </div>
+
+    <div class="sp-top-right">
+      <button type="button" class="sp-pill-white" id="btnDownloadApkTop">Download APK</button>
+      <button type="button" class="sp-install-link hidden" id="btnInstallPwaTop">&#8595; Install App</button>
+      <button type="button" class="sp-trial-pill" id="btnTrialChip">30:00 left</button>
     </div>
   </header>
 
-  <main class="container">
-    <section class="hero" id="download">
-      <div class="hero-card">
-        <div>
-          <span class="pill" id="appNoticePill">Your Music, Your Wave • Official Android APK</span>
-          <h1>Stream Daily New Music &amp; Import 1000+ Song Spotify Playlists</h1>
-          <p>
-            Listen <strong>30 minutes/day without login</strong>, or create a <strong>100% Free Sandify ID</strong> in 10 seconds to unlock <strong>Lifetime Free Unlimited Music</strong>.
-            New trending songs update automatically every day with zero app updates.
-          </p>
-          <div class="cta-row">
-            <button type="button" class="btn btn-primary" id="btnDownloadApk">
-              Download Sandify APK (<span id="apkVersionBadge">v2.0.0</span>)
-            </button>
-            <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">
-              Unlock Lifetime Free ID
-            </button>
-            <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">
-              Install Web App (PWA)
-            </button>
+  <!-- MAIN WORKSPACE -->
+  <div class="sp-shell">
+    <!-- LEFT SIDEBAR: YOUR LIBRARY (Desktop) -->
+    <aside class="sp-sidebar" aria-label="Your Library">
+      <div class="sp-lib-head">
+        <div class="sp-lib-title">&#9776; Your Library</div>
+        <div class="sp-lib-actions">
+          <button type="button" class="sp-icon-circle" id="btnOpenCreatePlaylist" title="Create Playlist">+</button>
+          <button type="button" class="sp-icon-circle" id="btnOpenImportSidebar" title="Import from Spotify">&#8681;</button>
+        </div>
+      </div>
+      <div class="sp-lib-chips">
+        <button type="button" class="sp-chip active" data-libfilter="all">All</button>
+        <button type="button" class="sp-chip" data-libfilter="playlists">Playlists</button>
+        <button type="button" class="sp-chip" data-libfilter="offline">Offline</button>
+      </div>
+      <div class="sp-lib-list" id="sidebarLibraryList"></div>
+    </aside>
+
+    <!-- MAIN SCROLLABLE STAGE -->
+    <main class="sp-main" id="mainScroll">
+      <!-- VIEW 1: HOME (Exact Spotify Web & Mobile Feed) -->
+      <section id="viewHome">
+        <div class="sp-filter-row" role="tablist" aria-label="Home Categories">
+          <button type="button" class="sp-chip active" data-homefilter="all">All</button>
+          <button type="button" class="sp-chip" data-homefilter="music">Music</button>
+          <button type="button" class="sp-chip" data-homefilter="hindi">Hindi</button>
+          <button type="button" class="sp-chip" data-homefilter="punjabi">Punjabi</button>
+          <button type="button" class="sp-chip" data-homefilter="bhojpuri">Bhojpuri</button>
+          <button type="button" class="sp-chip" data-homefilter="focus">Focus</button>
+        </div>
+
+        <!-- Quick-Access 6-Card Grid (Sandify Auto-Playlist, Liked, Offline, Top Charts) -->
+        <div class="sp-quick-grid" id="homeQuickGrid"></div>
+
+        <!-- Sleek Official APK & Live Real-Time Counter Strip -->
+        <div class="sp-apk-strip">
+          <div class="sp-apk-info">
+            <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
+            <p>30 min/day free guest listening &bull; Create Free ID once for Lifetime Unlimited + Offline Songs</p>
+            <div class="sp-apk-stats">
+              <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
+              <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
+              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.0.0</span>)</span>
+            </div>
+            <div class="status-msg" id="downloadStatusMsg"></div>
           </div>
-
-          <div class="stats-grid" aria-live="polite">
-            <div class="stat-box">
-              <div class="stat-value" id="liveDownloadsCount">--</div>
-              <div class="stat-label">Verified APK Downloads</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-value" id="liveUsersCount">--</div>
-              <div class="stat-label">Lifetime Free Members</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-value" id="apkSizeValue">--</div>
-              <div class="stat-label">APK Package Size</div>
-            </div>
+          <div class="sp-apk-btns">
+            <button type="button" class="btn btn-primary" id="btnDownloadApk">Download APK</button>
+            <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
+            <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">Install App</button>
           </div>
-          <div class="status-msg" id="downloadStatusMsg"></div>
         </div>
 
-        <div class="hero-art">
-          <img src="/icons/icon-512.png" alt="Sandify App Icon" width="204" height="204" />
-          <div class="hero-meta">Android 8.0+ • Minimal Permissions • Zero Ad Trackers</div>
+        <!-- Shelf 1: Popular albums and singles -->
+        <div class="sp-section" data-section="music">
+          <div class="sp-section-head">
+            <h2>Popular albums and singles</h2>
+            <button type="button" class="sp-show-all" data-openquery="popular bollywood albums 2026" data-opentitle="Popular albums and singles">Show all</button>
+          </div>
+          <div class="sp-carousel" id="shelfPopularAlbums"></div>
+        </div>
+
+        <!-- Shelf 2: Recommended for you (Curated Regional & Mood Collections) -->
+        <div class="sp-section" data-section="music">
+          <div class="sp-section-head">
+            <h2>Recommended for you</h2>
+          </div>
+          <div class="sp-carousel" id="shelfRecommended"></div>
+        </div>
+
+        <!-- Shelf 3: Popular artists (Circular Spotify Artist Avatars) -->
+        <div class="sp-section" data-section="music">
+          <div class="sp-section-head">
+            <h2>Popular artists</h2>
+          </div>
+          <div class="sp-carousel" id="shelfPopularArtists"></div>
+        </div>
+
+        <!-- Shelf 4: Popular radio (Vibrant Spotify Radio Cards) -->
+        <div class="sp-section" data-section="music">
+          <div class="sp-section-head">
+            <h2>Popular radio</h2>
+          </div>
+          <div class="sp-carousel" id="shelfPopularRadio"></div>
+        </div>
+
+        <!-- Shelf 5: New releases for you (Daily Auto-Updated) -->
+        <div class="sp-section" data-section="music">
+          <div class="sp-section-head">
+            <h2>New releases for you</h2>
+            <button type="button" class="sp-show-all" data-openquery="latest hindi songs 2026" data-opentitle="New releases for you">Show all</button>
+          </div>
+          <div class="sp-carousel" id="shelfNewReleases"></div>
+        </div>
+
+        <!-- Shelf 6: Featured Charts & Best of 2026 -->
+        <div class="sp-section" data-section="charts">
+          <div class="sp-section-head">
+            <h2>Featured Charts &amp; Best of 2026</h2>
+          </div>
+          <div class="sp-carousel" id="shelfCharts"></div>
+        </div>
+
+        <!-- Shelf 7: Music for concentration -->
+        <div class="sp-section" data-section="focus">
+          <div class="sp-section-head">
+            <h2>Music for concentration</h2>
+            <button type="button" class="sp-show-all" data-openquery="lofi study concentration piano beats" data-opentitle="Music for concentration">Show all</button>
+          </div>
+          <div class="sp-carousel" id="shelfFocus"></div>
+        </div>
+
+        <!-- Shelf 8: Recents (Local Device History) -->
+        <div class="sp-section hidden" id="sectionRecents">
+          <div class="sp-section-head">
+            <h2>Recents</h2>
+          </div>
+          <div class="sp-carousel" id="shelfRecents"></div>
+        </div>
+
+        <!-- DPDP Privacy Bar & Legal Footer -->
+        <section class="dpdp-bar" aria-label="Privacy and DPDP Controls">
+          <div>
+            <strong>Privacy &amp; DPDP Act (India):</strong> Playlists, offline songs, and listening history stay privately on your own device. Zero third-party ad trackers.
+          </div>
+          <div class="sp-apk-btns">
+            <button type="button" class="btn btn-danger" id="btnClearLocalData">Clear Local Data</button>
+            <button type="button" class="btn btn-danger hidden" id="btnDeleteMyAccount">Delete My Account</button>
+          </div>
+        </section>
+
+        <footer class="sp-footer">
+          <div>&copy; 2026 Sandify. Official Web App &amp; Android APK.</div>
+          <div class="sp-footer-links">
+            <a href="/about.html">About</a>
+            <a href="/privacy.html">Privacy Policy</a>
+            <a href="/terms.html">Terms</a>
+            <a href="/dmca.html">DMCA</a>
+          </div>
+        </footer>
+      </section>
+
+      <!-- VIEW 2: SEARCH -->
+      <section id="viewSearch" class="hidden">
+        <div class="sp-panel-card">
+          <form id="mobileSearchForm" class="sp-form-row" autocomplete="off">
+            <input type="text" id="mobileSearchInput" class="sp-input" maxlength="100" placeholder="Search songs, artists, albums, Bhojpuri, Punjabi..." aria-label="Search music" />
+            <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
+          </form>
+          <div class="status-msg" id="searchStatusMsg">Type any song or singer name — playing a song auto-queues similar songs matching your taste!</div>
+        </div>
+        <div class="sp-track-table" id="searchResultsList"></div>
+      </section>
+
+      <!-- VIEW 3: PLAYLIST / ARTIST / RADIO / SANDIFY AUTO-PLAYLIST DETAIL -->
+      <section id="viewPlaylist" class="hidden">
+        <button type="button" class="btn btn-secondary" id="btnBackFromDetail">&larr; Back</button>
+        <div class="sp-detail-hero">
+          <div class="sp-detail-cover thumb-sandify" id="detailCoverBox">S</div>
+          <div class="sp-detail-meta">
+            <div class="sp-detail-type" id="detailType">PLAYLIST</div>
+            <h1 class="sp-detail-title" id="detailTitle">Sandify</h1>
+            <p class="sp-detail-desc" id="detailDesc">Auto-generated from songs you play 4+ times in a week.</p>
+          </div>
+        </div>
+        <div class="sp-detail-actions">
+          <button type="button" class="sp-big-play" id="btnDetailPlayAll" title="Play All">&#9654;</button>
+          <button type="button" class="btn btn-secondary" id="btnDetailShuffle">Shuffle</button>
+          <button type="button" class="btn btn-secondary" id="btnDetailSaveOffline">&#8595; Save Offline</button>
+          <button type="button" class="btn btn-danger hidden" id="btnDetailDeletePl">Delete Playlist</button>
+        </div>
+        <div class="status-msg" id="detailStatusMsg"></div>
+        <div class="sp-track-table" id="detailTrackList"></div>
+      </section>
+
+      <!-- VIEW 4: MOBILE YOUR LIBRARY VIEW -->
+      <section id="viewLibrary" class="hidden">
+        <div class="sp-section-head">
+          <h2>Your Library</h2>
+          <div class="sp-apk-btns">
+            <button type="button" class="btn btn-primary" id="btnCreatePlMob">+ Create</button>
+            <button type="button" class="btn btn-secondary" id="btnImportPlMob">Import Spotify</button>
+          </div>
+        </div>
+        <div class="sp-track-table" id="mobileLibraryList"></div>
+      </section>
+
+      <!-- VIEW 5: OFFLINE DOWNLOADS VIEW (Works in Airplane Mode!) -->
+      <section id="viewOffline" class="hidden">
+        <div class="sp-detail-hero">
+          <div class="sp-detail-cover thumb-offline">&#8595;</div>
+          <div class="sp-detail-meta">
+            <div class="sp-detail-type">SAVED ON THIS DEVICE • AIRPLANE MODE READY</div>
+            <h1 class="sp-detail-title">Offline Downloads</h1>
+            <p class="sp-detail-desc" id="offlineSummaryDesc">Songs saved offline play with zero internet connection.</p>
+          </div>
+        </div>
+        <div class="sp-detail-actions">
+          <button type="button" class="sp-big-play" id="btnPlayAllOffline" title="Play All Offline">&#9654;</button>
+          <button type="button" class="btn btn-danger" id="btnClearOfflineOnly">Clear Offline Cache</button>
+        </div>
+        <div class="sp-track-table" id="offlineTrackList"></div>
+      </section>
+
+      <!-- VIEW 6: IMPORT SPOTIFY PLAYLIST VIEW (Link + CSV) -->
+      <section id="viewImport" class="hidden">
+        <div class="sp-section-head">
+          <h2>Import Spotify Playlist (1000+ Songs)</h2>
+        </div>
+        <div class="sp-panel-card">
+          <div class="sp-steps-box">
+            <strong>Customer apni Spotify playlist 3 steps mein kaise upload kare:</strong>
+            <ol>
+              <li>Spotify app kholein aur apni playlist open karein (playlist <strong>Public</strong> honi chahiye).</li>
+              <li>Playlist ke <strong>3 dots (&hellip;) &rarr; Share &rarr; Copy Link</strong> par tap karein.</li>
+              <li>Link ko neeche paste karein aur <strong>Fetch Playlist</strong> daba dein &mdash; 1000+ gaane 3 second mein Sandify mein add ho jayenge!</li>
+            </ol>
+          </div>
+          <form id="spotifyForm" class="stack" autocomplete="off">
+            <input type="url" id="spotifyUrlInput" class="sp-input" maxlength="300" placeholder="Paste Spotify link (https://open.spotify.com/playlist/...)" required />
+            <input type="text" id="customPlaylistName" class="sp-input" maxlength="60" placeholder="Optional playlist name (e.g. My Driving Mix)" />
+            <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Spotify Playlist</button>
+          </form>
+          <div class="status-msg" id="spotifyStatusMsg"></div>
+        </div>
+
+        <div class="sp-panel-card">
+          <h3>Option 2: Private Spotify Playlist CSV Upload (Unlimited Songs)</h3>
+          <p class="status-msg">Agar playlist Private hai, toh Exportify CSV file upload karein (max 2 MB, sirf local device par parse hota hai).</p>
+          <div class="sp-form-row">
+            <input type="file" id="csvPlaylistInput" accept=".csv,text/csv" class="sp-input" />
+          </div>
+          <div class="status-msg" id="csvImportStatus"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- BOTTOM SPOTIFY PLAYER BAR (Desktop 3-Col / Mobile Mini-Player) -->
+  <div class="sp-player" role="region" aria-label="Music Player">
+    <div class="sp-player-left">
+      <img id="playerCover" class="sp-player-cover" src="/icons/icon-192.png" alt="Now Playing" width="54" height="54" />
+      <div class="sp-player-meta" id="playerMetaTap">
+        <div class="sp-player-title" id="playerTitle">Select a song to play</div>
+        <div class="sp-player-artist" id="playerArtist">Sandify Smart Audio Engine</div>
+      </div>
+      <button type="button" class="sp-act-btn" id="btnPlayerLike" title="Like">&#9825;</button>
+      <button type="button" class="sp-act-btn" id="btnPlayerOffline" title="Save Offline">&#8595;</button>
+    </div>
+
+    <div class="sp-player-center">
+      <div class="sp-ctrl-row">
+        <button type="button" class="sp-ctrl-btn" id="btnShuffle" title="Shuffle">&#8645;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnPrevTrack" title="Previous">&#9198;</button>
+        <button type="button" class="sp-play-circle" id="btnPlayPause" title="Play / Pause">&#9654;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnNextTrack" title="Next">&#9197;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnRepeat" title="Repeat">&#8635;</button>
+      </div>
+      <div class="sp-seek-row">
+        <span id="timeCurrent">0:00</span>
+        <input type="range" id="seekBar" class="sp-range" min="0" max="100" value="0" aria-label="Seek track" />
+        <span id="timeTotal">0:00</span>
+      </div>
+    </div>
+
+    <div class="sp-player-right">
+      <button type="button" class="sp-act-btn" id="btnOpenQueue" title="Taste Queue">Up Next</button>
+      <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="100" value="90" aria-label="Volume" />
+      <button type="button" class="sp-act-btn" id="btnExpandSheet" title="Full Screen">&#9974;</button>
+    </div>
+  </div>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR (Spotify App Style) -->
+  <nav class="sp-mobile-nav" aria-label="Mobile Navigation">
+    <button type="button" class="sp-mnav-btn active" data-nav="home"><span class="sp-mnav-ico">&#8962;</span><span>Home</span></button>
+    <button type="button" class="sp-mnav-btn" data-nav="search"><span class="sp-mnav-ico">&#128269;</span><span>Search</span></button>
+    <button type="button" class="sp-mnav-btn" data-nav="library"><span class="sp-mnav-ico">&#9776;</span><span>Library</span></button>
+    <button type="button" class="sp-mnav-btn" data-nav="offline"><span class="sp-mnav-ico">&#8595;</span><span>Offline</span></button>
+    <button type="button" class="sp-mnav-btn" data-nav="import"><span class="sp-mnav-ico">&#43;</span><span>Spotify</span></button>
+  </nav>
+
+  <!-- MOBILE / FULL-SCREEN NOW PLAYING SHEET -->
+  <div class="sp-now-sheet hidden" id="nowPlayingSheet" role="dialog" aria-modal="true" aria-label="Now Playing">
+    <div class="sp-sheet-top">
+      <button type="button" class="btn btn-secondary" id="btnCloseSheet">&darr; Hide</button>
+      <span id="sheetQueueLabel">Now Playing • Taste Radio</span>
+      <button type="button" class="btn btn-secondary" id="btnSheetQueue">Queue</button>
+    </div>
+    <img id="sheetCover" class="sp-sheet-art" src="/icons/icon-512.png" alt="Album Cover" />
+    <div>
+      <div class="sp-sheet-info">
+        <div class="sp-player-meta">
+          <div class="sp-sheet-title" id="sheetTitle">Select a song</div>
+          <div class="sp-sheet-artist" id="sheetArtist">Sandify</div>
+        </div>
+        <div class="sp-track-btns">
+          <button type="button" class="btn btn-secondary" id="btnSheetLike">&#9825;</button>
+          <button type="button" class="btn btn-secondary" id="btnSheetOffline">&#8595; Offline</button>
         </div>
       </div>
-    </section>
+      <div class="sp-seek-row">
+        <span id="sheetTimeCur">0:00</span>
+        <input type="range" id="sheetSeekBar" class="sp-range" min="0" max="100" value="0" aria-label="Seek track mobile" />
+        <span id="sheetTimeTot">0:00</span>
+      </div>
+      <div class="sp-ctrl-row" id="sheetControls">
+        <button type="button" class="sp-ctrl-btn" id="btnSheetShuffle">&#8645;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnSheetPrev">&#9198;</button>
+        <button type="button" class="sp-big-play" id="btnSheetPlayPause">&#9654;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnSheetNext">&#9197;</button>
+        <button type="button" class="sp-ctrl-btn" id="btnSheetRepeat">&#8635;</button>
+      </div>
+    </div>
+  </div>
 
-    <section class="section" id="explore">
-      <div class="section-head">
-        <h2>Search &amp; Daily Auto-Updated Music</h2>
-        <button type="button" class="btn btn-secondary" id="btnRefreshTrending">Refresh Daily Chart</button>
+  <!-- MODAL: CREATE CUSTOM PLAYLIST -->
+  <div class="modal-backdrop hidden" id="createPlModal" role="dialog" aria-modal="true" aria-label="Create Playlist">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Create New Playlist</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseCreatePl">Close</button>
       </div>
-      <div class="card">
-        <form id="searchForm" class="form-row" autocomplete="off">
-          <input type="text" id="searchInput" class="input" maxlength="100" placeholder="Search songs, artists, Bollywood, Punjabi, Bhojpuri..." aria-label="Search music" />
-          <button type="submit" class="btn btn-primary" id="btnSearchSubmit">Search</button>
-        </form>
-        <div class="status-msg" id="searchStatusMsg"></div>
-        <div class="track-list" id="exploreTrackList"></div>
-      </div>
-    </section>
+      <form id="createPlForm" class="stack" autocomplete="off">
+        <input type="text" id="newPlNameInput" class="sp-input" maxlength="60" placeholder="Playlist name (e.g. Gym Motivation)" required />
+        <button type="submit" class="btn btn-primary">Create Playlist</button>
+      </form>
+    </div>
+  </div>
 
-    <section class="section" id="spotify-import">
-      <div class="section-head">
-        <h2>Import Spotify Playlist (1000+ Songs Supported)</h2>
+  <!-- MODAL: UP NEXT (TASTE-BASED QUEUE) -->
+  <div class="modal-backdrop hidden" id="queueModal" role="dialog" aria-modal="true" aria-label="Up Next Queue">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Up Next (Based on Your Taste)</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseQueue">Close</button>
       </div>
-      <div class="card">
-        <form id="spotifyForm" class="form-row" autocomplete="off">
-          <input type="url" id="spotifyUrlInput" class="input" maxlength="300" placeholder="Paste public Spotify playlist link (https://open.spotify.com/playlist/...)" aria-label="Spotify playlist URL" />
-          <input type="text" id="customPlaylistName" class="input" maxlength="60" placeholder="Optional local playlist name" aria-label="Local playlist name" />
-          <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Playlist</button>
-        </form>
-        <div class="status-msg" id="spotifyStatusMsg">
-          Public Spotify playlist tracks are fetched in batches (100 per page) and matched lazily on playback.
-        </div>
-      </div>
-    </section>
+      <p class="modal-sub" id="queueTasteHint">Playing songs without a playlist automatically fetches similar artists matching your vibe.</p>
+      <div class="sp-track-table" id="queueModalList"></div>
+    </div>
+  </div>
 
-    <section class="section" id="library">
-      <div class="section-head">
-        <h2>My Local Library (Saved on Your Device)</h2>
-      </div>
-      <div class="card">
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="playlists">Imported Playlists</button>
-          <button type="button" class="tab-btn" data-tab="liked">Liked Songs</button>
-          <button type="button" class="tab-btn" data-tab="history">Recently Played</button>
-        </div>
-        <div id="libraryMetaBar" class="status-msg"></div>
-        <div class="track-list" id="libraryList"></div>
-
-        <div class="upload-box">
-          <label for="coverUploadInput">Optional local cover (PNG/JPEG/WebP, max 500 KB):</label>
-          <input type="file" id="coverUploadInput" accept="image/png,image/jpeg,image/webp" />
-          <span id="coverUploadStatus" class="status-msg"></span>
-        </div>
-      </div>
-    </section>
-
-    <section class="dpdp-bar" aria-label="Privacy and DPDP Data Control">
-      <div>
-        <strong>Privacy &amp; DPDP Notice:</strong> Playlists, liked songs, and listening history stay on your own device. If you create a Lifetime Free ID, only your Name, Mobile Number, and Verified Email are stored securely to unlock unlimited playback—zero third-party ad trackers.
-      </div>
-      <div class="cta-row">
-        <button type="button" class="btn btn-danger" id="btnClearLocalData">Clear Local Data</button>
-        <button type="button" class="btn btn-danger hidden" id="btnDeleteMyAccount">Delete My Account</button>
-      </div>
-    </section>
-
-    <footer class="footer">
-      <div>&copy; 2026 Sandify. Official Web App &amp; Android APK Portal.</div>
-      <div class="footer-links">
-        <a href="/about.html">About</a>
-        <a href="/privacy.html">Privacy Policy</a>
-        <a href="/terms.html">Terms &amp; Conditions</a>
-        <a href="/dmca.html">Copyright / DMCA</a>
-      </div>
-    </footer>
-  </main>
-
-  <!-- 30-Minute Guest Limit & Lifetime Free Account Modal -->
+  <!-- MODAL: 30-MIN TRIAL & LIFETIME FREE ACCOUNT -->
   <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
       <div class="modal-head">
         <h2 id="authModalTitle">Unlock Lifetime Free Music</h2>
-        <button type="button" class="icon-btn" id="btnCloseAuthModal">Close</button>
+        <button type="button" class="sp-act-btn" id="btnCloseAuthModal">Close</button>
       </div>
       <p class="modal-sub" id="authModalSub">
-        Guest listening is 30 minutes/day. Sign in once with your Gmail (no OTP needed) and mobile number to unlock Sandify 100% Free for Lifetime!
+        Guest listening is 30 minutes/day. Sign in once with your Gmail (no OTP needed) + mobile number to unlock Sandify 100% Free for Lifetime!
       </p>
 
       <div class="google-box" id="googleStepBox">
-        <strong>Step 1: Select your Gmail ID (Instant — No OTP)</strong>
+        <strong>Step 1: Select your Gmail ID (Instant &mdash; No OTP)</strong>
         <div class="google-btn-host" id="googleBtnContainer"></div>
         <div class="status-msg" id="googleHintMsg">Tap the Google button above to auto-fetch your Name &amp; Gmail ID.</div>
       </div>
 
       <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
         <div class="verified-badge" id="googleVerifiedBadge">Verified Gmail fetched!</div>
-        <input type="text" id="gNameInput" class="input" maxlength="80" placeholder="Your Full Name" required />
-        <input type="email" id="gEmailInput" class="input" readonly required />
-        <input type="tel" id="gMobileInput" class="input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
+        <input type="text" id="gNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
+        <input type="email" id="gEmailInput" class="sp-input" readonly required />
+        <input type="tel" id="gMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
         <label class="checkbox-row">
           <input type="checkbox" id="gDpdpConsent" required />
-          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to store my Name, Mobile &amp; Email for Lifetime Free Sandify access.</span>
+          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to save my Name, Mobile &amp; Email for Lifetime Free Sandify access.</span>
         </label>
         <button type="submit" class="btn btn-primary" id="btnGoogleActivate">Activate Lifetime Free</button>
       </form>
 
-      <div class="divider-text">— OR use Manual Email OTP (Backup) —</div>
-
+      <div class="divider-text">&mdash; OR Manual Email OTP (Backup) &mdash;</div>
       <button type="button" class="btn btn-secondary" id="btnToggleOtpFlow">Sign up with Email + 6-Digit OTP</button>
 
       <form id="manualOtpRequestForm" class="stack hidden" autocomplete="off">
-        <input type="text" id="mNameInput" class="input" maxlength="80" placeholder="Your Full Name" required />
-        <input type="tel" id="mMobileInput" class="input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
-        <input type="email" id="mEmailInput" class="input" maxlength="160" placeholder="Your Email ID" required />
+        <input type="text" id="mNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
+        <input type="tel" id="mMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
+        <input type="email" id="mEmailInput" class="sp-input" maxlength="160" placeholder="Your Email ID" required />
         <label class="checkbox-row">
           <input type="checkbox" id="mDpdpConsent" required />
-          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> for Lifetime Free Sandify access.</span>
+          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a>.</span>
         </label>
         <button type="submit" class="btn btn-primary" id="btnSendUserOtp">Send 6-Digit Email OTP</button>
       </form>
 
       <form id="manualOtpVerifyForm" class="stack hidden" autocomplete="off">
-        <input type="text" id="mOtpInput" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP from Email" required />
+        <input type="text" id="mOtpInput" class="sp-input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP from Email" required />
         <button type="submit" class="btn btn-primary" id="btnVerifyUserOtp">Verify OTP &amp; Unlock Lifetime Free</button>
       </form>
 
@@ -237,25 +464,15 @@
     </div>
   </div>
 
-  <div class="player-bar" role="region" aria-label="Music Player">
-    <div class="player-inner">
-      <div class="player-meta">
-        <img id="playerCover" src="/icons/icon-192.png" alt="Now Playing" width="44" height="44" />
-        <div class="track-info">
-          <div class="track-title" id="playerTitle">Select a song to play</div>
-          <div class="track-artist" id="playerArtist">Sandify Audio Engine</div>
-        </div>
-      </div>
-      <div class="player-controls">
-        <button type="button" class="icon-btn" id="btnPrevTrack">Prev</button>
-        <button type="button" class="icon-btn" id="btnNextTrack">Next</button>
-      </div>
-      <audio id="audioEngine" controls preload="none"></audio>
-    </div>
-  </div>
+  <!-- TOAST -->
+  <div class="sp-toast hidden" id="toastBar" role="status" aria-live="polite"></div>
+
+  <!-- HIDDEN AUDIO ENGINE -->
+  <audio id="audioEngine" preload="none"></audio>
 
   <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="/security.js" defer></script>
+  <script src="/offline-db.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
