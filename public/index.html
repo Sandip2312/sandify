@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.1.0",
+    "softwareVersion": "4.2.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -80,6 +80,7 @@
         <div class="sp-lib-actions">
           <button type="button" class="sp-icon-circle" id="btnOpenCreatePlaylist" title="Create Playlist">+</button>
           <button type="button" class="sp-icon-circle" id="btnOpenImportSidebar" title="Import from Spotify">&#8681;</button>
+          <button type="button" class="sp-icon-circle" id="btnOpenAddSongSidebar" title="Add Missing Song">&#9835;</button>
         </div>
       </div>
       <div class="sp-lib-chips">
@@ -103,96 +104,128 @@
           <button type="button" class="sp-chip" data-homefilter="focus">Focus</button>
         </div>
 
-        <!-- Quick-Access 6-Card Grid (Sandify Auto-Playlist, Liked, Offline, Top Charts) -->
-        <div class="sp-quick-grid" id="homeQuickGrid"></div>
+        <div id="homeDynamicSections">
+          <!-- Section: Quick Access Grid -->
+          <div class="sp-quick-grid" id="homeQuickGrid" data-secid="quick_grid"></div>
 
-        <!-- Sleek Official APK & Live Real-Time Counter Strip -->
-        <div class="sp-apk-strip" id="apkBannerStrip">
-          <div class="sp-apk-info">
-            <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
-            <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
-            <div class="sp-apk-stats">
-              <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
-              <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.1.0</span>)</span>
+          <!-- Section: Admin Custom Promo Banner -->
+          <div class="sp-promo-banner hidden" id="homePromoBanner" data-secid="promo_banner">
+            <div class="sp-promo-left">
+              <img id="promoBannerImg" class="sp-promo-img hidden" src="/icons/icon-192.png" alt="Promo" />
+              <div>
+                <div class="sp-promo-title" id="promoBannerTitle">Sandify Special Update</div>
+                <div class="sp-promo-sub" id="promoBannerSub">Stream unlimited ad-free music on Sandify.</div>
+              </div>
             </div>
-            <div class="status-msg" id="downloadStatusMsg"></div>
+            <a id="promoBannerBtn" class="btn btn-primary hidden" href="#" target="_blank" rel="noopener noreferrer">Open</a>
           </div>
-          <div class="sp-apk-btns">
-            <button type="button" class="btn btn-primary" id="btnDownloadApk">Download APK</button>
-            <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
-            <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">Install App</button>
-          </div>
-        </div>
 
-        <!-- Shelf 1: Popular albums and singles -->
-        <div class="sp-section" data-section="music">
-          <div class="sp-section-head">
-            <h2>Popular albums and singles</h2>
-            <button type="button" class="sp-show-all" data-openquery="popular bollywood albums 2026" data-opentitle="Popular albums and singles">Show all</button>
+          <!-- Section: Official APK & Live Real-Time Counter Strip -->
+          <div class="sp-apk-strip" id="apkBannerStrip" data-secid="apk_strip">
+            <div class="sp-apk-info">
+              <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
+              <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
+              <div class="sp-apk-stats">
+                <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
+                <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.2.0</span>)</span>
+              </div>
+              <div class="status-msg" id="downloadStatusMsg"></div>
+            </div>
+            <div class="sp-apk-btns">
+              <button type="button" class="btn btn-primary" id="btnDownloadApk">Download APK</button>
+              <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
+              <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">Install App</button>
+            </div>
           </div>
-          <div class="sp-carousel" id="shelfPopularAlbums"></div>
-        </div>
 
-        <!-- Shelf 2: Recommended for you (Curated Regional & Mood Collections) -->
-        <div class="sp-section" data-section="music">
-          <div class="sp-section-head">
-            <h2>Recommended for you</h2>
-            <span class="sp-shelf-tag" id="tagRecTaste">Based on your taste</span>
+          <!-- Section: Admin Pinned / Featured Songs (Arranged by Admin!) -->
+          <div class="sp-section hidden" id="sectionPinnedSongs" data-secid="pinned_songs">
+            <div class="sp-section-head">
+              <h2>Featured Picks</h2>
+              <span class="sp-shelf-tag">Admin Curated</span>
+            </div>
+            <div class="sp-carousel" id="shelfPinnedSongs"></div>
           </div>
-          <div class="sp-carousel" id="shelfRecommended"></div>
-        </div>
 
-        <!-- Shelf 3: Popular artists (Circular Spotify Artist Avatars) -->
-        <div class="sp-section" data-section="music">
-          <div class="sp-section-head">
-            <h2>Popular artists</h2>
-            <span class="sp-shelf-tag" id="tagArtistsRank">Live Ranked</span>
+          <!-- Section: Popular albums and singles -->
+          <div class="sp-section" data-section="music" data-secid="popular_albums">
+            <div class="sp-section-head">
+              <h2>Popular albums and singles</h2>
+              <button type="button" class="sp-show-all" data-openquery="popular bollywood albums 2026" data-opentitle="Popular albums and singles">Show all</button>
+            </div>
+            <div class="sp-carousel" id="shelfPopularAlbums"></div>
           </div>
-          <div class="sp-carousel" id="shelfPopularArtists"></div>
-        </div>
 
-        <!-- Shelf 4: Popular radio (Vibrant Spotify Radio Cards) -->
-        <div class="sp-section" data-section="music">
-          <div class="sp-section-head">
-            <h2>Popular radio</h2>
-            <span class="sp-shelf-tag" id="tagRadioRank">Live Ranked</span>
+          <!-- Section: Community Added Songs (Auto-Live for ALL Users!) -->
+          <div class="sp-section hidden" id="sectionCommunitySongs" data-secid="community_songs">
+            <div class="sp-section-head">
+              <h2>Newly Added by Community</h2>
+              <button type="button" class="btn btn-secondary" id="btnOpenAddSongHome">+ Add Song</button>
+            </div>
+            <div class="sp-carousel" id="shelfCommunitySongs"></div>
           </div>
-          <div class="sp-carousel" id="shelfPopularRadio"></div>
-        </div>
 
-        <!-- Shelf 5: New releases for you (Daily Auto-Updated) -->
-        <div class="sp-section" data-section="music">
-          <div class="sp-section-head">
-            <h2 id="titleNewReleases">New releases for you</h2>
-            <button type="button" class="sp-show-all" data-openquery="latest hindi songs 2026" data-opentitle="New releases for you">Show all</button>
+          <!-- Section: Recommended for you -->
+          <div class="sp-section" data-section="music" data-secid="recommended">
+            <div class="sp-section-head">
+              <h2>Recommended for you</h2>
+              <span class="sp-shelf-tag" id="tagRecTaste">Based on your taste</span>
+            </div>
+            <div class="sp-carousel" id="shelfRecommended"></div>
           </div>
-          <div class="sp-carousel" id="shelfNewReleases"></div>
-        </div>
 
-        <!-- Shelf 6: Featured Charts & Best of 2026 -->
-        <div class="sp-section" data-section="charts">
-          <div class="sp-section-head">
-            <h2>Featured Charts &amp; Best of 2026</h2>
+          <!-- Section: Popular artists -->
+          <div class="sp-section" data-section="music" data-secid="popular_artists">
+            <div class="sp-section-head">
+              <h2>Popular artists</h2>
+              <span class="sp-shelf-tag" id="tagArtistsRank">Live Ranked</span>
+            </div>
+            <div class="sp-carousel" id="shelfPopularArtists"></div>
           </div>
-          <div class="sp-carousel" id="shelfCharts"></div>
-        </div>
 
-        <!-- Shelf 7: Music for concentration -->
-        <div class="sp-section" data-section="focus">
-          <div class="sp-section-head">
-            <h2>Music for concentration</h2>
-            <button type="button" class="sp-show-all" data-openquery="lofi study concentration piano beats" data-opentitle="Music for concentration">Show all</button>
+          <!-- Section: Popular radio -->
+          <div class="sp-section" data-section="music" data-secid="popular_radio">
+            <div class="sp-section-head">
+              <h2>Popular radio</h2>
+              <span class="sp-shelf-tag" id="tagRadioRank">Live Ranked</span>
+            </div>
+            <div class="sp-carousel" id="shelfPopularRadio"></div>
           </div>
-          <div class="sp-carousel" id="shelfFocus"></div>
-        </div>
 
-        <!-- Shelf 8: Recents (Local Device History) -->
-        <div class="sp-section hidden" id="sectionRecents">
-          <div class="sp-section-head">
-            <h2>Recents</h2>
+          <!-- Section: New releases for you -->
+          <div class="sp-section" data-section="music" data-secid="new_releases">
+            <div class="sp-section-head">
+              <h2 id="titleNewReleases">New releases for you</h2>
+              <button type="button" class="sp-show-all" data-openquery="latest hindi songs 2026" data-opentitle="New releases for you">Show all</button>
+            </div>
+            <div class="sp-carousel" id="shelfNewReleases"></div>
           </div>
-          <div class="sp-carousel" id="shelfRecents"></div>
+
+          <!-- Section: Featured Charts & Best of 2026 -->
+          <div class="sp-section" data-section="charts" data-secid="charts">
+            <div class="sp-section-head">
+              <h2>Featured Charts &amp; Best of 2026</h2>
+            </div>
+            <div class="sp-carousel" id="shelfCharts"></div>
+          </div>
+
+          <!-- Section: Music for concentration -->
+          <div class="sp-section" data-section="focus" data-secid="focus">
+            <div class="sp-section-head">
+              <h2>Music for concentration</h2>
+              <button type="button" class="sp-show-all" data-openquery="lofi study concentration piano beats" data-opentitle="Music for concentration">Show all</button>
+            </div>
+            <div class="sp-carousel" id="shelfFocus"></div>
+          </div>
+
+          <!-- Section: Recents -->
+          <div class="sp-section hidden" id="sectionRecents" data-secid="recents">
+            <div class="sp-section-head">
+              <h2>Recents</h2>
+            </div>
+            <div class="sp-carousel" id="shelfRecents"></div>
+          </div>
         </div>
 
         <!-- DPDP Privacy Bar & Legal Footer -->
@@ -221,9 +254,9 @@
             <div class="sp-footer-col">
               <h4>Ecosystem</h4>
               <ul>
-                <li><a href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer">Label Cropper Tool</a></li>
-                <li><a href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer">YouTube (@E-COMSANDIP)</a></li>
-                <li><a href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer">Instagram (@ecommsandip)</a></li>
+                <li><a id="ftrLinkWebsite" href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer">Label Cropper Tool</a></li>
+                <li><a id="ftrLinkYoutube" href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer">YouTube (@E-COMSANDIP)</a></li>
+                <li><a id="ftrLinkInstagram" href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer">Instagram (@ecommsandip)</a></li>
               </ul>
             </div>
 
@@ -234,6 +267,7 @@
                 <li><button type="button" data-footeraction="import">Import Your Music</button></li>
                 <li><button type="button" data-footeraction="offline">Offline Downloads</button></li>
                 <li><button type="button" data-footeraction="boost">300% Bluetooth Boost</button></li>
+                <li><button type="button" data-footeraction="addsong">Add Missing Song</button></li>
               </ul>
             </div>
 
@@ -248,13 +282,13 @@
             </div>
 
             <div class="sp-social-row" aria-label="Social Links">
-              <a class="sp-social-circle" href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram (@ecommsandip)">
+              <a id="ftrIconInstagram" class="sp-social-circle" href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram (@ecommsandip)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.9.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1.1.4 2.2.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.9c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1.1.4-2.2.4-1.3.1-1.6.1-4.9.1s-3.6 0-4.9-.1c-1.2-.1-1.8-.2-2.2-.4a3.9 3.9 0 0 1-1.4-.9c-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1.1-.4-2.2-.1-1.3-.1-1.6-.1-4.9s0-3.6.1-4.9c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1.1-.4 2.2-.4 1.3-.1 1.6-.1 4.9-.1M12 0C8.7 0 8.3 0 7.1.1 5.8.1 4.9.3 4.1.6c-.8.3-1.5.7-2.2 1.4C1.2 2.7.8 3.4.5 4.2.2 5 .1 5.9 0 7.1 0 8.3 0 8.7 0 12s0 3.7.1 4.9c.1 1.2.2 2.1.5 2.9.3.8.7 1.5 1.4 2.2.7.7 1.4 1.1 2.2 1.4.8.3 1.7.5 2.9.5 1.2.1 1.6.1 4.9.1s3.7 0 4.9-.1c1.2-.1 2.1-.2 2.9-.5.8-.3 1.5-.7 2.2-1.4.7-.7 1.1-1.4 1.4-2.2.3-.8.5-1.7.5-2.9.1-1.2.1-1.6.1-4.9s0-3.7-.1-4.9c-.1-1.2-.2-2.1-.5-2.9-.3-.8-.7-1.5-1.4-2.2-.7-.7-1.4-1.1-2.2-1.4-.8-.3-1.7-.5-2.9-.5C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.8a1.4 1.4 0 1 0 0 2.9 1.4 1.4 0 0 0 0-2.9z"/></svg>
               </a>
-              <a class="sp-social-circle" href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube (@E-COMSANDIP)">
+              <a id="ftrIconYoutube" class="sp-social-circle" href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube (@E-COMSANDIP)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.4-1.9.5-3.8.5-5.8s-.1-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
               </a>
-              <a class="sp-social-circle" href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer" aria-label="Label Cropper Website" title="Label Cropper Tool">
+              <a id="ftrIconWebsite" class="sp-social-circle" href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer" aria-label="Label Cropper Website" title="Label Cropper Tool">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 9h-3.1a15.7 15.7 0 0 0-1.4-5.2A8 8 0 0 1 19.9 11zM12 4.1c.9 1.3 1.7 3.6 2 6.9h-4c.3-3.3 1.1-5.6 2-6.9zM4.1 13h3.1c.2 1.9.7 3.7 1.4 5.2A8 8 0 0 1 4.1 13zm3.1-2H4.1a8 8 0 0 1 4.5-5.2A15.7 15.7 0 0 0 7.2 11zM12 19.9c-.9-1.3-1.7-3.6-2-6.9h4c-.3 3.3-1.1 5.6-2 6.9zm3.4-1.7c.7-1.5 1.2-3.3 1.4-5.2h3.1a8 8 0 0 1-4.5 5.2z"/></svg>
               </a>
             </div>
@@ -281,6 +315,12 @@
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
           <div class="status-msg" id="searchStatusMsg">Type any song or singer name — playing a song auto-queues similar songs matching your taste!</div>
+        </div>
+        <div class="sp-addsong-cta">
+          <div>
+            <strong>Can't find a song?</strong> Paste its YouTube, Spotify, or music link to add it instantly to Sandify for everyone!
+          </div>
+          <button type="button" class="btn btn-primary" id="btnOpenAddSongSearch">+ Add Missing Song</button>
         </div>
         <div class="sp-track-table" id="searchResultsList"></div>
       </section>
@@ -336,10 +376,10 @@
         <div class="sp-track-table" id="offlineTrackList"></div>
       </section>
 
-      <!-- VIEW 6: IMPORT SPOTIFY PLAYLIST VIEW (Link + CSV) -->
+      <!-- VIEW 6: IMPORT SPOTIFY PLAYLIST VIEW (150+ & 1,500+ Songs Supported!) -->
       <section id="viewImport" class="hidden">
         <div class="sp-section-head">
-          <h2>Import Spotify Playlist</h2>
+          <h2>Import Spotify Playlist (Unlimited Songs)</h2>
         </div>
         <div class="import-login-gate hidden" id="importLoginGate">
           <div>
@@ -347,9 +387,24 @@
           </div>
           <button type="button" class="btn btn-primary" id="btnImportGateLogin">Login / Sign Up</button>
         </div>
+
+        <!-- Option 1 (BEST for 150+ / 1,500+ & Private Playlists): Connect Spotify OAuth -->
+        <div class="sp-spotify-connect-card">
+          <h3>Recommended for 150+ / 1,000+ &amp; Private Playlists</h3>
+          <p class="status-msg" id="spotifyConnectStatus">
+            Connect your Spotify account once to import all 150+ or 1,500+ songs directly with unique album art (no 100-song limit).
+          </p>
+          <div class="sp-apk-btns mt-10">
+            <button type="button" class="btn btn-primary" id="btnConnectSpotifyOAuth">Connect Spotify (150+ Songs)</button>
+            <button type="button" class="btn btn-secondary hidden" id="btnDisconnectSpotify">Disconnect Spotify</button>
+          </div>
+          <div class="sp-oauth-pl-list hidden" id="spotifyMyPlaylistsList"></div>
+        </div>
+
+        <!-- Option 2: Paste Public Playlist URL -->
         <div class="sp-panel-card">
           <div class="sp-steps-box">
-            <strong>Import a public playlist in 3 quick steps:</strong>
+            <strong>Or paste a public playlist link:</strong>
             <ol>
               <li>Open your <strong>Public</strong> playlist in Spotify.</li>
               <li>Tap <strong>&hellip; &rarr; Share &rarr; Copy Link</strong>.</li>
@@ -364,10 +419,15 @@
           <div class="status-msg" id="spotifyStatusMsg"></div>
         </div>
 
+        <!-- Option 3: Upload Exportify CSV (Zero Limit — Supports 1,500+ Songs Instantly!) -->
         <div class="sp-panel-card">
-          <h3>Import via CSV (Private or 1000+ Song Playlists)</h3>
-          <p class="status-msg">Upload an Exportify .csv file (max 2 MB). Processed locally on your device.</p>
-          <div class="sp-form-row">
+          <h3>Option 3: Import via CSV (150+ / 1,500+ &amp; Private Playlists)</h3>
+          <p class="status-msg">
+            Export any large or private playlist in 5 seconds from
+            <a href="https://exportify.net/" target="_blank" rel="noopener noreferrer" class="accent-link">exportify.net</a>
+            and upload the .csv file below (max 2 MB, processed locally).
+          </p>
+          <div class="sp-form-row mt-10">
             <input type="file" id="csvPlaylistInput" accept=".csv,text/csv" class="sp-input" />
           </div>
           <div class="status-msg" id="csvImportStatus"></div>
@@ -578,6 +638,36 @@
 
       <div class="status-msg" id="authModalStatus"></div>
     </div>
+  </div>
+
+
+  <!-- MODAL: ADD MISSING SONG (YouTube / Spotify / Other Platform -> Live Everywhere!) -->
+  <div class="modal-backdrop hidden" id="addSongModal" role="dialog" aria-modal="true" aria-label="Add Missing Song">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Add Missing Song</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseAddSong">Close</button>
+      </div>
+      <p class="modal-sub">
+        Paste a <strong>YouTube, YouTube Music, Spotify, or direct music link</strong>. Once added, it goes live immediately on the Website, Android APK, and Search for all users!
+      </p>
+      <form id="addSongForm" class="stack" autocomplete="off">
+        <input type="url" id="addSongUrlInput" class="sp-input" maxlength="500" placeholder="Paste YouTube / Spotify / Music URL (https://...)" required />
+        <input type="text" id="addSongTitleInput" class="sp-input" maxlength="120" placeholder="Song Title (auto-detected for YouTube & Spotify)" />
+        <input type="text" id="addSongArtistInput" class="sp-input" maxlength="100" placeholder="Artist Name (optional)" />
+        <button type="submit" class="btn btn-primary" id="btnSubmitMissingSong">Add Song &amp; Publish Live</button>
+      </form>
+      <div class="status-msg" id="addSongStatusMsg"></div>
+    </div>
+  </div>
+
+  <!-- YOUTUBE AUDIO EMBED DOCK (Plays YouTube-Exclusive Community Songs) -->
+  <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="YouTube Audio Player">
+    <div class="sp-yt-dock-head">
+      <span id="ytDockTitle">Playing YouTube Audio</span>
+      <button type="button" class="sp-act-btn" id="btnCloseYtDock">Close</button>
+    </div>
+    <iframe id="ytEmbedFrame" title="YouTube Audio" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
   </div>
 
   <!-- TOAST -->

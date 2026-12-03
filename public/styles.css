@@ -1419,3 +1419,168 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
     padding-top: 4px;
   }
 }
+
+
+/* ============================================================================
+ * v4.2 Additions: Promo Banner, Add Missing Song, Spotify OAuth, YT Audio Dock,
+ * Full Admin Control Center Tabs & Reorder Controls
+ * ============================================================================ */
+.sp-promo-banner {
+  background: linear-gradient(135deg, #1b2845 0%, #102a22 100%);
+  border: 1px solid rgba(30, 215, 96, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sp-promo-left { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 220px; }
+.sp-promo-img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
+.sp-promo-title { font-size: 1.08rem; font-weight: 800; margin-bottom: 3px; }
+.sp-promo-sub { font-size: 0.84rem; color: var(--muted); }
+
+.sp-addsong-cta {
+  background: linear-gradient(135deg, rgba(30, 215, 96, 0.14), rgba(30, 200, 255, 0.1));
+  border: 1px solid rgba(30, 215, 96, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+}
+
+.sp-spotify-connect-card {
+  background: linear-gradient(135deg, #0d2b18 0%, #141c18 100%);
+  border: 1px solid rgba(30, 215, 96, 0.45);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+.sp-spotify-connect-card h3 { font-size: 1.04rem; margin-bottom: 6px; color: var(--accent); }
+
+.sp-oauth-pl-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.sp-yt-dock {
+  position: fixed;
+  right: 14px;
+  bottom: calc(var(--player-h) + 12px);
+  width: 300px;
+  background: #141414;
+  border: 1px solid rgba(30, 215, 96, 0.45);
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 75;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
+}
+.sp-yt-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1c1c1c;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.sp-yt-dock iframe {
+  width: 100%;
+  height: 168px;
+  border: 0;
+  display: block;
+}
+
+/* Admin Full-Control Dashboard Styles */
+.adm-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+.adm-tab-btn {
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: #232323;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+.adm-tab-btn.active {
+  background: var(--accent);
+  color: #000000;
+}
+.adm-stats-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.adm-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.adm-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #121212;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
+}
+.adm-order-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  flex: 1;
+}
+.adm-order-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #242424;
+  flex-shrink: 0;
+}
+.adm-order-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.adm-mini-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #242424;
+  color: #ffffff;
+  border: 1px solid #383838;
+}
+.adm-mini-btn:hover { background: #333333; }
+.adm-mini-btn.pin-on { background: rgba(30, 215, 96, 0.2); color: var(--accent); border-color: var(--accent); }
+.adm-mini-btn.del { background: rgba(255, 92, 114, 0.16); color: var(--danger); border-color: rgba(255, 92, 114, 0.45); }
+
+@media (max-width: 900px) {
+  .adm-stats-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-yt-dock { left: 10px; right: 10px; width: auto; bottom: calc(var(--mobile-nav-h) + 70px); }
+}
+
+.mt-10 { margin-top: 10px; }
+.accent-link { color: var(--accent); font-weight: 700; }

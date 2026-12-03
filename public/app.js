@@ -32,7 +32,9 @@
     'mosaic.scdn.co',
     'image-cdn-ak.spotifycdn.com',
     'image-cdn-fa.spotifycdn.com',
-    'lh3.googleusercontent.com'
+    'lh3.googleusercontent.com',
+    'i.ytimg.com',
+    'img.youtube.com'
   ];
   const ALLOWED_AUDIO_HOSTS = [
     'saavncdn.com',
@@ -81,8 +83,12 @@
     popularRadios: [],
     newReleases: [],
     charts: [],
-    focus: []
+    focus: [],
+    pinnedSongs: [],
+    communitySongs: []
   };
+  let spotifyOAuthToken = '';
+  let spotifyOAuthPlaylists = [];
   let lastTasteSignature = '';
   let liveCoverPool = [];
   const autoThumbMemo = new Map();
@@ -107,11 +113,15 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.1.0',
+    appVersion: 'v4.2.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
     accentColor: '#1ed760',
+    showApkStrip: true,
+    promoBanner: { enabled: false, title: '', subtitle: '', buttonText: 'Open', linkUrl: '', imageUrl: '' },
+    sectionOrder: [],
+    socialLinks: {},
     googleClientId: ''
   };
 
@@ -161,6 +171,8 @@
       artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
       cover: getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png',
       audioUrl: Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
+      youtubeId: Sec.cleanUserInputText(raw.youtubeId || '', 20),
+      sourcePlatform: Sec.cleanUserInputText(raw.sourcePlatform || '', 30),
       language: Sec.cleanUserInputText(raw.language || '', 24).toLowerCase(),
       year: Number(raw.year) || 0,
       source: raw.source === 'spotify' ? 'spotify' : 'stream'
@@ -592,7 +604,9 @@
         popularRadios: Array.isArray(data.popularRadios) ? data.popularRadios : [],
         newReleases: (data.newReleases || []).map(sanitizeTrack),
         charts: Array.isArray(data.charts) ? data.charts : [],
-        focus: (data.focus || []).map(sanitizeTrack)
+        focus: (data.focus || []).map(sanitizeTrack),
+        pinnedSongs: (data.pinnedSongs || []).map(sanitizeTrack),
+        communitySongs: (data.communitySongs || []).map(sanitizeTrack)
       };
       writeLocalJson(LS_HOME_FEED_CACHE, homeFeed);
       rebuildLiveCoverPool();
@@ -701,6 +715,22 @@
 
     // 7. Music for concentration
     renderTrackCarousel($('shelfFocus'), homeFeed.focus);
+
+    // 8. Admin Featured / Pinned Songs
+    const pinSec = $('sectionPinnedSongs');
+    if (pinSec) {
+      const pins = homeFeed.pinnedSongs || [];
+      pinSec.classList.toggle('hidden', !pins.length || isSectionHiddenByAdmin('pinned_songs'));
+      if (pins.length) renderTrackCarousel($('shelfPinnedSongs'), pins);
+    }
+
+    // 9. Community Added Songs (Auto-Live for ALL Users!)
+    const commSec = $('sectionCommunitySongs');
+    if (commSec) {
+      const comms = homeFeed.communitySongs || [];
+      commSec.classList.toggle('hidden', !comms.length || isSectionHiddenByAdmin('community_songs'));
+      if (comms.length) renderTrackCarousel($('shelfCommunitySongs'), comms);
+    }
   }
 
   function renderHomeQuickGrid() {
@@ -1273,11 +1303,25 @@
         streamUrl = await resolveTrackAudioIfNeeded(track);
       }
       const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
-      if (!verifiedDirect) { $('playerArtist').textContent = `${track.artist} • Audio unavailable`; return; }
+      if (!verifiedDirect) {
+        // Fallback for YouTube-exclusive community tracks!
+        if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
+          if (!audio.paused) audio.pause();
+          audio.removeAttribute('src');
+          openYouTubeAudioDock(track);
+          saveToHistory(track);
+          recordPlayForTasteAndAutoPlaylist(track);
+          updatePlayerButtons();
+          return;
+        }
+        $('playerArtist').textContent = `${track.artist} • Audio unavailable`;
+        return;
+      }
       playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
       $('playerArtist').textContent = track.artist;
     }
 
+    closeYouTubeAudioDock();
     audio.src = playableSrc;
     try {
       if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
@@ -1791,7 +1835,7 @@
         const res = await fetch(`${API_BASE}/api/spotify-playlist`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-User-Token': member.token },
-          body: JSON.stringify({ playlistUrl: safeSpotify })
+          body: JSON.stringify({ playlistUrl: safeSpotify, spotifyUserToken: spotifyOAuthToken })
         });
         const data = await res.json();
         if (res.status === 401 || data.requireLogin) {
@@ -1920,11 +1964,15 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.1.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.2.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
         accentColor: Sec.safeHexColor(data.accentColor, '#1ed760'),
+        showApkStrip: data.showApkStrip !== false,
+        promoBanner: data.promoBanner || { enabled: false },
+        sectionOrder: Array.isArray(data.sectionOrder) ? data.sectionOrder : [],
+        socialLinks: data.socialLinks || {},
         googleClientId: Sec.cleanUserInputText(data.googleClientId || '', 140)
       };
       document.documentElement.style.setProperty('--accent', publicConfig.accentColor);
@@ -1933,6 +1981,7 @@
       $('apkVersionBadge').textContent = publicConfig.appVersion;
       $('apkSizeValue').textContent = publicConfig.apkSize;
       $('appNoticePill').textContent = publicConfig.noticeText;
+      applyAdminLayoutAndBanners();
     } catch { /* offline */ }
   }
 
@@ -1983,6 +2032,277 @@
     await clearAllLocalData();
     closeAuthModal();
     showToast('Your Sandify account and data have been permanently deleted.');
+  }
+
+
+  // --------------------------------------------------------------------------
+  // 6. v4.2: ADMIN LIVE LAYOUT ENGINE, YOUTUBE DOCK, ADD MISSING SONG & SPOTIFY OAUTH
+  // --------------------------------------------------------------------------
+  function isSectionHiddenByAdmin(secId) {
+    if (!Array.isArray(publicConfig.sectionOrder) || !publicConfig.sectionOrder.length) return false;
+    const found = publicConfig.sectionOrder.find((s) => s.id === secId);
+    return Boolean(found && found.visible === false);
+  }
+
+  function applyAdminLayoutAndBanners() {
+    // 1. Show/Hide APK strip
+    const apkStrip = $('apkBannerStrip');
+    if (apkStrip) {
+      const shouldHide = inAndroidApk || !publicConfig.showApkStrip || isSectionHiddenByAdmin('apk_strip');
+      apkStrip.classList.toggle('hidden', shouldHide);
+    }
+
+    // 2. Apply Custom Promo Banner
+    const promo = publicConfig.promoBanner || {};
+    const promoEl = $('homePromoBanner');
+    if (promoEl) {
+      const showPromo = Boolean(promo.enabled && promo.title && !isSectionHiddenByAdmin('promo_banner'));
+      promoEl.classList.toggle('hidden', !showPromo);
+      if (showPromo) {
+        $('promoBannerTitle').textContent = Sec.cleanUserInputText(promo.title, 80);
+        $('promoBannerSub').textContent = Sec.cleanUserInputText(promo.subtitle || '', 160);
+        const pImg = $('promoBannerImg');
+        const safeImg = Sec.safeUrl(promo.imageUrl || '');
+        if (safeImg) { pImg.src = safeImg; pImg.classList.remove('hidden'); }
+        else pImg.classList.add('hidden');
+        const pBtn = $('promoBannerBtn');
+        const safeLink = Sec.safeUrl(promo.linkUrl || '');
+        if (safeLink) {
+          pBtn.href = safeLink;
+          pBtn.textContent = Sec.cleanUserInputText(promo.buttonText || 'Open', 30);
+          pBtn.classList.remove('hidden');
+        } else pBtn.classList.add('hidden');
+      }
+    }
+
+    // 3. Apply Dynamic Home Section Order (Admin Up/Down + Show/Hide)
+    const host = $('homeDynamicSections');
+    if (host && Array.isArray(publicConfig.sectionOrder) && publicConfig.sectionOrder.length) {
+      publicConfig.sectionOrder.forEach((item) => {
+        const node = host.querySelector(`[data-secid="${item.id}"]`);
+        if (!node) return;
+        host.appendChild(node);
+        // Respect visibility toggle (dynamic shelves like pinned/community/recents/promo also check data)
+        if (item.visible === false) {
+          node.classList.add('hidden');
+        } else if (!['promo_banner', 'apk_strip', 'pinned_songs', 'community_songs', 'recents'].includes(item.id)) {
+          node.classList.remove('hidden');
+        }
+      });
+    }
+
+    // 4. Apply Dynamic Footer & Social Links
+    const soc = publicConfig.socialLinks || {};
+    const yt = Sec.safeUrl(soc.youtube || '');
+    const ig = Sec.safeUrl(soc.instagram || '');
+    const wb = Sec.safeUrl(soc.website || '');
+    if (yt) {
+      if ($('ftrLinkYoutube')) $('ftrLinkYoutube').href = yt;
+      if ($('ftrIconYoutube')) $('ftrIconYoutube').href = yt;
+    }
+    if (ig) {
+      if ($('ftrLinkInstagram')) $('ftrLinkInstagram').href = ig;
+      if ($('ftrIconInstagram')) $('ftrIconInstagram').href = ig;
+    }
+    if (wb) {
+      if ($('ftrLinkWebsite')) {
+        $('ftrLinkWebsite').href = wb;
+        if (soc.websiteLabel) $('ftrLinkWebsite').textContent = Sec.cleanUserInputText(soc.websiteLabel, 50);
+      }
+      if ($('ftrIconWebsite')) $('ftrIconWebsite').href = wb;
+    }
+  }
+
+  function openYouTubeAudioDock(track) {
+    const dock = $('ytPlayerDock');
+    const frame = $('ytEmbedFrame');
+    if (!dock || !frame || !track.youtubeId) return;
+    $('ytDockTitle').textContent = `${track.title} — ${track.artist}`;
+    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0`;
+    dock.classList.remove('hidden');
+    $('playerArtist').textContent = `${track.artist} • YouTube Audio`;
+  }
+
+  function closeYouTubeAudioDock() {
+    const dock = $('ytPlayerDock');
+    const frame = $('ytEmbedFrame');
+    if (frame) frame.src = 'about:blank';
+    if (dock) dock.classList.add('hidden');
+  }
+
+  function openAddSongModal() {
+    if (!getMember()) {
+      showToast('Please sign in to add missing songs.');
+      openAuthModal('Sign in or create a free Sandify account to add missing songs for everyone.', 'signup');
+      return;
+    }
+    $('addSongStatusMsg').textContent = '';
+    $('addSongStatusMsg').className = 'status-msg';
+    $('addSongModal').classList.remove('hidden');
+  }
+
+  async function handleAddMissingSongSubmit(e) {
+    e.preventDefault();
+    const member = getMember();
+    const statusEl = $('addSongStatusMsg');
+    if (!member) { openAddSongModal(); return; }
+
+    const rawUrl = $('addSongUrlInput').value.trim();
+    const title = Sec.cleanUserInputText($('addSongTitleInput').value, 120);
+    const artist = Sec.cleanUserInputText($('addSongArtistInput').value, 100);
+    if (!rawUrl.startsWith('https://')) {
+      statusEl.className = 'status-msg error';
+      statusEl.textContent = 'Please paste a valid https:// YouTube, Spotify, or music URL.';
+      return;
+    }
+
+    await Sec.locks.run('submit-missing-song', async () => {
+      $('btnSubmitMissingSong').disabled = true;
+      statusEl.className = 'status-msg';
+      statusEl.textContent = 'Fetching song info & publishing live to Website & APK...';
+      try {
+        const res = await fetch(`${API_BASE}/api/songs/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-User-Token': member.token },
+          body: JSON.stringify({ url: rawUrl, title, artist })
+        });
+        const data = await res.json();
+        if (res.status === 401 || data.requireLogin) {
+          openAuthModal('Sign in to add missing songs.', 'login');
+          return;
+        }
+        if (!res.ok || !data.track) throw new Error(data.error || 'Could not add song.');
+
+        const addedTrack = sanitizeTrack(data.track);
+        $('addSongUrlInput').value = '';
+        $('addSongTitleInput').value = '';
+        $('addSongArtistInput').value = '';
+        statusEl.className = 'status-msg success';
+        statusEl.textContent = data.alreadyExists
+          ? `"${addedTrack.title}" is already live on Sandify! Playing now...`
+          : `Published! "${addedTrack.title}" is now live in Search & Home for everyone!`;
+        showToast(`Live on Sandify: "${addedTrack.title}"!`);
+
+        // Refresh Home shelves & start playing the newly added track immediately!
+        loadDynamicHomeFeed();
+        setTimeout(() => {
+          $('addSongModal').classList.add('hidden');
+          playFromQueue([addedTrack], 0, false);
+        }, 700);
+      } catch (err) {
+        statusEl.className = 'status-msg error';
+        statusEl.textContent = Sec.cleanUserInputText(err.message || 'Failed to publish song.', 160);
+      } finally {
+        $('btnSubmitMissingSong').disabled = false;
+      }
+    });
+  }
+
+  // Spotify 1-Click OAuth Connect (Breaks 100-song cap for 150+ & 1,500+ playlists!)
+  async function startSpotifyOAuthConnect() {
+    if (!getMember()) {
+      openAuthModal('Sign in to Sandify first, then connect Spotify to import 150+ songs.', 'signup');
+      return;
+    }
+    const statusEl = $('spotifyConnectStatus');
+    const redirectUri = `${window.location.origin}/`;
+    statusEl.textContent = 'Opening Spotify authorization...';
+    try {
+      const res = await fetch(`${API_BASE}/api/spotify-oauth/url?redirect_uri=${encodeURIComponent(redirectUri)}`);
+      const data = await res.json();
+      if (!res.ok || !data.authUrl) throw new Error(data.error || 'Spotify OAuth unavailable.');
+      sessionStorage.setItem('sandify_sp_oauth_state', data.state || '');
+      window.location.assign(data.authUrl);
+    } catch (err) {
+      statusEl.className = 'status-msg error';
+      statusEl.textContent = Sec.cleanUserInputText(err.message || 'Could not start Spotify connect.', 160);
+    }
+  }
+
+  async function checkSpotifyOAuthCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code) return;
+
+    // Clean ?code=... from URL immediately
+    const cleanUrl = window.location.pathname + (inAndroidApk ? '?source=apk' : '');
+    window.history.replaceState({}, document.title, cleanUrl);
+    switchView('import');
+
+    const member = getMember();
+    const statusEl = $('spotifyConnectStatus');
+    if (!member) {
+      statusEl.className = 'status-msg error';
+      statusEl.textContent = 'Please sign in to Sandify and reconnect Spotify.';
+      return;
+    }
+
+    const expectedState = sessionStorage.getItem('sandify_sp_oauth_state') || '';
+    if (expectedState && state && state !== expectedState) {
+      statusEl.className = 'status-msg error';
+      statusEl.textContent = 'Spotify state mismatch. Please click Connect Spotify again.';
+      return;
+    }
+
+    statusEl.textContent = 'Connecting your Spotify library (unlimited songs)...';
+    try {
+      const redirectUri = `${window.location.origin}/`;
+      const res = await fetch(`${API_BASE}/api/spotify-oauth/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-User-Token': member.token },
+        body: JSON.stringify({ code, redirectUri })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.accessToken) throw new Error(data.error || 'Spotify connect failed.');
+
+      spotifyOAuthToken = data.accessToken;
+      spotifyOAuthPlaylists = Array.isArray(data.playlists) ? data.playlists : [];
+      $('btnConnectSpotifyOAuth').textContent = 'Spotify Connected (150+ Ready)';
+      $('btnDisconnectSpotify').classList.remove('hidden');
+      statusEl.className = 'status-msg success';
+      statusEl.textContent = `Spotify connected! Tap any playlist below or paste any link to import all 150+ / 1,500+ songs.`;
+      renderConnectedSpotifyPlaylists();
+    } catch (err) {
+      statusEl.className = 'status-msg error';
+      statusEl.textContent = Sec.cleanUserInputText(err.message || 'Spotify connect failed.', 180);
+    }
+  }
+
+  function renderConnectedSpotifyPlaylists() {
+    const host = $('spotifyMyPlaylistsList');
+    if (!host) return;
+    host.textContent = '';
+    if (!spotifyOAuthPlaylists.length) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    spotifyOAuthPlaylists.forEach((pl) => {
+      const row = document.createElement('div');
+      row.className = 'sp-track-row';
+      const img = document.createElement('img');
+      img.className = 'sp-track-thumb';
+      img.src = getSafeVisualUrl(pl.cover) || '/icons/icon-192.png';
+      img.alt = pl.name;
+      const info = document.createElement('div');
+      info.className = 'sp-track-info';
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = pl.name;
+      const s = document.createElement('div');
+      s.className = 'sp-track-artist';
+      s.textContent = `${pl.total} songs`;
+      info.append(t, s);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = `Import All (${pl.total})`;
+      btn.addEventListener('click', () => {
+        $('spotifyUrlInput').value = pl.url;
+        $('customPlaylistName').value = pl.name;
+        $('spotifyForm').requestSubmit();
+      });
+      row.append(img, info, btn);
+      host.appendChild(row);
+    });
   }
 
   function registerSecureServiceWorker() {
@@ -2192,7 +2512,27 @@
         else if (act === 'sandify') openAutoSandifyPlaylist();
         else if (act === 'liked') openLikedPlaylist();
         else if (act === 'home') switchView('home');
+        else if (act === 'addsong') openAddSongModal();
       });
+    });
+
+
+    // v4.2 Bindings: Add Missing Song, YouTube Dock, Spotify OAuth Connect
+    if ($('btnOpenAddSongSearch')) $('btnOpenAddSongSearch').addEventListener('click', openAddSongModal);
+    if ($('btnOpenAddSongSidebar')) $('btnOpenAddSongSidebar').addEventListener('click', openAddSongModal);
+    if ($('btnOpenAddSongHome')) $('btnOpenAddSongHome').addEventListener('click', openAddSongModal);
+    if ($('btnCloseAddSong')) $('btnCloseAddSong').addEventListener('click', () => $('addSongModal').classList.add('hidden'));
+    if ($('addSongForm')) $('addSongForm').addEventListener('submit', handleAddMissingSongSubmit);
+    if ($('btnCloseYtDock')) $('btnCloseYtDock').addEventListener('click', closeYouTubeAudioDock);
+
+    if ($('btnConnectSpotifyOAuth')) $('btnConnectSpotifyOAuth').addEventListener('click', startSpotifyOAuthConnect);
+    if ($('btnDisconnectSpotify')) $('btnDisconnectSpotify').addEventListener('click', () => {
+      spotifyOAuthToken = '';
+      spotifyOAuthPlaylists = [];
+      $('btnConnectSpotifyOAuth').textContent = 'Connect Spotify (150+ Songs)';
+      $('btnDisconnectSpotify').classList.add('hidden');
+      $('spotifyMyPlaylistsList').classList.add('hidden');
+      $('spotifyConnectStatus').textContent = 'Spotify disconnected.';
     });
 
     // Boot sequence
@@ -2205,5 +2545,6 @@
     refreshOfflineCacheState();
     loadPublicConfig();
     loadDynamicHomeFeed();
+    checkSpotifyOAuthCallback();
   });
 })();

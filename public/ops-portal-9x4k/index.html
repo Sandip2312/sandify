@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sandify Operations Portal</title>
+  <title>Sandify Full Control Admin Portal</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <main class="admin-wrap">
+    <!-- LOGIN CARD (5,000-round Salted SHA-256 + 6-digit Email OTP MFA) -->
     <div class="card stack" id="loginCard">
       <h1>Sandify Admin Portal</h1>
       <p class="status-msg">Protected with 5,000-round salted SHA-256 + 6-digit Email OTP MFA. Session tokens stay strictly in RAM.</p>
@@ -28,13 +29,18 @@
       <div class="status-msg" id="authStatus"></div>
     </div>
 
+    <!-- FULL CONTROL DASHBOARD -->
     <div class="card stack hidden" id="dashboardCard">
       <div class="sp-section-head">
-        <h2>Sandify Admin Dashboard</h2>
-        <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Logout</button>
+        <h2>Sandify Full Control Center</h2>
+        <div class="sp-apk-btns">
+          <button type="button" class="btn btn-secondary" id="btnRefreshAdmin">Refresh</button>
+          <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Logout</button>
+        </div>
       </div>
 
-      <div class="stats-grid">
+      <!-- LIVE KPI SUMMARY -->
+      <div class="adm-stats-4">
         <div class="stat-box">
           <div class="stat-value" id="admDownloads">--</div>
           <div class="stat-label">Verified APK Downloads</div>
@@ -47,65 +53,169 @@
           <div class="stat-value" id="admGuestsToday">--</div>
           <div class="stat-label">Guest Devices Today (IST)</div>
         </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admSongsCount">--</div>
+          <div class="stat-label">Pinned &amp; Community Songs</div>
+        </div>
       </div>
 
-      <form id="configForm" class="stack" autocomplete="off">
-        <h3>App &amp; Banner Settings (Live Auto-Update)</h3>
-        <label for="cfgVersion">App Version</label>
-        <input type="text" id="cfgVersion" class="input" maxlength="20" required />
-
-        <label for="cfgSize">APK File Size Label</label>
-        <input type="text" id="cfgSize" class="input" maxlength="20" required />
-
-        <label for="cfgApkUrl">Direct HTTPS APK Download URL (GitHub Release)</label>
-        <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
-
-        <label for="cfgNotice">Public Banner Notice</label>
-        <input type="text" id="cfgNotice" class="input" maxlength="120" required />
-
-        <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
-        <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
-
-        <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save Live Config</button>
-      </form>
-
-      <div class="sp-apk-btns">
-        <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export Users CSV</button>
-        <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Backup</button>
-        <input type="file" id="restoreFileInput" accept="application/json" />
+      <!-- ADMIN TABS -->
+      <div class="adm-tabs" role="tablist">
+        <button type="button" class="adm-tab-btn active" data-admtab="overview">Overview &amp; Downloads</button>
+        <button type="button" class="adm-tab-btn" data-admtab="layout">Banners, Layout &amp; Links</button>
+        <button type="button" class="adm-tab-btn" data-admtab="songs">Songs Manager (Arrange)</button>
+        <button type="button" class="adm-tab-btn" data-admtab="users">Users, Devices &amp; Backup</button>
       </div>
 
       <div class="status-msg" id="dashStatus"></div>
 
-      <h3>Registered Lifetime Free Members (Latest 100)</h3>
-      <div class="table-wrap">
-        <table class="audit-table">
-          <thead>
-            <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method / Device</th><th>Joined</th></tr>
-          </thead>
-          <tbody id="usersTableBody"></tbody>
-        </table>
-      </div>
+      <!-- TAB 1: OVERVIEW, DOWNLOAD LOGS & AUDIT LOGS -->
+      <section id="admPanelOverview" class="stack">
+        <h3>Recent APK Downloads (Latest 30)</h3>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Time (UTC)</th><th>Client</th><th>Origin</th></tr>
+            </thead>
+            <tbody id="downloadLogsBody"></tbody>
+          </table>
+        </div>
 
-      <h3>Tracked Guest Devices (30-Min Device Lock — Latest 30)</h3>
-      <div class="table-wrap">
-        <table class="audit-table">
-          <thead>
-            <tr><th>Device</th><th>Used Time</th><th>Date (IST)</th><th>Last Active</th></tr>
-          </thead>
-          <tbody id="guestDevicesBody"></tbody>
-        </table>
-      </div>
+        <h3>Security Audit Logs (Latest 25)</h3>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </section>
 
-      <h3>Security Audit Logs (Latest 20)</h3>
-      <div class="table-wrap">
-        <table class="audit-table">
-          <thead>
-            <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
-          </thead>
-          <tbody id="auditTableBody"></tbody>
-        </table>
-      </div>
+      <!-- TAB 2: BANNERS, HOME SECTION ARRANGER & SOCIAL LINKS -->
+      <section id="admPanelLayout" class="stack hidden">
+        <form id="configForm" class="stack" autocomplete="off">
+          <h3>1. App, APK Strip &amp; Theme Settings</h3>
+          <label for="cfgVersion">App Version</label>
+          <input type="text" id="cfgVersion" class="input" maxlength="20" required />
+
+          <label for="cfgSize">APK File Size Label</label>
+          <input type="text" id="cfgSize" class="input" maxlength="20" required />
+
+          <label for="cfgApkUrl">Direct HTTPS APK Download URL (GitHub Release)</label>
+          <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
+
+          <label for="cfgNotice">Public APK Banner Headline</label>
+          <input type="text" id="cfgNotice" class="input" maxlength="120" required />
+
+          <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
+          <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
+
+          <label for="cfgManualDownloads">Adjust APK Download Counter (Optional — leave blank to keep live count)</label>
+          <input type="number" id="cfgManualDownloads" class="input" min="0" placeholder="Leave blank for live counter" />
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowApkStrip" checked />
+            <span>Show Official APK Download Strip on Website Home</span>
+          </label>
+
+          <h3>2. Custom Promo Banner (Live on Website &amp; APK)</h3>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgPromoEnabled" />
+            <span>Enable Custom Promo Banner</span>
+          </label>
+          <input type="text" id="cfgPromoTitle" class="input" maxlength="80" placeholder="Promo Banner Title (e.g. New Bhojpuri Mix Live!)" />
+          <input type="text" id="cfgPromoSub" class="input" maxlength="160" placeholder="Promo Banner Subtitle" />
+          <input type="text" id="cfgPromoBtnText" class="input" maxlength="30" placeholder="Button Label (e.g. Watch Now)" />
+          <input type="url" id="cfgPromoLink" class="input" maxlength="500" placeholder="Button Target URL (https://...)" />
+          <input type="url" id="cfgPromoImg" class="input" maxlength="500" placeholder="Banner Thumbnail Image URL (https://... optional)" />
+
+          <h3>3. Arrange Home Sections &amp; Banners (Up / Down + Show / Hide)</h3>
+          <p class="status-msg">Move any banner or shelf up/down and toggle visibility, then click Save All Layout &amp; Settings below.</p>
+          <div class="adm-order-list" id="sectionOrderList"></div>
+
+          <h3>4. Footer &amp; Social Links</h3>
+          <label for="cfgYoutube">YouTube Channel URL</label>
+          <input type="url" id="cfgYoutube" class="input" maxlength="300" required />
+
+          <label for="cfgInstagram">Instagram URL</label>
+          <input type="url" id="cfgInstagram" class="input" maxlength="300" required />
+
+          <label for="cfgWebsite">Other Website URL</label>
+          <input type="url" id="cfgWebsite" class="input" maxlength="300" required />
+
+          <label for="cfgWebsiteLabel">Other Website Label</label>
+          <input type="text" id="cfgWebsiteLabel" class="input" maxlength="50" required />
+
+          <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save All Layout, Banners &amp; Links Live</button>
+        </form>
+      </section>
+
+      <!-- TAB 3: SONGS MANAGER (ADD, SEARCH-PIN, ARRANGE UP/DOWN, EDIT, DELETE) -->
+      <section id="admPanelSongs" class="stack hidden">
+        <div class="sp-panel-card stack">
+          <h3>Add Song via YouTube / Spotify / Music Link</h3>
+          <form id="admAddSongForm" class="stack" autocomplete="off">
+            <input type="url" id="admSongUrl" class="input" maxlength="500" placeholder="Paste YouTube / Spotify / Direct Audio URL (https://...)" required />
+            <div class="sp-form-row">
+              <input type="text" id="admSongTitle" class="input" maxlength="120" placeholder="Title (auto-detected if blank)" />
+              <input type="text" id="admSongArtist" class="input" maxlength="100" placeholder="Artist (optional)" />
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="admSongFeatured" checked />
+              <span>Pin to Home "Featured Picks" Shelf</span>
+            </label>
+            <button type="submit" class="btn btn-primary" id="btnAdmAddSong">Add Song Live</button>
+          </form>
+        </div>
+
+        <div class="sp-panel-card stack">
+          <h3>Quick Search Catalog &amp; Pin to Home</h3>
+          <form id="admQuickSearchForm" class="sp-form-row" autocomplete="off">
+            <input type="text" id="admQuickSearchInput" class="input" maxlength="80" placeholder="Search any song to pin to Home..." required />
+            <button type="submit" class="btn btn-secondary">Search</button>
+          </form>
+          <div class="adm-order-list" id="admQuickSearchResults"></div>
+        </div>
+
+        <div class="sp-section-head">
+          <h3>Arrange Pinned &amp; Community Songs (Move Up / Down)</h3>
+          <button type="button" class="btn btn-primary" id="btnSaveSongOrder">Save Song Order</button>
+        </div>
+        <div class="adm-order-list" id="admSongsList"></div>
+      </section>
+
+      <!-- TAB 4: USERS, GUEST DEVICES & BACKUP -->
+      <section id="admPanelUsers" class="stack hidden">
+        <div class="sp-apk-btns">
+          <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export All Members CSV</button>
+          <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Config Backup</button>
+          <input type="file" id="restoreFileInput" accept="application/json" />
+        </div>
+
+        <h3>Registered Lifetime Free Members (Latest 100)</h3>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method / Device</th><th>Joined</th><th>Action</th></tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="sp-section-head">
+          <h3>Tracked Guest Devices (30-Min Lock)</h3>
+          <button type="button" class="btn btn-danger" id="btnResetAllGuests">Reset All Guest Timers</button>
+        </div>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Device</th><th>Used Time</th><th>Date (IST)</th><th>Last Active</th><th>Action</th></tr>
+            </thead>
+            <tbody id="guestDevicesBody"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </main>
 
