@@ -67,7 +67,7 @@
   let currentTrack = null;
   let isQueuePlaylistMode = false;
   let isShuffle = false;
-  let isRepeat = false;
+  let repeatMode = 'off'; // 'off' | 'all' | 'one' (synced with SandifyPlayerEngine)
   let activeBlobUrl = null;
   let offlineIds = new Set();
   let offlineRecords = [];
@@ -126,19 +126,16 @@
   let serverDeviceLocked = false;
   let inAndroidApk = false;
 
-  // Web Audio API 300%+ Bluetooth Volume & Bass Booster Engine
-  let audioCtx = null;
-  let gainNode = null;
-  let bassFilterNode = null;
-  let compressorNode = null;
-  let webAudioReady = false;
+  // Phase 3: Unified Single PlayerController (5-Band EQ + Crossfade + 300% Booster + Telemetry)
+  let playerEngine = null;
   let boostVolumePct = 100;
   let bassBoostEnabled = false;
+  let preloadedNextTrackId = '';
 
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.0.0',
+    appVersion: 'v5.1.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -338,58 +335,28 @@
   }
 
   // --------------------------------------------------------------------------
-  // 0B. WEB AUDIO 300%+ BLUETOOTH VOLUME & BASS BOOSTER ENGINE
+  // 0B. UNIFIED SINGLE PLAYER CONTROLLER BRIDGE (EQ, Crossfade, 300% Boost, Error UI)
   // --------------------------------------------------------------------------
+  function getEngine() {
+    if (!playerEngine && window.SandifyPlayerEngine && $('audioEngine')) {
+      playerEngine = window.SandifyPlayerEngine.create({
+        audioElement: $('audioEngine'),
+        apiBase: API_BASE
+      });
+      repeatMode = playerEngine.state.repeatMode;
+    }
+    return playerEngine;
+  }
+
   function ensureWebAudioBooster() {
-    const audio = $('audioEngine');
-    if (webAudioReady) {
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      return true;
-    }
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx || !audio) return false;
-    try {
-      audioCtx = new Ctx();
-      const source = audioCtx.createMediaElementSource(audio);
-      bassFilterNode = audioCtx.createBiquadFilter();
-      bassFilterNode.type = 'lowshelf';
-      bassFilterNode.frequency.value = 85;
-      bassFilterNode.gain.value = bassBoostEnabled ? 7 : 0;
-
-      gainNode = audioCtx.createGain();
-      gainNode.gain.value = Math.max(0, Math.min(3.5, boostVolumePct / 100));
-
-      compressorNode = audioCtx.createDynamicsCompressor();
-      compressorNode.threshold.value = -6;
-      compressorNode.knee.value = 18;
-      compressorNode.ratio.value = 10;
-      compressorNode.attack.value = 0.003;
-      compressorNode.release.value = 0.18;
-
-      source.connect(bassFilterNode);
-      bassFilterNode.connect(gainNode);
-      gainNode.connect(compressorNode);
-      compressorNode.connect(audioCtx.destination);
-      audio.volume = 1.0;
-      webAudioReady = true;
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      return true;
-    } catch {
-      return false;
-    }
+    const eng = getEngine();
+    return eng ? eng.ensureGraph() : false;
   }
 
   function setBoostVolume(pct, savePref = true) {
-    const clamped = Math.max(0, Math.min(350, Math.round(Number(pct) || 100)));
+    const eng = getEngine();
+    const clamped = eng ? eng.setVolumePct(pct) : Math.max(0, Math.min(350, Math.round(Number(pct) || 100)));
     boostVolumePct = clamped;
-    const audio = $('audioEngine');
-    if (clamped > 100) ensureWebAudioBooster();
-    if (webAudioReady && gainNode) {
-      gainNode.gain.setTargetAtTime(clamped / 100, audioCtx.currentTime, 0.02);
-      audio.volume = 1.0;
-    } else if (audio) {
-      audio.volume = Math.min(1, clamped / 100);
-    }
 
     if ($('volumeBar')) $('volumeBar').value = Math.min(300, clamped);
     if ($('sheetVolBar')) $('sheetVolBar').value = Math.min(300, clamped);
@@ -401,8 +368,8 @@
       if (el) { el.textContent = labelText; el.classList.toggle('boosted', clamped > 100); }
     });
     if ($('btnOpenBoostModal')) {
-      $('btnOpenBoostModal').classList.toggle('active', clamped > 100 || bassBoostEnabled);
-      $('btnOpenBoostModal').textContent = clamped > 100 ? `BT ${clamped}%` : 'BT Boost';
+      $('btnOpenBoostModal').classList.toggle('active', clamped > 100 || bassBoostEnabled || (eng && eng.state.eqPreset !== 'flat'));
+      $('btnOpenBoostModal').textContent = clamped > 100 ? `EQ • ${clamped}%` : 'EQ / Boost';
     }
     if ($('btnPlayerBoostMob')) {
       $('btnPlayerBoostMob').classList.toggle('active', clamped > 100 || bassBoostEnabled);
@@ -419,9 +386,8 @@
   }
 
   function toggleBassBoost() {
-    ensureWebAudioBooster();
-    bassBoostEnabled = !bassBoostEnabled;
-    if (bassFilterNode && audioCtx) bassFilterNode.gain.setTargetAtTime(bassBoostEnabled ? 7 : 0, audioCtx.currentTime, 0.03);
+    const eng = getEngine();
+    bassBoostEnabled = eng ? eng.setBassBoost(!bassBoostEnabled) : !bassBoostEnabled;
     if ($('btnSheetBassToggle')) {
       $('btnSheetBassToggle').textContent = bassBoostEnabled ? 'Bass Boost: ON' : 'Bass Boost: OFF';
       $('btnSheetBassToggle').classList.toggle('active', bassBoostEnabled);
@@ -433,6 +399,39 @@
     }
     writeLocalJson(LS_BOOST_PREF, { pct: boostVolumePct, bass: bassBoostEnabled });
     showToast(bassBoostEnabled ? 'Bluetooth Bass Boost ON (+7dB)' : 'Bluetooth Bass Boost OFF');
+  }
+
+  function syncEqAndCrossfadeUi() {
+    const eng = getEngine();
+    if (!eng) return;
+    eng.state.eqGains.forEach((db, idx) => {
+      const sl = $(`eqBand${idx}`);
+      const vl = $(`eqVal${idx}`);
+      if (sl) sl.value = db;
+      if (vl) vl.textContent = `${db > 0 ? '+' : ''}${db} dB`;
+    });
+    document.querySelectorAll('[data-eqpreset]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.eqpreset === eng.state.eqPreset);
+    });
+    const xf = eng.state.crossfadeSec;
+    if ($('xfadeValLabel')) $('xfadeValLabel').textContent = xf > 0 ? `${xf}s Fade` : 'Off';
+    document.querySelectorAll('[data-xfade]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.xfade) === xf);
+    });
+    if ($('btnSheetEq')) {
+      $('btnSheetEq').classList.toggle('active', eng.state.eqPreset !== 'flat' || xf > 0);
+    }
+  }
+
+  function showPlaybackError(msg) {
+    const eng = getEngine();
+    if (eng) eng.setPlaybackState('error', msg);
+    if ($('playerErrorText')) $('playerErrorText').textContent = Sec.cleanUserInputText(msg, 140);
+    if ($('playerErrorBar')) $('playerErrorBar').classList.remove('hidden');
+  }
+
+  function clearPlaybackError() {
+    if ($('playerErrorBar')) $('playerErrorBar').classList.add('hidden');
   }
 
   // --------------------------------------------------------------------------
@@ -1470,12 +1469,27 @@
     }
 
     closeYouTubeAudioDock();
+    clearPlaybackError();
     userPausedAudio = false;
+    preloadedNextTrackId = '';
+    const eng = getEngine();
+    if (eng) eng.resetTrackEnvelope(track.id);
     audio.src = playableSrc;
     try {
-      if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+      if (eng) await eng.resumeContextIfNeeded();
       await audio.play();
-    } catch { /* autoplay wait */ }
+      if (eng) {
+        eng.triggerFadeInIfEnabled();
+        eng.setPlaybackState('playing');
+      }
+    } catch (playErr) {
+      if (playErr && playErr.name !== 'AbortError') {
+        const msg = playErr.name === 'NotAllowedError'
+          ? 'Tap Play to start audio (browser autoplay paused).'
+          : 'Audio playback interrupted. Tap Retry or skip to next track.';
+        showPlaybackError(msg);
+      }
+    }
 
     saveToHistory(track);
     recordPlayForTasteAndAutoPlaylist(track);
@@ -1489,21 +1503,41 @@
     if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
   }
 
-  function playStep(delta) {
+  function playStep(delta, fromAutoEnd = false) {
     if (!currentQueue.length) return;
-    if (isRepeat && delta === 1) { playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode); return; }
+    const audio = $('audioEngine');
+    // Repeat ONE on natural track end
+    if (fromAutoEnd && repeatMode === 'one') {
+      if (activeYtEmbedPlaying) {
+        sendYtIframeCommand('playVideo');
+      } else if (audio && audio.src) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      }
+      return;
+    }
     let nextIdx;
-    if (isShuffle && currentQueue.length > 1) nextIdx = Math.floor(Math.random() * currentQueue.length);
-    else {
+    if (isShuffle && currentQueue.length > 1) {
+      let tries = 0;
+      do { nextIdx = Math.floor(Math.random() * currentQueue.length); tries++; }
+      while (nextIdx === currentIndex && tries < 6);
+    } else {
       nextIdx = currentIndex + delta;
       if (nextIdx >= currentQueue.length) {
-        if (!isQueuePlaylistMode && currentTrack && navigator.onLine) {
+        if (repeatMode === 'all') {
+          nextIdx = 0;
+        } else if (!isQueuePlaylistMode && currentTrack && navigator.onLine) {
           refillTasteBasedAutoQueue(currentTrack).then(() => {
             if (currentIndex + 1 < currentQueue.length) playFromQueue(currentQueue, currentIndex + 1, false);
           });
           return;
+        } else if (fromAutoEnd) {
+          showToast('End of queue reached.');
+          updatePlayerButtons();
+          return;
+        } else {
+          nextIdx = 0;
         }
-        nextIdx = 0;
       }
       if (nextIdx < 0) nextIdx = currentQueue.length - 1;
     }
@@ -1540,9 +1574,14 @@
       $('btnSheetOffline').textContent = isOff ? '\u2713 Saved Offline' : '\u2193 Save Offline';
       $('btnSheetOffline').classList.toggle('active', isOff);
     }
+    if ($('btnRepeat')) {
+      $('btnRepeat').textContent = repeatMode === 'one' ? '\u21BB1' : '\u21BB';
+      $('btnRepeat').title = repeatMode === 'one' ? 'Repeat One' : repeatMode === 'all' ? 'Repeat All' : 'Repeat Off';
+      $('btnRepeat').classList.toggle('active', repeatMode !== 'off');
+    }
     if ($('btnSheetRepeat')) {
-      $('btnSheetRepeat').textContent = isRepeat ? '\u21BB Repeat: ON' : '\u21BB Repeat: OFF';
-      $('btnSheetRepeat').classList.toggle('active', isRepeat);
+      $('btnSheetRepeat').textContent = repeatMode === 'one' ? '\u21BB Repeat: ONE' : repeatMode === 'all' ? '\u21BB Repeat: ALL' : '\u21BB Repeat: OFF';
+      $('btnSheetRepeat').classList.toggle('active', repeatMode !== 'off');
     }
   }
 
@@ -1930,11 +1969,118 @@
   }
 
   function renderQueueModal() {
-    const upcoming = currentQueue.slice(Math.max(0, currentIndex));
+    const nowBox = $('queueNowPlayingBox');
+    const upBox = $('queueModalList');
+    const eng = getEngine();
+    if (!nowBox || !upBox) return;
+
+    nowBox.textContent = '';
+    upBox.textContent = '';
+
+    const cur = (currentIndex >= 0 && currentQueue[currentIndex]) ? currentQueue[currentIndex] : currentTrack;
+    const upcomingCount = Math.max(0, currentQueue.length - Math.max(0, currentIndex) - 1);
+
     $('queueTasteHint').textContent = isQueuePlaylistMode
-      ? `Playing playlist (${upcoming.length} songs remaining).`
-      : `Taste Auto-Play Active (${getTopTasteArtistsList(3).join(', ') || homeFeed.langLabel}) — similar songs auto-queued!`;
-    renderTrackRowsInto($('queueModalList'), upcoming, isQueuePlaylistMode, false);
+      ? `Playlist Queue • ${upcomingCount} upcoming track(s). Reorder or remove anytime.`
+      : `Smart Queue (${getTopTasteArtistsList(3).join(', ') || homeFeed.langLabel}) • ${upcomingCount} upcoming track(s).`;
+
+    if (cur) {
+      renderTrackRowsInto(nowBox, [cur], false, false, 1);
+    } else {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'No song playing right now.';
+      nowBox.appendChild(p);
+    }
+
+    if (upcomingCount <= 0) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'Queue is empty. Tap the 3-dot menu on any track -> Add to Queue.';
+      upBox.appendChild(p);
+      return;
+    }
+
+    const startIdx = Math.max(0, currentIndex) + 1;
+    const frag = document.createDocumentFragment();
+    for (let qIdx = startIdx; qIdx < currentQueue.length; qIdx++) {
+      const tr = currentQueue[qIdx];
+      const row = document.createElement('div');
+      row.className = 'sp-track-row';
+
+      const num = document.createElement('div');
+      num.className = 'sp-track-num';
+      num.textContent = String(qIdx - startIdx + 1);
+
+      const img = document.createElement('img');
+      img.className = 'sp-track-thumb';
+      img.src = getSafeVisualUrl(tr.cover) || '/icons/icon-192.png';
+      img.alt = tr.title;
+      img.loading = 'lazy';
+
+      const info = document.createElement('div');
+      info.className = 'sp-track-info';
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = tr.title;
+      const a = document.createElement('div');
+      a.className = 'sp-track-artist';
+      a.textContent = tr.artist;
+      info.append(t, a);
+      info.addEventListener('click', () => {
+        playFromQueue(currentQueue, qIdx, isQueuePlaylistMode, playingContextName, false);
+        renderQueueModal();
+      });
+
+      const ctrls = document.createElement('div');
+      ctrls.className = 'sp-track-btns';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'sp-q-ctrl';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Move Up';
+      upBtn.disabled = qIdx <= startIdx;
+      upBtn.addEventListener('click', () => {
+        if (!eng) return;
+        const res = eng.moveQueueItem(currentQueue, currentIndex, qIdx, qIdx - 1);
+        currentQueue = res.queue;
+        currentIndex = res.currentIndex;
+        renderQueueModal();
+      });
+
+      const dnBtn = document.createElement('button');
+      dnBtn.type = 'button';
+      dnBtn.className = 'sp-q-ctrl';
+      dnBtn.textContent = '↓';
+      dnBtn.title = 'Move Down';
+      dnBtn.disabled = qIdx >= currentQueue.length - 1;
+      dnBtn.addEventListener('click', () => {
+        if (!eng) return;
+        const res = eng.moveQueueItem(currentQueue, currentIndex, qIdx, qIdx + 1);
+        currentQueue = res.queue;
+        currentIndex = res.currentIndex;
+        renderQueueModal();
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'sp-q-ctrl del';
+      rmBtn.textContent = '✕';
+      rmBtn.title = 'Remove from Queue';
+      rmBtn.addEventListener('click', () => {
+        if (!eng) return;
+        const res = eng.removeQueueItem(currentQueue, currentIndex, qIdx);
+        currentQueue = res.queue;
+        currentIndex = res.currentIndex;
+        renderQueueModal();
+      });
+
+      ctrls.append(upBtn, dnBtn, rmBtn);
+      row.append(num, img, info, ctrls);
+      frag.appendChild(row);
+    }
+    upBox.appendChild(frag);
   }
 
   function renderLibraryInto(container) {
@@ -2244,7 +2390,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.0.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.1.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -3382,7 +3528,12 @@
     $('btnShuffle').addEventListener('click', toggleShuffle);
     $('btnSheetShuffle').addEventListener('click', toggleShuffle);
 
-    const toggleRepeat = () => { isRepeat = !isRepeat; $('btnRepeat').classList.toggle('active', isRepeat); $('btnSheetRepeat').classList.toggle('active', isRepeat); };
+    const toggleRepeat = () => {
+      const eng = getEngine();
+      repeatMode = eng ? eng.cycleRepeatMode() : (repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off');
+      updatePlayerButtons();
+      showToast(repeatMode === 'one' ? 'Repeat One Active' : repeatMode === 'all' ? 'Repeat All Active' : 'Repeat Off');
+    };
     $('btnRepeat').addEventListener('click', toggleRepeat);
     $('btnSheetRepeat').addEventListener('click', toggleRepeat);
 
@@ -3408,8 +3559,17 @@
     });
     audio.addEventListener('error', () => {
       if (currentTrack && !activeYtEmbedPlaying) {
+        const mediaErr = audio.error;
+        const reason = mediaErr && mediaErr.code === 2
+          ? 'Network interrupted while streaming audio.'
+          : mediaErr && mediaErr.code === 3
+          ? 'Audio decode error on this track.'
+          : 'Audio stream failed to load.';
         $('playerArtist').textContent = `${currentTrack.artist} • Playback error`;
-        showToast('Audio failed to load. Please try another track or check your connection.');
+        showPlaybackError(reason);
+        showToast(reason);
+        const eng = getEngine();
+        if (eng) eng.reportTelemetry(currentTrack, isLifetimeUnlocked() ? 'member' : 'guest', audio.currentTime || 0, 'error', reason);
       }
     });
     audio.addEventListener('ended', () => {
@@ -3418,7 +3578,7 @@
         showToast('Sleep timer ended — playback stopped.');
         return;
       }
-      playStep(1);
+      playStep(1, true);
     });
     audio.addEventListener('timeupdate', () => {
       const dur = audio.duration || 0;
@@ -3428,6 +3588,25 @@
       if ($('miniProgressFill')) $('miniProgressFill').style.width = `${pct}%`;
       $('timeCurrent').textContent = formatTime(cur); $('sheetTimeCur').textContent = formatTime(cur);
       $('timeTotal').textContent = formatTime(dur); $('sheetTimeTot').textContent = formatTime(dur);
+
+      const eng = getEngine();
+      if (eng && currentTrack && !activeYtEmbedPlaying) {
+        // Real playback telemetry once user listens >= 10 seconds (no PII)
+        if (cur >= 10 && eng.state.telemetrySentForTrackId !== currentTrack.id) {
+          eng.reportTelemetry(currentTrack, isLifetimeUnlocked() ? 'member' : 'guest', cur, 'ok', '');
+        }
+        // Gapless next-track pre-resolve at 60% progress
+        if (pct >= 60 && currentQueue[currentIndex + 1] && preloadedNextTrackId !== currentQueue[currentIndex + 1].id && navigator.onLine) {
+          preloadedNextTrackId = currentQueue[currentIndex + 1].id;
+          if (!currentQueue[currentIndex + 1].audioUrl) {
+            resolveTrackAudioIfNeeded(currentQueue[currentIndex + 1]).catch(() => {});
+          }
+        }
+        // Smooth Crossfade transition near end of track
+        if (dur > 0 && !audio.paused) {
+          eng.checkCrossfadeOut(currentTrack.id, cur, dur, () => playStep(1, true));
+        }
+      }
     });
 
     const handleSeek = (val) => { if (audio.duration) audio.currentTime = (Number(val) / 100) * audio.duration; };
@@ -3586,6 +3765,97 @@
     if ($('btnExitYes')) {
       $('btnExitYes').addEventListener('click', confirmExitApp);
     }
+
+
+    // Phase 3 Bindings: 5-Band Equalizer, Crossfade, Clear Queue, Playback Error Recovery & Desktop Shortcuts
+    getEngine();
+    syncEqAndCrossfadeUi();
+    updatePlayerButtons();
+
+    if ($('btnSheetEq')) $('btnSheetEq').addEventListener('click', () => { syncEqAndCrossfadeUi(); $('boostModal').classList.remove('hidden'); });
+    document.querySelectorAll('[data-eqband]').forEach((sl) => {
+      sl.addEventListener('input', (e) => {
+        const eng = getEngine();
+        if (!eng) return;
+        eng.setEqBand(Number(sl.dataset.eqband), Number(e.target.value));
+        syncEqAndCrossfadeUi();
+      });
+    });
+    document.querySelectorAll('[data-eqpreset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const eng = getEngine();
+        if (!eng) return;
+        const res = eng.applyEqPreset(btn.dataset.eqpreset);
+        syncEqAndCrossfadeUi();
+        showToast(`Equalizer: ${res.label}`);
+      });
+    });
+    if ($('btnEqReset')) {
+      $('btnEqReset').addEventListener('click', () => {
+        const eng = getEngine();
+        if (!eng) return;
+        eng.applyEqPreset('flat');
+        syncEqAndCrossfadeUi();
+        showToast('Equalizer reset to Flat.');
+      });
+    }
+    document.querySelectorAll('[data-xfade]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const eng = getEngine();
+        if (!eng) return;
+        const sec = eng.setCrossfadeSec(Number(btn.dataset.xfade));
+        syncEqAndCrossfadeUi();
+        showToast(sec > 0 ? `Crossfade set to ${sec}s (direct audio).` : 'Crossfade turned off.');
+      });
+    });
+    if ($('btnClearQueue')) {
+      $('btnClearQueue').addEventListener('click', () => {
+        const eng = getEngine();
+        if (!eng) return;
+        const res = eng.clearUpcomingQueue(currentQueue, currentIndex);
+        currentQueue = res.queue;
+        currentIndex = res.currentIndex;
+        renderQueueModal();
+        showToast('Cleared upcoming queue.');
+      });
+    }
+    if ($('btnRetryPlayback')) {
+      $('btnRetryPlayback').addEventListener('click', () => {
+        clearPlaybackError();
+        if (currentQueue.length && currentIndex >= 0) {
+          playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode, playingContextName, false);
+        }
+      });
+    }
+    if ($('btnSkipErrorTrack')) {
+      $('btnSkipErrorTrack').addEventListener('click', () => {
+        clearPlaybackError();
+        playStep(1, false);
+      });
+    }
+
+    // Desktop Keyboard Shortcuts (Space: Play/Pause, Left/Right: Seek ±5s, M: Mute, Shift+N/P: Next/Prev)
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.code === 'ArrowRight' && audio.duration) {
+        e.preventDefault();
+        audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+      } else if (e.code === 'ArrowLeft' && audio.duration) {
+        e.preventDefault();
+        audio.currentTime = Math.max(0, audio.currentTime - 5);
+      } else if (e.key === 'm' || e.key === 'M') {
+        const eng = getEngine();
+        if (eng) setBoostVolume(eng.toggleMute());
+      } else if (e.shiftKey && (e.key === 'N' || e.key === 'n')) {
+        playStep(1, false);
+      } else if (e.shiftKey && (e.key === 'P' || e.key === 'p')) {
+        playStep(-1, false);
+      }
+    });
 
     // Boot sequence
     setupNativeApkBackGuard();

@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "5.0.0",
+    "softwareVersion": "5.1.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -128,7 +128,7 @@
               <div class="sp-apk-stats hidden" id="apkStatsRow">
                 <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
                 <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.0.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.1.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -482,7 +482,7 @@
     <div class="sp-player-right">
       <button type="button" class="sp-act-btn" id="btnOpenQueue" title="Taste Queue">Up Next</button>
       <div class="sp-boost-box">
-        <button type="button" class="sp-bt-btn" id="btnOpenBoostModal" title="Bluetooth 300% Volume &amp; Bass Boost">BT Boost</button>
+        <button type="button" class="sp-bt-btn" id="btnOpenBoostModal" title="5-Band Equalizer, Crossfade &amp; 300% Boost">EQ / Boost</button>
         <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="300" value="100" aria-label="Volume up to 300%" />
         <span class="sp-vol-pct" id="volPctLabel">100%</span>
       </div>
@@ -578,10 +578,20 @@
         </div>
       </div>
 
-      <!-- Quick Pills: Offline Save + Repeat + 300% Boost Slider -->
+      <!-- Playback Error Recovery Banner (Hidden unless an error occurs) -->
+      <div class="sp-error-banner hidden" id="playerErrorBar" role="alert">
+        <div class="sp-error-text" id="playerErrorText">Playback error occurred.</div>
+        <div class="sp-error-btns">
+          <button type="button" class="btn btn-primary" id="btnRetryPlayback">Retry</button>
+          <button type="button" class="btn btn-secondary" id="btnSkipErrorTrack">Next</button>
+        </div>
+      </div>
+
+      <!-- Quick Pills: Offline Save + 3-State Repeat + 5-Band Equalizer + Bass -->
       <div class="sp-np-quick-pills">
         <button type="button" class="sp-np-pill" id="btnSheetOffline">&#8595; Save Offline</button>
         <button type="button" class="sp-np-pill" id="btnSheetRepeat">&#8635; Repeat: OFF</button>
+        <button type="button" class="sp-np-pill" id="btnSheetEq">&#9776; 5-Band EQ</button>
         <button type="button" class="sp-np-pill" id="btnSheetBassToggle">Bass Boost: OFF</button>
       </div>
 
@@ -786,14 +796,20 @@
     </div>
   </div>
 
-  <!-- MODAL: UP NEXT (TASTE-BASED QUEUE) -->
-  <div class="modal-backdrop hidden" id="queueModal" role="dialog" aria-modal="true" aria-label="Up Next Queue">
-    <div class="modal-card">
+  <!-- MODAL: ADVANCED QUEUE MANAGER (Reorder Up/Down, Remove, Clear) -->
+  <div class="modal-backdrop hidden" id="queueModal" role="dialog" aria-modal="true" aria-label="Playback Queue">
+    <div class="modal-card modal-card-wide">
       <div class="modal-head">
-        <h2>Up Next (Based on Your Taste)</h2>
-        <button type="button" class="sp-act-btn" id="btnCloseQueue">Close</button>
+        <h2>Playback Queue</h2>
+        <div class="sp-apk-btns">
+          <button type="button" class="sp-act-btn" id="btnClearQueue">Clear Up Next</button>
+          <button type="button" class="sp-act-btn" id="btnCloseQueue">Close</button>
+        </div>
       </div>
-      <p class="modal-sub" id="queueTasteHint">Playing songs without a playlist automatically fetches similar artists matching your vibe.</p>
+      <p class="modal-sub" id="queueTasteHint">Reorder upcoming tracks or remove songs from your queue.</p>
+      <div class="sp-queue-section-label">Now Playing</div>
+      <div class="sp-track-table" id="queueNowPlayingBox"></div>
+      <div class="sp-queue-section-label mt-10">Up Next</div>
       <div class="sp-track-table" id="queueModalList"></div>
     </div>
   </div>
@@ -932,36 +948,97 @@
   <div class="sp-toast hidden" id="toastBar" role="status" aria-live="polite"></div>
 
   
-  <!-- MODAL: BLUETOOTH 300%+ VOLUME & BASS BOOSTER -->
-  <div class="modal-backdrop hidden" id="boostModal" role="dialog" aria-modal="true" aria-label="Bluetooth Volume Booster">
-    <div class="modal-card">
+  <!-- MODAL: AUDIO ENGINE — 5-BAND EQUALIZER, CROSSFADE & 300% BOOSTER -->
+  <div class="modal-backdrop hidden" id="boostModal" role="dialog" aria-modal="true" aria-label="Equalizer and Audio Settings">
+    <div class="modal-card modal-card-wide">
       <div class="modal-head">
-        <h2>Bluetooth 300% Volume Booster</h2>
+        <h2>Equalizer &amp; Audio Engine</h2>
         <button type="button" class="sp-act-btn" id="btnCloseBoostModal">Close</button>
       </div>
-      <p class="modal-sub">
-        Amplify volume up to <strong>300%</strong> on Bluetooth speakers, earbuds, or neckbands with built-in anti-distortion protection.
-      </p>
-      <div class="sp-sheet-boost-head">
-        <span>Output Boost Level</span>
-        <span class="sp-vol-pct boosted" id="modalVolPct">100%</span>
+
+      <!-- 5-Band Equalizer -->
+      <div class="sp-audio-block">
+        <div class="sp-sheet-boost-head">
+          <span>5-Band Graphic Equalizer</span>
+          <button type="button" class="sp-act-btn" id="btnEqReset">Reset Flat</button>
+        </div>
+        <div class="sp-boost-presets" id="eqPresetRow">
+          <button type="button" class="sp-preset-btn active" data-eqpreset="flat">Flat</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="bass">Bass Boost</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="bollywood">Bollywood</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="vocal">Vocal Clear</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="devotional">Devotional</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="workout">Workout</button>
+          <button type="button" class="sp-preset-btn" data-eqpreset="latenight">Late Night</button>
+        </div>
+        <div class="sp-eq-grid">
+          <div class="sp-eq-band">
+            <span class="sp-eq-val" id="eqVal0">0 dB</span>
+            <input type="range" id="eqBand0" class="sp-eq-slider" min="-12" max="12" step="1" value="0" data-eqband="0" aria-label="60 Hz Sub Bass" />
+            <span class="sp-eq-lbl">60Hz</span>
+          </div>
+          <div class="sp-eq-band">
+            <span class="sp-eq-val" id="eqVal1">0 dB</span>
+            <input type="range" id="eqBand1" class="sp-eq-slider" min="-12" max="12" step="1" value="0" data-eqband="1" aria-label="230 Hz Bass" />
+            <span class="sp-eq-lbl">230Hz</span>
+          </div>
+          <div class="sp-eq-band">
+            <span class="sp-eq-val" id="eqVal2">0 dB</span>
+            <input type="range" id="eqBand2" class="sp-eq-slider" min="-12" max="12" step="1" value="0" data-eqband="2" aria-label="910 Hz Mid" />
+            <span class="sp-eq-lbl">910Hz</span>
+          </div>
+          <div class="sp-eq-band">
+            <span class="sp-eq-val" id="eqVal3">0 dB</span>
+            <input type="range" id="eqBand3" class="sp-eq-slider" min="-12" max="12" step="1" value="0" data-eqband="3" aria-label="3.6 kHz Presence" />
+            <span class="sp-eq-lbl">3.6kHz</span>
+          </div>
+          <div class="sp-eq-band">
+            <span class="sp-eq-val" id="eqVal4">0 dB</span>
+            <input type="range" id="eqBand4" class="sp-eq-slider" min="-12" max="12" step="1" value="0" data-eqband="4" aria-label="14 kHz Treble" />
+            <span class="sp-eq-lbl">14kHz</span>
+          </div>
+        </div>
       </div>
-      <div class="sp-seek-row">
-        <span>0%</span>
-        <input type="range" id="modalVolBar" class="sp-range" min="0" max="350" value="100" aria-label="Bluetooth Volume Booster up to 350%" />
-        <span>350%</span>
+
+      <!-- Smooth Crossfade Transition (Direct / Local / Offline Audio) -->
+      <div class="sp-audio-block">
+        <div class="sp-sheet-boost-head">
+          <span>Smooth Crossfade Transition</span>
+          <span class="sp-vol-pct boosted" id="xfadeValLabel">Off</span>
+        </div>
+        <div class="sp-boost-presets">
+          <button type="button" class="sp-preset-btn active" data-xfade="0">Off</button>
+          <button type="button" class="sp-preset-btn" data-xfade="2">2s</button>
+          <button type="button" class="sp-preset-btn" data-xfade="4">4s</button>
+          <button type="button" class="sp-preset-btn" data-xfade="6">6s</button>
+          <button type="button" class="sp-preset-btn" data-xfade="8">8s</button>
+        </div>
+        <div class="status-msg">Smooth fade-out/fade-in on direct, offline &amp; local audio tracks (bypassed on YouTube embeds).</div>
       </div>
-      <div class="sp-boost-presets">
-        <button type="button" class="sp-preset-btn" data-volpreset="100">Normal (100%)</button>
-        <button type="button" class="sp-preset-btn" data-volpreset="175">Loud (175%)</button>
-        <button type="button" class="sp-preset-btn" data-volpreset="250">Party (250%)</button>
-        <button type="button" class="sp-preset-btn" data-volpreset="300">Bluetooth 300%</button>
-        <button type="button" class="sp-preset-btn" data-volpreset="350">Max 350%</button>
+
+      <!-- Volume Booster & Bass Limiter -->
+      <div class="sp-audio-block">
+        <div class="sp-sheet-boost-head">
+          <span>Bluetooth Volume Booster (Anti-Distortion Limiter)</span>
+          <span class="sp-vol-pct boosted" id="modalVolPct">100%</span>
+        </div>
+        <div class="sp-seek-row">
+          <span>0%</span>
+          <input type="range" id="modalVolBar" class="sp-range" min="0" max="350" value="100" aria-label="Bluetooth Volume Booster up to 350%" />
+          <span>350%</span>
+        </div>
+        <div class="sp-boost-presets">
+          <button type="button" class="sp-preset-btn" data-volpreset="100">Normal (100%)</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="175">Loud (175%)</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="250">Party (250%)</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="300">BT 300%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="350">Max 350%</button>
+        </div>
+        <div class="sp-boost-presets">
+          <button type="button" class="btn btn-secondary" id="btnModalBassToggle">Bluetooth Bass Boost: OFF</button>
+        </div>
       </div>
-      <div class="sp-boost-presets">
-        <button type="button" class="btn btn-secondary" id="btnModalBassToggle">Bluetooth Bass Boost: OFF</button>
-      </div>
-      <div class="status-msg" id="boostStatusMsg">Smart Limiter Active: Prevents speaker crackling at 200%-350%.</div>
+      <div class="status-msg" id="boostStatusMsg">Single Web Audio DSP Engine Active: 5-Band EQ + Crossfade + Smart Limiter.</div>
     </div>
   </div>
 
@@ -971,6 +1048,7 @@
   <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="/security.js" defer></script>
   <script src="/offline-db.js" defer></script>
+  <script src="/player-controller.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

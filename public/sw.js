@@ -1,12 +1,13 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v5-0';
+const CACHE_NAME = 'sandify-shell-v5-1';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/security.js',
   '/offline-db.js',
+  '/player-controller.js',
   '/app.js',
   '/manifest.json',
   '/icons/icon-192.png',

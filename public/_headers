@@ -51,3 +51,6 @@
 
 /offline-db.js
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/player-controller.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
