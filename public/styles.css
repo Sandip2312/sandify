@@ -1584,3 +1584,502 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .mt-10 { margin-top: 10px; }
 .accent-link { color: var(--accent); font-weight: 700; }
+
+
+/* ============================================================================
+ * v4.3: Authentic Spotify Full-Screen Now Playing, 3-Dot Sheet & Mobile APK Polish
+ * ============================================================================ */
+
+/* Safe-area & native mobile touch smoothness */
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+  overscroll-behavior-y: contain;
+}
+.sp-carousel, .sp-main, .sp-now-sheet, .sp-action-sheet {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Mobile mini-player thin green progress strip */
+.sp-mini-progress-track {
+  display: none;
+}
+
+/* FULL-SCREEN SPOTIFY NOW PLAYING VIEW (Exact 1st Screenshot Clone) */
+.sp-now-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: linear-gradient(180deg, #7a0c13 0%, #3d090d 46%, #12090a 78%, #000000 100%);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  display: block;
+  overflow-y: auto;
+  animation: spSlideUp 0.22s ease-out;
+}
+.sp-now-sheet.theme-crimson { background: linear-gradient(180deg, #870c14 0%, #44080d 48%, #12090a 80%, #000000 100%); }
+.sp-now-sheet.theme-emerald { background: linear-gradient(180deg, #0d5c38 0%, #092f1e 48%, #0a1410 80%, #000000 100%); }
+.sp-now-sheet.theme-indigo  { background: linear-gradient(180deg, #2b2778 0%, #16143d 48%, #0c0c18 80%, #000000 100%); }
+.sp-now-sheet.theme-amber   { background: linear-gradient(180deg, #7d470b 0%, #3f2306 48%, #140f08 80%, #000000 100%); }
+.sp-now-sheet.theme-plum    { background: linear-gradient(180deg, #6b1457 0%, #360a2c 48%, #120911 80%, #000000 100%); }
+.sp-now-sheet.theme-teal    { background: linear-gradient(180deg, #0d5466 0%, #082a33 48%, #081214 80%, #000000 100%); }
+
+@keyframes spSlideUp {
+  from { transform: translateY(32px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.sp-np-container {
+  max-width: 460px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sp-np-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.sp-np-iconbtn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+.sp-np-iconbtn:active { background: rgba(255, 255, 255, 0.14); }
+.sp-np-iconbtn svg { width: 24px; height: 24px; fill: currentColor; }
+.sp-np-iconbtn.active { color: var(--accent); }
+
+.sp-np-context {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.sp-np-ctx-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.78);
+}
+.sp-np-ctx-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-np-art-frame {
+  width: min(86vw, 370px);
+  height: min(86vw, 370px);
+  margin: 4px auto 4px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.62);
+  background: #1a1a1a;
+}
+.sp-np-art-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-np-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 4px;
+}
+.sp-np-title-wrap { min-width: 0; flex: 1; }
+.sp-np-title {
+  font-size: 1.42rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-np-artist {
+  font-size: 0.96rem;
+  color: rgba(255, 255, 255, 0.74);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* Spotify Green Circle Checkmark / Save Plus Button */
+.sp-np-save-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.sp-np-save-circle svg { width: 18px; height: 18px; fill: currentColor; }
+.sp-np-save-circle.saved {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000000;
+}
+.sp-np-save-circle:active { transform: scale(0.92); }
+
+/* Spotify Seek Bar inside Now Playing */
+.sp-np-seek-wrap { display: flex; flex-direction: column; gap: 6px; }
+.sp-np-seek {
+  width: 100%;
+  height: 4px;
+  accent-color: #ffffff;
+  cursor: pointer;
+}
+.sp-np-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* 5-Button Spotify Transport Controls */
+.sp-np-transport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.sp-np-tbtn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  position: relative;
+}
+.sp-np-tbtn svg { width: 26px; height: 26px; fill: currentColor; }
+.sp-np-tbtn.sm svg { width: 22px; height: 22px; }
+.sp-np-tbtn.active { color: var(--accent); }
+.sp-np-tbtn.active::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sp-np-play-white {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #000000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
+}
+.sp-np-play-white:active { transform: scale(0.94); }
+.sp-np-play-white svg { width: 30px; height: 30px; fill: currentColor; }
+
+.sp-timer-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  background: var(--accent);
+  color: #000000;
+  font-size: 0.6rem;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 999px;
+}
+
+/* Bottom Utility Row (Bluetooth/Device Left | Share + Queue Right) */
+.sp-np-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -2px;
+}
+.sp-np-bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-np-device-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.sp-np-device-pill svg { width: 20px; height: 20px; fill: currentColor; }
+.sp-np-device-pill.boosted {
+  color: var(--accent);
+  background: rgba(30, 215, 96, 0.14);
+}
+
+/* Quick Offline + Repeat Row */
+.sp-np-quick-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sp-np-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.sp-np-pill.active {
+  background: rgba(30, 215, 96, 0.22);
+  color: var(--accent);
+}
+
+/* "About the artist" Card (Exact Spotify Card Peeking at Bottom!) */
+.sp-about-artist-card {
+  background: #181818;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 6px;
+}
+.sp-about-artist-hero {
+  position: relative;
+  height: 195px;
+  background: #222;
+}
+.sp-about-artist-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sp-about-artist-label {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+.sp-about-artist-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sp-about-artist-name { font-size: 1.12rem; font-weight: 800; }
+.sp-about-artist-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+/* ============================================================================
+ * 3-DOT SONG OPTIONS BOTTOM SHEET (Exact 2nd Screenshot Clone!)
+ * ============================================================================ */
+.sp-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sp-action-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86vh;
+  background: #181818;
+  border-radius: 18px 18px 0 0;
+  padding: 10px 0 calc(18px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  animation: spSlideUp 0.18s ease-out;
+}
+
+.sp-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+  margin: 0 auto 12px;
+}
+
+.sp-sheet-track-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px 14px;
+  border-bottom: 1px solid #2b2b2b;
+  margin-bottom: 6px;
+}
+.sp-sheet-track-head img {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.sp-sheet-track-meta { min-width: 0; flex: 1; }
+.sp-sheet-track-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-sheet-track-sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-menu-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 13px 20px;
+  text-align: left;
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: #ffffff;
+  transition: background 0.12s ease;
+}
+.sp-menu-item:hover, .sp-menu-item:active { background: rgba(255, 255, 255, 0.08); }
+.sp-menu-item svg { width: 22px; height: 22px; fill: #b3b3b3; flex-shrink: 0; }
+.sp-menu-item.active-opt { color: var(--accent); }
+.sp-menu-item.active-opt svg { fill: var(--accent); }
+.sp-menu-tag {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(30, 215, 96, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* Sandify Soundwave Share Code Visual */
+.sp-code-card {
+  background: linear-gradient(135deg, #102a1d, #0a141f);
+  border: 1px solid rgba(30, 215, 96, 0.4);
+  border-radius: 16px;
+  padding: 18px;
+  text-align: center;
+}
+.sp-code-cover {
+  width: 160px;
+  height: 160px;
+  border-radius: 10px;
+  object-fit: cover;
+  margin: 0 auto 14px;
+  display: block;
+}
+.sp-wave-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  margin: 12px 0;
+}
+.sp-wave-bar {
+  width: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Track row 3-dots trigger */
+.sp-row-dots {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.sp-row-dots:hover, .sp-row-dots:active { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+
+/* Mobile APK Polish (<= 900px) */
+@media (max-width: 900px) {
+  .sp-topbar {
+    height: 54px;
+    padding: 6px 12px;
+  }
+  .sp-logo-btn { font-size: 1.05rem; }
+  .sp-logo-btn img { width: 30px; height: 30px; }
+
+  .sp-shell {
+    height: calc(100vh - 54px - 68px - var(--mobile-nav-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .sp-main {
+    padding: 10px 12px 44px;
+  }
+  .sp-mobile-nav {
+    height: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .sp-player {
+    bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px) + 5px);
+    height: 58px;
+    overflow: hidden;
+  }
+  .sp-mini-progress-track {
+    display: block;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2.5px;
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .sp-mini-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.25s linear;
+  }
+  .sp-track-row { padding: 8px 6px; gap: 10px; }
+  .sp-track-num { width: 20px; font-size: 0.78rem; }
+  .sp-act-btn { padding: 6px 9px; }
+}

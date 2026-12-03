@@ -8,7 +8,9 @@
     "allowNavigation": [
       "sandify-sandip2312.pages.dev",
       "sandify-api.sandip2312.workers.dev",
-      "accounts.google.com"
+      "accounts.google.com",
+      "accounts.spotify.com",
+      "www.youtube-nocookie.com"
     ]
   },
   "android": {

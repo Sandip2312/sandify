@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.2.0",
+    "softwareVersion": "4.3.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -128,7 +128,7 @@
               <div class="sp-apk-stats">
                 <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
                 <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.2.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.3.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -473,6 +473,7 @@
       </div>
       <button type="button" class="sp-act-btn" id="btnExpandSheet" title="Full Screen">&#9974;</button>
     </div>
+    <div class="sp-mini-progress-track"><div class="sp-mini-progress-fill" id="miniProgressFill"></div></div>
   </div>
 
   <!-- MOBILE BOTTOM NAVIGATION BAR (Spotify App Style) -->
@@ -484,37 +485,107 @@
     <button type="button" class="sp-mnav-btn" data-nav="import"><span class="sp-mnav-ico">&#43;</span><span>Spotify</span></button>
   </nav>
 
-  <!-- MOBILE / FULL-SCREEN NOW PLAYING SHEET -->
-  <div class="sp-now-sheet hidden" id="nowPlayingSheet" role="dialog" aria-modal="true" aria-label="Now Playing">
-    <div class="sp-sheet-top">
-      <button type="button" class="btn btn-secondary" id="btnCloseSheet">&darr; Hide</button>
-      <span id="sheetQueueLabel">Now Playing • Taste Radio</span>
-      <button type="button" class="btn btn-secondary" id="btnSheetQueue">Queue</button>
-    </div>
-    <img id="sheetCover" class="sp-sheet-art" src="/icons/icon-512.png" alt="Album Cover" />
-    <div>
-      <div class="sp-sheet-info">
-        <div class="sp-player-meta">
-          <div class="sp-sheet-title" id="sheetTitle">Select a song</div>
-          <div class="sp-sheet-artist" id="sheetArtist">Sandify</div>
+  <!-- FULL-SCREEN SPOTIFY NOW PLAYING VIEW (Exact 1st Screenshot Design) -->
+  <div class="sp-now-sheet theme-crimson hidden" id="nowPlayingSheet" role="dialog" aria-modal="true" aria-label="Now Playing">
+    <div class="sp-np-container">
+      <!-- Top Bar: Minimize Chevron | Playing From Playlist | 3-Dots Menu -->
+      <div class="sp-np-topbar">
+        <button type="button" class="sp-np-iconbtn" id="btnCloseSheet" aria-label="Minimize player">
+          <svg viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+        </button>
+        <div class="sp-np-context">
+          <div class="sp-np-ctx-sub" id="sheetContextLabel">Playing from Playlist</div>
+          <div class="sp-np-ctx-name" id="sheetQueueLabel">Sandify Radio</div>
         </div>
-        <div class="sp-track-btns">
-          <button type="button" class="btn btn-secondary" id="btnSheetLike">&#9825;</button>
-          <button type="button" class="btn btn-secondary" id="btnSheetOffline">&#8595; Offline</button>
+        <button type="button" class="sp-np-iconbtn" id="btnSheetMoreMenu" aria-label="Track options">
+          <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+        </button>
+      </div>
+
+      <!-- Large Album Cover Art -->
+      <div class="sp-np-art-frame">
+        <img id="sheetCover" src="/icons/icon-512.png" alt="Album Cover" />
+      </div>
+
+      <!-- Song Title, Artist & Spotify Green Checkmark Save Button -->
+      <div class="sp-np-title-row">
+        <div class="sp-np-title-wrap">
+          <div class="sp-np-title" id="sheetTitle">Select a song</div>
+          <div class="sp-np-artist" id="sheetArtist">Sandify</div>
+        </div>
+        <button type="button" class="sp-np-save-circle" id="btnSheetLike" aria-label="Save to Liked Songs" title="Save to Liked Songs">
+          <svg id="sheetLikeSvg" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        </button>
+      </div>
+
+      <!-- Seek Progress Bar & Timestamps -->
+      <div class="sp-np-seek-wrap">
+        <input type="range" id="sheetSeekBar" class="sp-np-seek" min="0" max="100" value="0" aria-label="Seek track" />
+        <div class="sp-np-times">
+          <span id="sheetTimeCur">0:00</span>
+          <span id="sheetTimeTot">0:00</span>
         </div>
       </div>
-      <div class="sp-seek-row">
-        <span id="sheetTimeCur">0:00</span>
-        <input type="range" id="sheetSeekBar" class="sp-range" min="0" max="100" value="0" aria-label="Seek track mobile" />
-        <span id="sheetTimeTot">0:00</span>
+
+      <!-- 5-Button Spotify Transport Controls (Shuffle | Prev | Big White Play | Next | Sleep Timer) -->
+      <div class="sp-np-transport" id="sheetControls">
+        <button type="button" class="sp-np-tbtn sm" id="btnSheetShuffle" aria-label="Shuffle" title="Shuffle">
+          <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+        </button>
+        <button type="button" class="sp-np-tbtn" id="btnSheetPrev" aria-label="Previous" title="Previous">
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button type="button" class="sp-np-play-white" id="btnSheetPlayPause" aria-label="Play or Pause" title="Play / Pause">
+          <svg id="sheetPlaySvg" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button type="button" class="sp-np-tbtn" id="btnSheetNext" aria-label="Next" title="Next">
+          <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button type="button" class="sp-np-tbtn sm" id="btnSheetTimer" aria-label="Sleep Timer" title="Sleep Timer">
+          <svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+          <span class="sp-timer-badge hidden" id="sheetTimerBadge"></span>
+        </button>
       </div>
-      <div class="sp-ctrl-row" id="sheetControls">
-        <button type="button" class="sp-ctrl-btn" id="btnSheetShuffle">&#8645;</button>
-        <button type="button" class="sp-ctrl-btn" id="btnSheetPrev">&#9198;</button>
-        <button type="button" class="sp-big-play" id="btnSheetPlayPause">&#9654;</button>
-        <button type="button" class="sp-ctrl-btn" id="btnSheetNext">&#9197;</button>
-        <button type="button" class="sp-ctrl-btn" id="btnSheetRepeat">&#8635;</button>
+
+      <!-- Bottom Utility Bar: Bluetooth/Speaker 300% Boost (Left) | Share & Queue (Right) -->
+      <div class="sp-np-bottom-row">
+        <button type="button" class="sp-np-device-pill" id="btnSheetDeviceBoost" title="Bluetooth 300% Volume Booster">
+          <svg viewBox="0 0 24 24"><path d="M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+          <span id="sheetBoostLabel">BT 100%</span>
+        </button>
+        <div class="sp-np-bottom-right">
+          <button type="button" class="sp-np-iconbtn" id="btnSheetShare" aria-label="Share song" title="Share">
+            <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+          </button>
+          <button type="button" class="sp-np-iconbtn" id="btnSheetQueue" aria-label="Up Next Queue" title="Queue">
+            <svg viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></svg>
+          </button>
+        </div>
       </div>
+
+      <!-- Quick Pills: Offline Save + Repeat + 300% Boost Slider -->
+      <div class="sp-np-quick-pills">
+        <button type="button" class="sp-np-pill" id="btnSheetOffline">&#8595; Save Offline</button>
+        <button type="button" class="sp-np-pill" id="btnSheetRepeat">&#8635; Repeat: OFF</button>
+        <button type="button" class="sp-np-pill" id="btnSheetBassToggle">Bass Boost: OFF</button>
+      </div>
+
+      <!-- About the Artist Card (Scroll down just like Spotify 1st Screenshot!) -->
+      <div class="sp-about-artist-card" id="aboutArtistCard">
+        <div class="sp-about-artist-hero">
+          <img id="aboutArtistPhoto" src="/icons/icon-512.png" alt="Artist" />
+          <div class="sp-about-artist-label">About the artist</div>
+        </div>
+        <div class="sp-about-artist-body">
+          <div>
+            <div class="sp-about-artist-name" id="aboutArtistName">Sandify Artist</div>
+            <div class="sp-about-artist-sub" id="aboutArtistSub">Tap to explore top hits &amp; artist radio</div>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btnAboutGoArtist">Go to Artist</button>
+        </div>
+      </div>
+
+      <!-- Hidden compatibility slider for Bluetooth Booster sync -->
       <div class="sp-sheet-boost-card">
         <div class="sp-sheet-boost-head">
           <span>Bluetooth &amp; Speaker Volume Booster</span>
@@ -530,8 +601,158 @@
           <button type="button" class="sp-preset-btn" data-volpreset="150">150%</button>
           <button type="button" class="sp-preset-btn" data-volpreset="200">200%</button>
           <button type="button" class="sp-preset-btn" data-volpreset="300">300% BT Max</button>
-          <button type="button" class="sp-preset-btn" id="btnSheetBassToggle">Bass Boost: OFF</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-DOT SONG OPTIONS BOTTOM SHEET (Exact 2nd Screenshot Menu!) -->
+  <div class="sp-sheet-backdrop hidden" id="trackMenuSheet" role="dialog" aria-modal="true" aria-label="Track Options">
+    <div class="sp-action-sheet">
+      <div class="sp-sheet-handle"></div>
+      <div class="sp-sheet-track-head">
+        <img id="menuTrackCover" src="/icons/icon-192.png" alt="Track" />
+        <div class="sp-sheet-track-meta">
+          <div class="sp-sheet-track-title" id="menuTrackTitle">Song Title</div>
+          <div class="sp-sheet-track-sub" id="menuTrackSub">Artist • Album</div>
+        </div>
+        <button type="button" class="sp-act-btn" id="btnCloseTrackMenu">Close</button>
+      </div>
+
+      <div class="sp-menu-list">
+        <button type="button" class="sp-menu-item" data-trackact="share">
+          <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+          <span>Share</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="add_playlist">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+          <span>Add to playlist</span>
+        </button>
+
+        <button type="button" class="sp-menu-item hidden" id="menuItemRemovePl" data-trackact="remove_playlist">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/></svg>
+          <span>Remove from this playlist</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="add_queue">
+          <svg viewBox="0 0 24 24"><path d="M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z"/></svg>
+          <span>Add to Queue</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="go_queue">
+          <svg viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></svg>
+          <span>Go to Queue</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="go_album">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>
+          <span>Go to album</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="go_artist">
+          <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          <span>Go to artists</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" id="menuItemOffline" data-trackact="save_offline">
+          <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          <span id="menuOfflineText">Save for Offline</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="start_jam">
+          <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+          <span>Start a Jam</span>
+          <span class="sp-menu-tag">Free</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" id="menuItemExclude" data-trackact="exclude_taste">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/></svg>
+          <span id="menuExcludeText">Exclude track from your taste profile</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="sleep_timer">
+          <svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+          <span>Sleep timer</span>
+          <span class="sp-menu-tag hidden" id="menuSleepTag"></span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="song_radio">
+          <svg viewBox="0 0 24 24"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg>
+          <span>Go to song radio</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="credits">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+          <span>View song credits</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="sandify_code">
+          <svg viewBox="0 0 24 24"><path d="M3 9h2v6H3zm4-4h2v14H7zm4 2h2v10h-2zm4-4h2v18h-2zm4 6h2v6h-2z"/></svg>
+          <span>Show Sandify Code</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD TO PLAYLIST PICKER -->
+  <div class="modal-backdrop hidden" id="addToPlModal" role="dialog" aria-modal="true" aria-label="Add to Playlist">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Add to playlist</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseAddToPl">Close</button>
+      </div>
+      <div class="stack">
+        <button type="button" class="btn btn-primary" id="btnAddToPlCreateNew">+ Create New Playlist</button>
+        <div class="sp-track-table" id="addToPlPickerList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SLEEP TIMER -->
+  <div class="modal-backdrop hidden" id="sleepTimerModal" role="dialog" aria-modal="true" aria-label="Sleep Timer">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Sleep timer</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseSleepModal">Close</button>
+      </div>
+      <p class="modal-sub" id="sleepTimerStatusText">Stop audio automatically after:</p>
+      <div class="stack">
+        <button type="button" class="btn btn-secondary" data-sleepmin="5">5 minutes</button>
+        <button type="button" class="btn btn-secondary" data-sleepmin="15">15 minutes</button>
+        <button type="button" class="btn btn-secondary" data-sleepmin="30">30 minutes</button>
+        <button type="button" class="btn btn-secondary" data-sleepmin="45">45 minutes</button>
+        <button type="button" class="btn btn-secondary" data-sleepmin="60">1 hour</button>
+        <button type="button" class="btn btn-secondary" data-sleepmin="end">End of track</button>
+        <button type="button" class="btn btn-danger" data-sleepmin="0">Turn off timer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VIEW SONG CREDITS -->
+  <div class="modal-backdrop hidden" id="creditsModal" role="dialog" aria-modal="true" aria-label="Song Credits">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Song Credits</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseCredits">Close</button>
+      </div>
+      <div class="stack" id="creditsBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: SHOW SANDIFY CODE (Share Card) -->
+  <div class="modal-backdrop hidden" id="codeModal" role="dialog" aria-modal="true" aria-label="Sandify Code">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Sandify Code</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseCodeModal">Close</button>
+      </div>
+      <div class="sp-code-card">
+        <img id="codeModalCover" class="sp-code-cover" src="/icons/icon-512.png" alt="Track Cover" />
+        <div class="sp-sheet-title" id="codeModalTitle">Track</div>
+        <div class="sp-sheet-artist" id="codeModalArtist">Artist</div>
+        <div class="sp-wave-bars" id="codeWaveBars"></div>
+        <button type="button" class="btn btn-primary" id="btnCopyCodeLink">Copy Direct Play Link</button>
       </div>
     </div>
   </div>
