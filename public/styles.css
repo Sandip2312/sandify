@@ -2163,3 +2163,15 @@ body {
   font-size: 0.9rem;
   padding: 11px 20px;
 }
+
+
+/* v4.7 Fixes: Sleek Rounded-Rect Toast (never huge circle!) + YT Dock cleanly visible above Now Playing */
+.sp-toast {
+  border-radius: 14px;
+  line-height: 1.35;
+  max-width: min(360px, 90vw);
+  padding: 10px 16px;
+}
+.sp-yt-dock {
+  z-index: 122;
+}
