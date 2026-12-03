@@ -1263,3 +1263,34 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .sp-trial-pill { padding: 5px 9px; font-size: 0.72rem; }
   .sp-login-btn { padding: 6px 11px; font-size: 0.74rem; }
 }
+
+
+/* ============================================================================
+ * v4.0 Additions: Live Artist Rank Badge, Taste Subtitles & Auto-Thumbnail Polish
+ * ============================================================================ */
+.sp-rank-pill {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1px solid rgba(30, 215, 96, 0.55);
+  color: #1ed760;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.sp-shelf-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(30, 215, 96, 0.12);
+  border: 1px solid rgba(30, 215, 96, 0.3);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v3-2';
+const CACHE_NAME = 'sandify-shell-v4-0';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -61,6 +61,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (isForbiddenToCache(event.request, url)) return;
 
+  // Network-first so every future web/APK update appears immediately;
+  // ignoreSearch: true ensures /?source=apk works seamlessly in Airplane Mode!
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -70,6 +72,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((c) => c || caches.match('/index.html')))
+      .catch(() =>
+        caches.match(event.request, { ignoreSearch: true }).then((c) => c || caches.match('/index.html'))
+      )
   );
 });

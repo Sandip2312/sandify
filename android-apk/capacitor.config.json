@@ -3,11 +3,16 @@
   "appName": "Sandify",
   "webDir": "../public",
   "server": {
-    "androidScheme": "https",
-    "cleartext": false
+    "url": "https://sandify-sandip2312.pages.dev/?source=apk",
+    "cleartext": false,
+    "allowNavigation": [
+      "sandify-sandip2312.pages.dev",
+      "sandify-api.sandip2312.workers.dev",
+      "accounts.google.com"
+    ]
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#0b0f14"
+    "backgroundColor": "#000000"
   }
 }

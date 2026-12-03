@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "3.2.0",
+    "softwareVersion": "4.0.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -114,7 +114,7 @@
             <div class="sp-apk-stats">
               <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
               <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.2.0</span>)</span>
+              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.0.0</span>)</span>
             </div>
             <div class="status-msg" id="downloadStatusMsg"></div>
           </div>
@@ -138,6 +138,7 @@
         <div class="sp-section" data-section="music">
           <div class="sp-section-head">
             <h2>Recommended for you</h2>
+            <span class="sp-shelf-tag" id="tagRecTaste">Based on your taste</span>
           </div>
           <div class="sp-carousel" id="shelfRecommended"></div>
         </div>
@@ -146,6 +147,7 @@
         <div class="sp-section" data-section="music">
           <div class="sp-section-head">
             <h2>Popular artists</h2>
+            <span class="sp-shelf-tag" id="tagArtistsRank">Live Ranked</span>
           </div>
           <div class="sp-carousel" id="shelfPopularArtists"></div>
         </div>
@@ -154,6 +156,7 @@
         <div class="sp-section" data-section="music">
           <div class="sp-section-head">
             <h2>Popular radio</h2>
+            <span class="sp-shelf-tag" id="tagRadioRank">Live Ranked</span>
           </div>
           <div class="sp-carousel" id="shelfPopularRadio"></div>
         </div>
@@ -161,7 +164,7 @@
         <!-- Shelf 5: New releases for you (Daily Auto-Updated) -->
         <div class="sp-section" data-section="music">
           <div class="sp-section-head">
-            <h2>New releases for you</h2>
+            <h2 id="titleNewReleases">New releases for you</h2>
             <button type="button" class="sp-show-all" data-openquery="latest hindi songs 2026" data-opentitle="New releases for you">Show all</button>
           </div>
           <div class="sp-carousel" id="shelfNewReleases"></div>

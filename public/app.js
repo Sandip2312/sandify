@@ -1,15 +1,19 @@
 /* ============================================================================
- * Sandify v3.2 — Spotify Web & Android APK Engine (app.js)
- * Upgrades in v3.2:
- *  - Server-Side Device-Locked 30-Min Daily Guest Limit (Mobile & PC Fingerprint)
- *    Syncs with Cloudflare D1 so cache clear / Incognito / reinstall cannot bypass!
- *  - Prominent Login & Sign Up directly inside Android APK & Website
- *    (Auto-hides "Download APK" & Google WebView popup when inside Android APK)
- *  - Login-Gated Dual-Engine Spotify Playlist Importer (requires Free Sandify ID;
- *    shows clear Login/Signup error if guest tries to fetch; supports spotify.link & share text)
- *  - Real Artist Photos + Real Thumbnails + 300%+ Bluetooth Volume & Bass Booster
- *  - True Offline Mode (IndexedDB Blobs), Taste Auto-Play, Weekly "Sandify" Auto-Playlist
- *  - Pure DOM rendering (ZERO untrusted DOM strings), Strict Security & DPDP Controls
+ * Sandify v4.0 — Auto-Updating APK + Dynamic Taste & Live-Ranked Engine (app.js)
+ * Upgrades in v4.0:
+ *  - Auto-Updating APK detection (?source=apk + Capacitor + WebView) + auto SW update
+ *  - 100% Real Auto-Thumbnail Engine (NEVER leaves blank/gradient-only thumbnails,
+ *    works automatically for all current cards & any future card/feature!)
+ *  - All 6 Home Shelves Dynamic & Live-Powered via /api/home-feed:
+ *      1. Popular albums and singles -> Live daily trending (auto-updates)
+ *      2. Recommended for you -> Adapts to customer taste (both Logged-In & Guest!)
+ *      3. Popular artists -> Live-ranked from trending + new releases + real HD photos
+ *      4. Popular radio -> Auto-ranked from #3 Popular artists + real HD photos
+ *      5. New releases for you -> Newest songs FIRST in customer's taste language
+ *      6. Featured Charts & Best of 2026 -> 100% real HD thumbnails + taste boosted
+ *  - Preserves: Server-Side Device Lock (30-min trial), Native APK Signup/Login,
+ *    Login-Gated Dual-Engine Spotify Importer, 300%+ Bluetooth Booster, Offline Mode,
+ *    Weekly "Sandify" Auto-Playlist, Pure DOM (ZERO innerHTML), DPDP controls.
  * ============================================================================ */
 'use strict';
 
@@ -41,53 +45,12 @@
   const LS_PLAYLISTS = 'sandify_playlists_v1';
   const LS_AUTO_SANDIFY = 'sandify_auto_playlist_v3';
   const LS_WEEKLY_PLAYS = 'sandify_weekly_plays_v3';
-  const LS_TASTE = 'sandify_taste_v3';
+  const LS_TASTE = 'sandify_taste_v4';
   const LS_GUEST_USAGE = 'sandify_guest_usage_v2';
   const LS_MEMBER_PROFILE = 'sandify_member_v2';
-  const LS_VISUALS_CACHE = 'sandify_visuals_cache_v31';
+  const LS_HOME_FEED_CACHE = 'sandify_home_feed_cache_v4';
   const LS_BOOST_PREF = 'sandify_boost_pref_v31';
-
-  const RECOMMENDED_COLLECTIONS = [
-    { id: 'rec_bolly', title: 'Bollywood Central', sub: 'Jab baje toh seedha dil ke taar chhede', query: 'bollywood central romantic hits 2026', grad: 'grad-bollywood', tag: 'Hindi' },
-    { id: 'rec_punjabi', title: 'Punjabi 101', sub: 'Ultimate 101 Punjabi Hits with Diljit & Shubh', query: 'punjabi hits diljit shubh karan aujla', grad: 'grad-punjabi', tag: 'Punjabi' },
-    { id: 'rec_bhojpuri', title: 'Bhojpuri Hits', sub: 'Non-stop Pawan Singh, Khesari & viral tracks', query: 'bhojpuri trending hits pawan singh khesari', grad: 'grad-bhojpuri', tag: 'Bhojpuri' },
-    { id: 'rec_haryanvi', title: 'Haryanvi 101', sub: 'Ultimate Haryanvi hits & desi bangers', query: 'haryanvi top hits 2026', grad: 'grad-haryanvi', tag: 'Hindi' },
-    { id: 'rec_indie', title: 'Indie India', sub: 'Best of the Indian Indie scene', query: 'indian indie acoustic hits anuv jain', grad: 'grad-indie', tag: 'Hindi' },
-    { id: 'rec_tamil', title: 'Kollywood Cream', sub: 'Finest collection of Tamil hits', query: 'latest tamil hits anirudh', grad: 'grad-tamil', tag: 'Music' },
-    { id: 'rec_telugu', title: 'Tollywood Pearls', sub: 'Finest Telugu songs of the year', query: 'latest telugu hits 2026', grad: 'grad-telugu', tag: 'Music' }
-  ];
-
-  const POPULAR_ARTISTS = [
-    { name: 'Arijit Singh', query: 'Arijit Singh best songs', grad: 'grad-radio-gold' },
-    { name: 'Yo Yo Honey Singh', query: 'Yo Yo Honey Singh hits', grad: 'grad-bollywood' },
-    { name: 'Diljit Dosanjh', query: 'Diljit Dosanjh hits', grad: 'grad-radio-mint' },
-    { name: 'Atif Aslam', query: 'Atif Aslam romantic songs', grad: 'grad-punjabi' },
-    { name: 'Udit Narayan', query: 'Udit Narayan 90s hits', grad: 'grad-radio-lavender' },
-    { name: 'A.R. Rahman', query: 'AR Rahman top songs', grad: 'grad-radio-aqua' },
-    { name: 'Anirudh Ravichander', query: 'Anirudh Ravichander hits', grad: 'grad-tamil' },
-    { name: 'Pawan Singh', query: 'Pawan Singh bhojpuri hits', grad: 'grad-bhojpuri' },
-    { name: 'Vishal-Shekhar', query: 'Vishal Shekhar bollywood hits', grad: 'grad-radio-peach' },
-    { name: 'Shreya Ghoshal', query: 'Shreya Ghoshal melody hits', grad: 'grad-radio-coral' }
-  ];
-
-  const POPULAR_RADIOS = [
-    { artistKey: 'Arijit Singh', name: 'Arijit Singh Radio', sub: 'With Pritam, Sachet Tandon, Jeet Gannguli', query: 'Arijit Singh Pritam romantic', grad: 'grad-radio-gold', dark: true },
-    { artistKey: 'Diljit Dosanjh', name: 'Diljit Dosanjh Radio', sub: 'With AP Dhillon, Karan Aujla, Shubh', query: 'Diljit Dosanjh AP Dhillon Shubh', grad: 'grad-radio-mint', dark: true },
-    { artistKey: 'Sidhu Moose Wala', name: 'Sidhu Moose Wala Radio', sub: 'With Shubh, Sharry Mann, Prem Dhillon', query: 'Sidhu Moose Wala Punjabi', grad: 'grad-radio-lavender', dark: true },
-    { artistKey: 'A.R. Rahman', name: 'A.R. Rahman Radio', sub: 'With Hariharan, Sonu Nigam, Mohit Chauhan', query: 'AR Rahman Hindi classics', grad: 'grad-radio-gold', dark: true },
-    { artistKey: 'Kishore Kumar', name: 'Kishore Kumar Radio', sub: 'With Mukesh, Mohammed Rafi, RD Burman', query: 'Kishore Kumar evergreen hits', grad: 'grad-radio-coral', dark: true },
-    { artistKey: 'KK', name: 'KK Radio', sub: 'With Pritam, Atif Aslam, Vishal Mishra', query: 'KK evergreen bollywood songs', grad: 'grad-radio-aqua', dark: true },
-    { artistKey: 'Shreya Ghoshal', name: 'Shreya Ghoshal Radio', sub: 'With Sachin-Jigar, Vishal-Shekhar, Atif', query: 'Shreya Ghoshal romantic songs', grad: 'grad-radio-peach', dark: true }
-  ];
-
-  const FEATURED_CHARTS = [
-    { id: 'ch_top50', title: 'Top 50 India', badge: 'DAILY CHART', sub: 'Your daily update of the most played tracks in India', query: 'top 50 india trending hindi 2026', grad: 'grad-chart-top50' },
-    { id: 'ch_hindi', title: 'Hot Hits Hindi', badge: 'WEEKLY CHART', sub: 'Hottest Hindi music India is listening to', query: 'hot hits hindi 2026', grad: 'grad-chart-india' },
-    { id: 'ch_punjabi', title: 'Hot Hits Punjabi', badge: 'WEEKLY CHART', sub: 'Catch the hottest Punjabi bangers', query: 'hot hits punjabi 2026', grad: 'grad-punjabi' },
-    { id: 'ch_best2026', title: 'Best of 2026', badge: '2026 SPECIAL', sub: 'Most streamed tracks of 2026', query: 'best bollywood songs 2026', grad: 'grad-best2026' },
-    { id: 'ch_global', title: 'Top 50 Global', badge: 'DAILY CHART', sub: 'Top English & international viral hits', query: 'top english pop hits 2026', grad: 'grad-chart-global' },
-    { id: 'ch_bhojpuri', title: 'Top Songs Bhojpuri', badge: 'REGIONAL CHART', sub: 'Trending Bhojpuri chartbusters', query: 'top bhojpuri songs 2026', grad: 'grad-chart-purple' }
-  ];
+  const LS_IS_APK = 'sandify_is_apk_v4';
 
   // Runtime state
   let currentQueue = [];
@@ -108,6 +71,22 @@
   let googleInitDone = false;
   let toastTimer = null;
 
+  // Dynamic Home Feed State (all 6 shelves + fallback cover pool)
+  let homeFeed = {
+    lang: 'hindi',
+    langLabel: 'Hindi',
+    popularAlbums: [],
+    recommended: [],
+    popularArtists: [],
+    popularRadios: [],
+    newReleases: [],
+    charts: [],
+    focus: []
+  };
+  let lastTasteSignature = '';
+  let liveCoverPool = [];
+  const autoThumbMemo = new Map();
+
   // Device Fingerprint & Server-Synced 30-Min Trial State
   let deviceId = '';
   let deviceType = 'Detecting...';
@@ -115,9 +94,6 @@
   let unsyncedDeltaSec = 0;
   let serverDeviceLocked = false;
   let inAndroidApk = false;
-
-  // Real artwork map
-  let visualsMap = { artists: {}, collections: {} };
 
   // Web Audio API 300%+ Bluetooth Volume & Bass Booster Engine
   let audioCtx = null;
@@ -131,7 +107,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v3.2.0',
+    appVersion: 'v4.0.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -174,25 +150,39 @@
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
+  function getSafeVisualUrl(raw) {
+    return Sec.safeUrl(raw || '', ALLOWED_IMAGE_HOSTS);
+  }
+
   function sanitizeTrack(raw) {
     return {
       id: Sec.cleanUserInputText(raw.id || `${raw.title}-${raw.artist}`, 80),
       title: Sec.cleanUserInputText(raw.title || 'Unknown Track', 120),
       artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
-      cover: Sec.safeUrl(raw.cover || '', ALLOWED_IMAGE_HOSTS) || '/icons/icon-192.png',
+      cover: getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png',
       audioUrl: Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
+      language: Sec.cleanUserInputText(raw.language || '', 24).toLowerCase(),
+      year: Number(raw.year) || 0,
       source: raw.source === 'spotify' ? 'spotify' : 'stream'
     };
   }
 
   // --------------------------------------------------------------------------
-  // 0A. DEVICE FINGERPRINTING (Catches Exact Mobile / PC even after Cache Clear!)
+  // 0A. AUTO-UPDATING APK DETECTION & DEVICE FINGERPRINTING
   // --------------------------------------------------------------------------
   function detectDeviceEnvironment() {
     const ua = navigator.userAgent || '';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('source') === 'apk') {
+      try { localStorage.setItem(LS_IS_APK, '1'); } catch { /* ignore */ }
+    }
+    const storedApkFlag = (() => { try { return localStorage.getItem(LS_IS_APK) === '1'; } catch { return false; } })();
+
     inAndroidApk = Boolean(
-      window.Capacitor ||
+      storedApkFlag ||
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
       window.location.protocol === 'capacitor:' ||
+      (/Android/i.test(ua) && /; wv\)/i.test(ua)) ||
       (window.location.hostname === 'localhost' && /Android/i.test(ua))
     );
 
@@ -210,7 +200,6 @@
       deviceType = 'Mobile / PC';
     }
 
-    // Inside Android APK: hide "Download APK" button/banner & Web-only Google popup
     if (inAndroidApk) {
       $('btnDownloadApkTop').classList.add('hidden');
       $('apkBannerStrip').classList.add('hidden');
@@ -233,17 +222,11 @@
   async function computeDeviceFingerprint() {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
     const rawSignals = [
-      screen.width,
-      screen.height,
-      screen.colorDepth,
+      screen.width, screen.height, screen.colorDepth,
       Math.round((window.devicePixelRatio || 1) * 100),
-      tz,
-      navigator.language || '',
-      navigator.platform || '',
-      navigator.hardwareConcurrency || 0,
-      navigator.deviceMemory || 0,
-      navigator.maxTouchPoints || 0,
-      getWebGlRenderer()
+      tz, navigator.language || '', navigator.platform || '',
+      navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0,
+      navigator.maxTouchPoints || 0, getWebGlRenderer()
     ].join('|');
 
     try {
@@ -251,12 +234,8 @@
       const hashBuf = await crypto.subtle.digest('SHA-256', buf);
       deviceId = Array.from(new Uint8Array(hashBuf)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
     } catch {
-      // Fallback non-crypto deterministic hash
       let h = 2166136261;
-      for (let i = 0; i < rawSignals.length; i++) {
-        h ^= rawSignals.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
+      for (let i = 0; i < rawSignals.length; i++) { h ^= rawSignals.charCodeAt(i); h = Math.imul(h, 16777619); }
       deviceId = 'dev' + Math.abs(h).toString(16).padStart(12, '0');
     }
     updateDeviceBadgeUi();
@@ -264,16 +243,12 @@
 
   function updateDeviceBadgeUi() {
     const shortId = deviceId ? deviceId.slice(0, 8).toUpperCase() : '...';
-    const typeEl = $('deviceBadgeType');
-    if (typeEl) typeEl.textContent = `${deviceType} (ID: ${shortId})`;
-
-    const timeEl = $('deviceBadgeTime');
-    if (timeEl) {
-      if (isLifetimeUnlocked()) {
-        timeEl.textContent = 'Lifetime Free Unlocked';
-      } else {
+    if ($('deviceBadgeType')) $('deviceBadgeType').textContent = `${deviceType} (ID: ${shortId})`;
+    if ($('deviceBadgeTime')) {
+      if (isLifetimeUnlocked()) $('deviceBadgeTime').textContent = 'Lifetime Free Unlocked';
+      else {
         const left = Math.max(0, GUEST_DAILY_LIMIT_SEC - getEffectiveGuestUsedSec());
-        timeEl.textContent = left > 0 ? `Guest: ${formatTime(left)} left` : '30-Min Limit Over';
+        $('deviceBadgeTime').textContent = left > 0 ? `Guest: ${formatTime(left)} left` : '30-Min Limit Over';
       }
     }
   }
@@ -295,7 +270,6 @@
     if (isLifetimeUnlocked() || !navigator.onLine || !deviceId) return;
     const deltaToSend = typeof forceDelta === 'number' ? forceDelta : unsyncedDeltaSec;
     unsyncedDeltaSec = Math.max(0, unsyncedDeltaSec - deltaToSend);
-
     try {
       const res = await fetch(`${API_BASE}/api/guest/sync`, {
         method: 'POST',
@@ -333,7 +307,6 @@
     try {
       audioCtx = new Ctx();
       const source = audioCtx.createMediaElementSource(audio);
-
       bassFilterNode = audioCtx.createBiquadFilter();
       bassFilterNode.type = 'lowshelf';
       bassFilterNode.frequency.value = 85;
@@ -353,7 +326,6 @@
       bassFilterNode.connect(gainNode);
       gainNode.connect(compressorNode);
       compressorNode.connect(audioCtx.destination);
-
       audio.volume = 1.0;
       webAudioReady = true;
       if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
@@ -368,7 +340,6 @@
     boostVolumePct = clamped;
     const audio = $('audioEngine');
     if (clamped > 100) ensureWebAudioBooster();
-
     if (webAudioReady && gainNode) {
       gainNode.gain.setTargetAtTime(clamped / 100, audioCtx.currentTime, 0.02);
       audio.volume = 1.0;
@@ -385,29 +356,22 @@
       const el = $(id);
       if (el) { el.textContent = labelText; el.classList.toggle('boosted', clamped > 100); }
     });
-
-    const btDesk = $('btnOpenBoostModal');
-    if (btDesk) {
-      btDesk.classList.toggle('active', clamped > 100 || bassBoostEnabled);
-      btDesk.textContent = clamped > 100 ? `BT ${clamped}%` : 'BT Boost';
+    if ($('btnOpenBoostModal')) {
+      $('btnOpenBoostModal').classList.toggle('active', clamped > 100 || bassBoostEnabled);
+      $('btnOpenBoostModal').textContent = clamped > 100 ? `BT ${clamped}%` : 'BT Boost';
     }
-    const btMob = $('btnPlayerBoostMob');
-    if (btMob) {
-      btMob.classList.toggle('active', clamped > 100 || bassBoostEnabled);
-      btMob.textContent = clamped > 100 ? `${clamped}%` : '300%';
+    if ($('btnPlayerBoostMob')) {
+      $('btnPlayerBoostMob').classList.toggle('active', clamped > 100 || bassBoostEnabled);
+      $('btnPlayerBoostMob').textContent = clamped > 100 ? `${clamped}%` : '300%';
     }
-    document.querySelectorAll('[data-volpreset]').forEach((b) => {
-      b.classList.toggle('active', Number(b.dataset.volpreset) === clamped);
-    });
+    document.querySelectorAll('[data-volpreset]').forEach((b) => b.classList.toggle('active', Number(b.dataset.volpreset) === clamped));
     if (savePref) writeLocalJson(LS_BOOST_PREF, { pct: clamped, bass: bassBoostEnabled });
   }
 
   function toggleBassBoost() {
     ensureWebAudioBooster();
     bassBoostEnabled = !bassBoostEnabled;
-    if (bassFilterNode && audioCtx) {
-      bassFilterNode.gain.setTargetAtTime(bassBoostEnabled ? 7 : 0, audioCtx.currentTime, 0.03);
-    }
+    if (bassFilterNode && audioCtx) bassFilterNode.gain.setTargetAtTime(bassBoostEnabled ? 7 : 0, audioCtx.currentTime, 0.03);
     if ($('btnSheetBassToggle')) {
       $('btnSheetBassToggle').textContent = bassBoostEnabled ? 'Bass Boost: ON' : 'Bass Boost: OFF';
       $('btnSheetBassToggle').classList.toggle('active', bassBoostEnabled);
@@ -422,15 +386,57 @@
   }
 
   // --------------------------------------------------------------------------
-  // 1. AUTO-PLAYLIST "Sandify" (4+ Plays/Week) & TASTE ENGINE
+  // 1. CUSTOMER TASTE ENGINE (Works BOTH Logged-In & Guest!) + "Sandify" Auto-Playlist
   // --------------------------------------------------------------------------
   function getAutoSandifyTracks() {
     const arr = readLocalJson(LS_AUTO_SANDIFY, []);
     return Array.isArray(arr) ? arr : [];
   }
 
+  function getTasteProfile() {
+    const t = readLocalJson(LS_TASTE, { artists: {}, langs: {} });
+    if (!t.artists) t.artists = {};
+    if (!t.langs) t.langs = {};
+    return t;
+  }
+
+  function inferLanguageFromTrackOrQuery(text, trackLang) {
+    const l = String(trackLang || '').toLowerCase().trim();
+    if (['hindi', 'punjabi', 'bhojpuri', 'haryanvi', 'tamil', 'telugu', 'english', 'indie'].includes(l)) return l;
+    const s = String(text || '').toLowerCase();
+    if (/punjabi|diljit|sidhu|moose|karan aujla|shubh|ap dhillon|gurdas|ammy virk|harrdy/.test(s)) return 'punjabi';
+    if (/bhojpuri|pawan singh|khesari|neelkamal|shilpi raj|nirahua|ritesh pandey/.test(s)) return 'bhojpuri';
+    if (/haryanvi|masoom sharma|sapna|renuka panwar|khasa aala/.test(s)) return 'haryanvi';
+    if (/tamil|anirudh|kollywood|vijay|dhanush|yuvan/.test(s)) return 'tamil';
+    if (/telugu|tollywood|sid sriram|devi sri|thaman/.test(s)) return 'telugu';
+    if (/indie|anuv jain|prateek kuhad|when chai met toast|zaeden/.test(s)) return 'indie';
+    if (/english|weeknd|ed sheeran|taylor swift|justin bieber|billie eilish/.test(s)) return 'english';
+    return 'hindi';
+  }
+
+  function getTopTasteLanguage() {
+    const t = getTasteProfile();
+    const sorted = Object.entries(t.langs).sort((a, b) => b[1] - a[1]);
+    return sorted.length ? sorted[0][0] : 'hindi';
+  }
+
+  function getTopTasteArtistsList(limit = 3) {
+    const t = getTasteProfile();
+    return Object.entries(t.artists).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([n]) => n);
+  }
+
+  function boostLanguageTaste(langKey, weight = 1) {
+    const valid = ['hindi', 'punjabi', 'bhojpuri', 'haryanvi', 'tamil', 'telugu', 'english', 'indie'];
+    if (!valid.includes(langKey)) return;
+    const t = getTasteProfile();
+    t.langs[langKey] = (t.langs[langKey] || 0) + weight;
+    writeLocalJson(LS_TASTE, t);
+  }
+
   function recordPlayForTasteAndAutoPlaylist(track) {
     if (!track || !track.id) return;
+
+    // 1. Weekly Play Counter -> Auto-Add to "Sandify" Playlist at 4+ plays in 7 days!
     const now = Date.now();
     const weekly = readLocalJson(LS_WEEKLY_PLAYS, {});
     const prevList = Array.isArray(weekly[track.id]) ? weekly[track.id] : [];
@@ -453,25 +459,28 @@
       }
     }
 
-    const taste = readLocalJson(LS_TASTE, { artists: {} });
-    if (!taste.artists) taste.artists = {};
+    // 2. Update Artist & Language Taste Profile (works BOTH Logged-In & Without Login!)
+    const taste = getTasteProfile();
     const primaryArtist = String(track.artist || '').split(',')[0].trim();
     if (primaryArtist && primaryArtist.toLowerCase() !== 'unknown artist') {
       taste.artists[primaryArtist] = (taste.artists[primaryArtist] || 0) + 1;
       taste.artists = Object.fromEntries(Object.entries(taste.artists).sort((a, b) => b[1] - a[1]).slice(0, 25));
-      writeLocalJson(LS_TASTE, taste);
     }
-  }
+    const detectedLang = inferLanguageFromTrackOrQuery(`${track.title} ${track.artist}`, track.language);
+    taste.langs[detectedLang] = (taste.langs[detectedLang] || 0) + 2;
+    writeLocalJson(LS_TASTE, taste);
 
-  function getTopTasteArtistsString() {
-    const taste = readLocalJson(LS_TASTE, { artists: {} });
-    return Object.entries(taste.artists || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n).join(' ');
+    // 3. If customer's dominant taste changed, refresh dynamic Home Shelves automatically!
+    const newSig = `${getTopTasteLanguage()}|${getTopTasteArtistsList(2).join(',')}`;
+    if (newSig !== lastTasteSignature) {
+      loadDynamicHomeFeed();
+    }
   }
 
   async function refillTasteBasedAutoQueue(seedTrack) {
     if (!navigator.onLine) return;
     const primaryArtist = String((seedTrack && seedTrack.artist) || '').split(',')[0].trim();
-    const tasteStr = getTopTasteArtistsString();
+    const tasteStr = getTopTasteArtistsList(3).join(' ');
     try {
       const res = await fetch(`${API_BASE}/api/recommend?artist=${encodeURIComponent(primaryArtist)}&taste=${encodeURIComponent(tasteStr)}`);
       if (!res.ok) return;
@@ -487,7 +496,373 @@
   }
 
   // --------------------------------------------------------------------------
-  // 2. TRUE OFFLINE MODE (IndexedDB Blobs)
+  // 2. UNIVERSAL AUTO-THUMBNAIL ENGINE (Guaranteed Real Photo for ANY Card!)
+  // --------------------------------------------------------------------------
+  async function fetchAutoThumbnailForQuery(query, imgEl, fallbackIdx = 0) {
+    const key = String(query || '').trim().toLowerCase();
+    if (autoThumbMemo.has(key)) {
+      imgEl.src = autoThumbMemo.get(key);
+      return;
+    }
+    // Immediate backup from live cover pool if offline
+    if (!navigator.onLine) {
+      const poolCover = liveCoverPool[fallbackIdx % Math.max(1, liveCoverPool.length)];
+      if (poolCover) imgEl.src = poolCover;
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}&limit=1`);
+      if (res.ok) {
+        const data = await res.json();
+        const cover = data.tracks && data.tracks[0] ? getSafeVisualUrl(data.tracks[0].cover) : '';
+        if (cover) {
+          autoThumbMemo.set(key, cover);
+          imgEl.src = cover;
+          return;
+        }
+      }
+    } catch { /* fallback to pool */ }
+    const poolCover = liveCoverPool[fallbackIdx % Math.max(1, liveCoverPool.length)];
+    if (poolCover) imgEl.src = poolCover;
+  }
+
+  function createGuaranteedPhotoElement(imageUrl, altText, fallbackQuery, fallbackIdx = 0) {
+    const img = document.createElement('img');
+    img.className = 'sp-card-art';
+    img.alt = altText;
+    img.loading = 'lazy';
+
+    const safe = getSafeVisualUrl(imageUrl);
+    if (safe) {
+      img.src = safe;
+    } else {
+      const poolCover = liveCoverPool[fallbackIdx % Math.max(1, liveCoverPool.length)];
+      img.src = poolCover || '/icons/icon-512.png';
+      if (fallbackQuery) fetchAutoThumbnailForQuery(fallbackQuery, img, fallbackIdx);
+    }
+
+    img.addEventListener('error', () => {
+      if (img.dataset.retried) return;
+      img.dataset.retried = '1';
+      const poolCover = liveCoverPool[(fallbackIdx + 1) % Math.max(1, liveCoverPool.length)];
+      img.src = poolCover || '/icons/icon-512.png';
+    });
+    return img;
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. DYNAMIC HOME FEED LOADER & RENDERERS (All 6 Shelves Live & Ranked!)
+  // --------------------------------------------------------------------------
+  function rebuildLiveCoverPool() {
+    const pool = [];
+    const pushIf = (u) => { const s = getSafeVisualUrl(u); if (s && !pool.includes(s)) pool.push(s); };
+    (homeFeed.popularAlbums || []).forEach((t) => pushIf(t.cover));
+    (homeFeed.newReleases || []).forEach((t) => pushIf(t.cover));
+    (homeFeed.popularArtists || []).forEach((a) => pushIf(a.cover));
+    (homeFeed.recommended || []).forEach((r) => pushIf(r.cover));
+    (homeFeed.charts || []).forEach((c) => pushIf(c.cover));
+    liveCoverPool = pool;
+  }
+
+  async function loadDynamicHomeFeed() {
+    const lang = getTopTasteLanguage();
+    const topArtists = getTopTasteArtistsList(3);
+    lastTasteSignature = `${lang}|${topArtists.slice(0, 2).join(',')}`;
+
+    // Instant render from local cache while fresh live feed loads
+    const cached = readLocalJson(LS_HOME_FEED_CACHE, null);
+    if (cached && Array.isArray(cached.popularAlbums) && !homeFeed.popularAlbums.length) {
+      homeFeed = cached;
+      rebuildLiveCoverPool();
+      renderAllHomeShelves();
+    }
+
+    if (!navigator.onLine) return;
+    try {
+      const url = `${API_BASE}/api/home-feed?lang=${encodeURIComponent(lang)}&artists=${encodeURIComponent(topArtists.join(','))}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('feed failed');
+      const data = await res.json();
+      homeFeed = {
+        lang: data.lang || lang,
+        langLabel: data.langLabel || 'Hindi',
+        popularAlbums: (data.popularAlbums || []).map(sanitizeTrack),
+        recommended: Array.isArray(data.recommended) ? data.recommended : [],
+        popularArtists: Array.isArray(data.popularArtists) ? data.popularArtists : [],
+        popularRadios: Array.isArray(data.popularRadios) ? data.popularRadios : [],
+        newReleases: (data.newReleases || []).map(sanitizeTrack),
+        charts: Array.isArray(data.charts) ? data.charts : [],
+        focus: (data.focus || []).map(sanitizeTrack)
+      };
+      writeLocalJson(LS_HOME_FEED_CACHE, homeFeed);
+      rebuildLiveCoverPool();
+      renderAllHomeShelves();
+    } catch { /* keep cached or fallback */ }
+  }
+
+  function renderAllHomeShelves() {
+    renderHomeQuickGrid();
+
+    // Update dynamic taste labels
+    const topArt = getTopTasteArtistsList(1)[0];
+    if ($('tagRecTaste')) {
+      $('tagRecTaste').textContent = topArt
+        ? `For ${topArt} & ${homeFeed.langLabel} Fans`
+        : `${homeFeed.langLabel} Taste Active`;
+    }
+    if ($('titleNewReleases')) {
+      $('titleNewReleases').textContent = `New releases for you (${homeFeed.langLabel})`;
+    }
+
+    // 1. Popular albums and singles (Live daily trending!)
+    renderTrackCarousel($('shelfPopularAlbums'), homeFeed.popularAlbums);
+
+    // 2. Recommended for you (Taste-based, Guest & Logged-In, 100% Real Thumbnails!)
+    const recEl = $('shelfRecommended');
+    recEl.textContent = '';
+    const recFiltered = (homeFeed.recommended || []).filter((c) => {
+      if (activeHomeFilter === 'all' || activeHomeFilter === 'music') return true;
+      return String(c.tag || '').toLowerCase() === activeHomeFilter;
+    });
+    (recFiltered.length ? recFiltered : homeFeed.recommended).forEach((c, idx) => {
+      recEl.appendChild(createRichPhotoCard({
+        title: c.title,
+        sub: c.sub,
+        badge: c.badge || 'RECOMMENDED',
+        imageUrl: c.cover,
+        fallbackQuery: c.query || c.title,
+        fallbackIdx: idx,
+        isCircle: false,
+        showOverlay: true,
+        onClick: () => {
+          if (c.tag) boostLanguageTaste(c.tag, 2);
+          openDynamicCollection(c.title, c.badge || 'RECOMMENDED PLAYLIST', c.sub, c.query, 'grad-bollywood', false, c.cover);
+        }
+      }));
+    });
+
+    // 3. Popular artists (Live-Ranked by Trending + New Songs + Real HD Portraits!)
+    const artEl = $('shelfPopularArtists');
+    artEl.textContent = '';
+    (homeFeed.popularArtists || []).forEach((a, idx) => {
+      artEl.appendChild(createRichPhotoCard({
+        title: a.name,
+        sub: a.sub || `Trending #${idx + 1}`,
+        badge: a.badge || `#${idx + 1} TRENDING`,
+        imageUrl: a.cover,
+        fallbackQuery: a.name,
+        fallbackIdx: idx + 2,
+        isCircle: true,
+        showOverlay: false,
+        rankPill: a.badge || `#${idx + 1}`,
+        onClick: () => openDynamicCollection(a.name, `POPULAR ARTIST • #${idx + 1}`, a.sub || `Top songs by ${a.name}`, a.query || a.name, 'grad-radio-gold', true, a.cover)
+      }));
+    });
+
+    // 4. Popular radio (Auto-ranked mirroring #3 Popular artists + Real HD Photos!)
+    const radEl = $('shelfPopularRadio');
+    radEl.textContent = '';
+    (homeFeed.popularRadios || []).forEach((r, idx) => {
+      radEl.appendChild(createRichPhotoCard({
+        title: r.name,
+        sub: r.sub,
+        badge: r.badge || 'RADIO',
+        imageUrl: r.cover,
+        fallbackQuery: r.name.replace(' Radio', ''),
+        fallbackIdx: idx + 4,
+        isCircle: false,
+        showOverlay: true,
+        onClick: () => openDynamicCollection(r.name, 'POPULAR RADIO', r.sub, r.query, 'grad-radio-mint', false, r.cover)
+      }));
+    });
+
+    // 5. New releases for you (Newest song FIRST in customer's taste language!)
+    renderTrackCarousel($('shelfNewReleases'), homeFeed.newReleases);
+
+    // 6. Featured Charts & Best of 2026 (100% Real HD Thumbnails!)
+    const chEl = $('shelfCharts');
+    chEl.textContent = '';
+    (homeFeed.charts || []).forEach((ch, idx) => {
+      chEl.appendChild(createRichPhotoCard({
+        title: ch.title,
+        sub: ch.sub,
+        badge: ch.badge || 'CHART',
+        imageUrl: ch.cover,
+        fallbackQuery: ch.query || ch.title,
+        fallbackIdx: idx + 6,
+        isCircle: false,
+        showOverlay: true,
+        onClick: () => {
+          if (ch.tag) boostLanguageTaste(ch.tag, 2);
+          openDynamicCollection(ch.title, ch.badge || 'FEATURED CHART', ch.sub, ch.query, 'grad-chart-top50', false, ch.cover);
+        }
+      }));
+    });
+
+    // 7. Music for concentration
+    renderTrackCarousel($('shelfFocus'), homeFeed.focus);
+  }
+
+  function renderHomeQuickGrid() {
+    const grid = $('homeQuickGrid');
+    grid.textContent = '';
+    const autoCount = getAutoSandifyTracks().length;
+    const likedCount = readLocalJson(LS_LIKED, []).length;
+    const offCount = offlineRecords.length;
+
+    const top50 = (homeFeed.charts || []).find((c) => c.id === 'ch_top50') || homeFeed.charts[0];
+    const rec1 = (homeFeed.recommended || [])[0];
+    const rec2 = (homeFeed.recommended || [])[1];
+
+    const items = [
+      { title: `Sandify (${autoCount})`, thumbClass: 'thumb-sandify', glyph: 'S', imgUrl: getAutoSandifyTracks()[0]?.cover || '', onClick: openAutoSandifyPlaylist },
+      { title: `Liked Songs (${likedCount})`, thumbClass: 'thumb-liked', glyph: '\u2665', imgUrl: readLocalJson(LS_LIKED, [])[0]?.cover || '', onClick: openLikedPlaylist },
+      { title: `Offline (${offCount})`, thumbClass: 'thumb-offline', glyph: '\u2193', imgUrl: offlineRecords[0]?.cover || '', onClick: () => switchView('offline') },
+      {
+        title: top50 ? top50.title : 'Top 50 India',
+        thumbClass: 'grad-chart-top50', glyph: '50',
+        imgUrl: (top50 && top50.cover) || liveCoverPool[0] || '',
+        onClick: () => openDynamicCollection(top50 ? top50.title : 'Top 50 India', 'DAILY CHART', 'Most played tracks in India', top50 ? top50.query : 'top hindi trending songs', 'grad-chart-top50', false, top50 ? top50.cover : '')
+      },
+      {
+        title: rec1 ? rec1.title : 'Bollywood Central',
+        thumbClass: 'grad-bollywood', glyph: 'B',
+        imgUrl: (rec1 && rec1.cover) || liveCoverPool[1] || '',
+        onClick: () => openDynamicCollection(rec1 ? rec1.title : 'Bollywood Central', 'FOR YOU', rec1 ? rec1.sub : 'Trending hits', rec1 ? rec1.query : 'Arijit Singh bollywood', 'grad-bollywood', false, rec1 ? rec1.cover : '')
+      },
+      {
+        title: rec2 ? rec2.title : 'Punjabi 101',
+        thumbClass: 'grad-punjabi', glyph: 'P',
+        imgUrl: (rec2 && rec2.cover) || liveCoverPool[2] || '',
+        onClick: () => openDynamicCollection(rec2 ? rec2.title : 'Punjabi 101', 'FOR YOU', rec2 ? rec2.sub : 'Top hits', rec2 ? rec2.query : 'Diljit Dosanjh punjabi', 'grad-punjabi', false, rec2 ? rec2.cover : '')
+      }
+    ];
+
+    items.forEach((it) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sp-quick-card';
+      const safeImg = getSafeVisualUrl(it.imgUrl);
+      if (safeImg) {
+        const img = document.createElement('img');
+        img.className = 'sp-lib-thumb';
+        img.src = safeImg;
+        img.alt = it.title;
+        img.loading = 'lazy';
+        btn.appendChild(img);
+      } else {
+        const th = document.createElement('div');
+        th.className = `sp-lib-thumb ${it.thumbClass}`;
+        th.textContent = it.glyph;
+        btn.appendChild(th);
+      }
+      const lbl = document.createElement('div');
+      lbl.className = 'sp-quick-title';
+      lbl.textContent = it.title;
+      btn.appendChild(lbl);
+      btn.addEventListener('click', it.onClick);
+      grid.appendChild(btn);
+    });
+  }
+
+  function createTrackCarouselCard(track, idx = 0) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'sp-card';
+    const artWrap = document.createElement('div');
+    artWrap.className = 'sp-card-art-wrap';
+    const img = createGuaranteedPhotoElement(track.cover, track.title, `${track.title} ${track.artist}`, idx);
+    const fab = document.createElement('span');
+    fab.className = 'sp-play-fab';
+    fab.textContent = '\u25B6';
+    artWrap.append(img, fab);
+    const title = document.createElement('div');
+    title.className = 'sp-card-title';
+    title.textContent = track.title;
+    const sub = document.createElement('div');
+    sub.className = 'sp-card-sub';
+    sub.textContent = track.artist;
+    card.append(artWrap, title, sub);
+    card.addEventListener('click', () => playFromQueue([track], 0, false));
+    return card;
+  }
+
+  function createRichPhotoCard({ title, sub, badge, imageUrl, fallbackQuery, fallbackIdx, isCircle, showOverlay, rankPill, onClick }) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'sp-card';
+
+    const artWrap = document.createElement('div');
+    artWrap.className = isCircle ? 'sp-card-art-wrap circle' : 'sp-card-art-wrap';
+
+    const photoWrap = document.createElement('div');
+    photoWrap.className = 'sp-card-photo-wrap';
+    const img = createGuaranteedPhotoElement(imageUrl, title, fallbackQuery || title, fallbackIdx || 0);
+    photoWrap.appendChild(img);
+
+    if (showOverlay) {
+      const ov = document.createElement('div');
+      ov.className = 'sp-card-photo-overlay';
+      const b = document.createElement('span');
+      b.className = 'sp-card-photo-badge';
+      b.textContent = badge || 'SANDIFY';
+      const h = document.createElement('div');
+      h.className = 'sp-card-photo-title';
+      h.textContent = title;
+      ov.append(b, h);
+      photoWrap.appendChild(ov);
+    }
+
+    artWrap.appendChild(photoWrap);
+
+    if (rankPill) {
+      const pill = document.createElement('span');
+      pill.className = 'sp-rank-pill';
+      pill.textContent = rankPill;
+      card.appendChild(pill);
+    }
+
+    const fab = document.createElement('span');
+    fab.className = 'sp-play-fab';
+    fab.textContent = '\u25B6';
+    artWrap.appendChild(fab);
+
+    const t = document.createElement('div');
+    t.className = 'sp-card-title';
+    t.textContent = title;
+    const s = document.createElement('div');
+    s.className = 'sp-card-sub';
+    s.textContent = sub;
+
+    card.append(artWrap, t, s);
+    card.addEventListener('click', onClick);
+    return card;
+  }
+
+  function renderTrackCarousel(container, tracks) {
+    container.textContent = '';
+    if (!tracks || !tracks.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'Loading fresh songs... (Offline mode? Open Offline Downloads).';
+      container.appendChild(p);
+      return;
+    }
+    tracks.forEach((t, idx) => container.appendChild(createTrackCarouselCard(t, idx)));
+  }
+
+  function renderRecentsShelf() {
+    const hist = readLocalJson(LS_HISTORY, []);
+    const sec = $('sectionRecents');
+    const shelf = $('shelfRecents');
+    if (!hist.length) { sec.classList.add('hidden'); return; }
+    sec.classList.remove('hidden');
+    shelf.textContent = '';
+    hist.slice(0, 12).forEach((t, idx) => shelf.appendChild(createTrackCarouselCard(t, idx)));
+  }
+
+  // --------------------------------------------------------------------------
+  // 4. OFFLINE STORAGE, AUTHENTICATION & PLAYBACK (Same Solid v3.2 Engine)
   // --------------------------------------------------------------------------
   async function refreshOfflineCacheState() {
     try {
@@ -533,7 +908,7 @@
   async function savePlaylistForOffline(tracks) {
     if (!Array.isArray(tracks) || !tracks.length) return;
     const toSave = tracks.filter((t) => !offlineIds.has(t.id)).slice(0, 15);
-    if (!toSave.length) { showToast('Songs in this playlist are already saved offline!'); return; }
+    if (!toSave.length) { showToast('Songs already saved offline!'); return; }
     showToast(`Saving ${toSave.length} songs offline...`);
     let done = 0;
     for (const t of toSave) {
@@ -558,9 +933,6 @@
     else { badge.classList.remove('hidden'); showToast('Offline Mode — Playing from Offline Downloads!'); }
   }
 
-  // --------------------------------------------------------------------------
-  // 3. AUTHENTICATION (APK & WEB SIGNUP/LOGIN + DEVICE-LOCKED 30-MIN TRIAL)
-  // --------------------------------------------------------------------------
   function getMember() {
     const m = readLocalJson(LS_MEMBER_PROFILE, null);
     return (m && m.plan === 'lifetime_free' && typeof m.token === 'string' && m.token.length >= 24) ? m : null;
@@ -618,21 +990,15 @@
     return true;
   }
 
-  // Count guest playing seconds & sync to Cloudflare D1 every 15 seconds (Device Lock!)
   setInterval(() => {
     if (isLifetimeUnlocked()) return;
     const audio = $('audioEngine');
     if (!audio || audio.paused || audio.ended || !audio.currentSrc) return;
-
     const nextLocal = getEffectiveGuestUsedSec() + 1;
     saveLocalGuestSecToday(nextLocal);
     unsyncedDeltaSec += 1;
     updateMemberUi();
-
-    if (unsyncedDeltaSec >= 15 || nextLocal >= GUEST_DAILY_LIMIT_SEC) {
-      syncGuestDeviceWithServer();
-    }
-
+    if (unsyncedDeltaSec >= 15 || nextLocal >= GUEST_DAILY_LIMIT_SEC) syncGuestDeviceWithServer();
     if (nextLocal >= GUEST_DAILY_LIMIT_SEC) {
       serverDeviceLocked = true;
       audio.pause();
@@ -662,7 +1028,6 @@
     const member = getMember();
     setAuthStatus('');
     updateDeviceBadgeUi();
-
     if (member) {
       $('authModalTitle').textContent = 'My Sandify Account';
       $('accountLoggedInBox').classList.remove('hidden');
@@ -671,20 +1036,17 @@
       $('authModal').classList.remove('hidden');
       return;
     }
-
     $('authModalTitle').textContent = 'Login / Create Free Sandify ID';
     $('accountLoggedInBox').classList.add('hidden');
     $('authGuestContainer').classList.remove('hidden');
     if (customSub) $('authModalSub').textContent = customSub;
     switchAuthTab(defaultTab);
     $('authModal').classList.remove('hidden');
-
     if (!inAndroidApk) initGoogleSignInButton();
   }
 
   function closeAuthModal() { $('authModal').classList.add('hidden'); }
 
-  // Native Direct Sign Up (100% Working in Android APK & Website!)
   async function handleDirectSignup(e) {
     e.preventDefault();
     const name = Sec.cleanUserInputText($('sNameInput').value, 80);
@@ -705,17 +1067,12 @@
         const res = await fetch(`${API_BASE}/api/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name, mobile, email, password, dpdpConsent: true, deviceId, deviceType
-          })
+          body: JSON.stringify({ name, mobile, email, password, dpdpConsent: true, deviceId, deviceType })
         });
         const data = await res.json();
         if (!res.ok || !data.userToken) throw new Error(data.error || 'Signup failed.');
-
         completeLocalUnlock(data.user, data.userToken);
-        if (Number.isFinite(Number(data.totalUsers))) {
-          $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
-        }
+        if (Number.isFinite(Number(data.totalUsers))) $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
         $('sPasswordInput').value = '';
         setAuthStatus('Success! Lifetime Free Sandify ID ban gayi hai!', 'success');
         showToast('Welcome! Sandify Lifetime Free & Spotify Import Unlocked!');
@@ -728,15 +1085,11 @@
     });
   }
 
-  // Native Direct Login (100% Working in Android APK & Website!)
   async function handleDirectLogin(e) {
     e.preventDefault();
     const identifier = Sec.cleanUserInputText($('lIdentifierInput').value, 160);
     const password = $('lPasswordInput').value || '';
-    if (!identifier || password.length < 6) {
-      setAuthStatus('Apna registered Mobile/Email aur Password dalein.', 'error');
-      return;
-    }
+    if (!identifier || password.length < 6) { setAuthStatus('Apna registered Mobile/Email aur Password dalein.', 'error'); return; }
 
     await Sec.locks.run('direct-login', async () => {
       $('btnDirectLogin').disabled = true;
@@ -749,7 +1102,6 @@
         });
         const data = await res.json();
         if (!res.ok || !data.userToken) throw new Error(data.error || 'Login failed.');
-
         completeLocalUnlock(data.user, data.userToken);
         $('lPasswordInput').value = '';
         setAuthStatus('Login Successful! Lifetime Free Active.', 'success');
@@ -763,30 +1115,19 @@
     });
   }
 
-  // Google 1-Tap (Web Browser Only — hidden in Android APK WebView)
   function initGoogleSignInButton() {
     if (inAndroidApk) return;
     const clientId = publicConfig.googleClientId;
     const host = $('googleBtnContainer');
     const hint = $('googleHintMsg');
     if (!clientId) { hint.textContent = 'Neeche direct form se 10 second mein Free ID banayein.'; return; }
-    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
-      setTimeout(initGoogleSignInButton, 700);
-      return;
-    }
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) { setTimeout(initGoogleSignInButton, 700); return; }
     if (!googleInitDone) {
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleGoogleCredentialResponse,
-        auto_select: false,
-        cancel_on_tap_outside: true
-      });
+      window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredentialResponse, auto_select: false, cancel_on_tap_outside: true });
       googleInitDone = true;
     }
     host.textContent = '';
-    window.google.accounts.id.renderButton(host, {
-      theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 290
-    });
+    window.google.accounts.id.renderButton(host, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 290 });
   }
 
   async function handleGoogleCredentialResponse(response) {
@@ -795,13 +1136,11 @@
       setAuthStatus('Verifying your Gmail ID...');
       try {
         const res = await fetch(`${API_BASE}/api/auth/google-check`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ idToken: response.credential })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Google verification failed.');
-
         if (data.alreadyRegistered && data.user && data.userToken) {
           completeLocalUnlock(data.user, data.userToken);
           showToast('Welcome back! Lifetime Free restored.');
@@ -834,17 +1173,14 @@
       $('btnGoogleActivate').disabled = true;
       try {
         const res = await fetch(`${API_BASE}/api/auth/google-register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ idToken: pendingGoogleIdToken, name, mobile, dpdpConsent: true, deviceType })
         });
         const data = await res.json();
         if (!res.ok || !data.userToken) throw new Error(data.error || 'Registration failed.');
         pendingGoogleIdToken = null;
         completeLocalUnlock(data.user, data.userToken);
-        if (Number.isFinite(Number(data.totalUsers))) {
-          $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
-        }
+        if (Number.isFinite(Number(data.totalUsers))) $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
         showToast('Sandify Lifetime Free Unlocked!');
         closeAuthModal();
       } catch (err) {
@@ -874,9 +1210,6 @@
     showToast('Logged out. Device guest timer active.');
   }
 
-  // --------------------------------------------------------------------------
-  // 4. AUDIO PLAYBACK ENGINE (CORS Proxy for 300% Boost + Offline + Taste Queue)
-  // --------------------------------------------------------------------------
   async function resolveTrackAudioIfNeeded(track) {
     if (track.audioUrl) return track.audioUrl;
     if (!navigator.onLine) return '';
@@ -885,7 +1218,11 @@
     if (!res.ok) return '';
     const data = await res.json();
     const first = Array.isArray(data.tracks) && data.tracks[0] ? sanitizeTrack(data.tracks[0]) : null;
-    if (first && first.audioUrl) { track.audioUrl = first.audioUrl; return first.audioUrl; }
+    if (first && first.audioUrl) {
+      track.audioUrl = first.audioUrl;
+      if (!track.language && first.language) track.language = first.language;
+      return first.audioUrl;
+    }
     return '';
   }
 
@@ -897,7 +1234,6 @@
     }
 
     ensureWebAudioBooster();
-
     isQueuePlaylistMode = Boolean(isPlaylistMode);
     currentQueue = tracks.slice();
     currentIndex = index;
@@ -937,10 +1273,7 @@
         streamUrl = await resolveTrackAudioIfNeeded(track);
       }
       const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
-      if (!verifiedDirect) {
-        $('playerArtist').textContent = `${track.artist} • Audio unavailable`;
-        return;
-      }
+      if (!verifiedDirect) { $('playerArtist').textContent = `${track.artist} • Audio unavailable`; return; }
       playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
       $('playerArtist').textContent = track.artist;
     }
@@ -967,9 +1300,8 @@
     if (!currentQueue.length) return;
     if (isRepeat && delta === 1) { playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode); return; }
     let nextIdx;
-    if (isShuffle && currentQueue.length > 1) {
-      nextIdx = Math.floor(Math.random() * currentQueue.length);
-    } else {
+    if (isShuffle && currentQueue.length > 1) nextIdx = Math.floor(Math.random() * currentQueue.length);
+    else {
       nextIdx = currentIndex + delta;
       if (nextIdx >= currentQueue.length) {
         if (!isQueuePlaylistMode && currentTrack && navigator.onLine) {
@@ -990,12 +1322,10 @@
     const icon = audio.paused ? '\u25B6' : '\u23F8';
     $('btnPlayPause').textContent = icon;
     $('btnSheetPlayPause').textContent = icon;
-
     const liked = currentTrack && isLiked(currentTrack.id);
     $('btnPlayerLike').textContent = liked ? '\u2665' : '\u2661';
     $('btnPlayerLike').classList.toggle('active', Boolean(liked));
     $('btnSheetLike').textContent = liked ? '\u2665 Liked' : '\u2661 Like';
-
     const isOff = currentTrack && offlineIds.has(currentTrack.id);
     $('btnPlayerOffline').textContent = isOff ? '\u2713' : '\u2193';
     $('btnPlayerOffline').classList.toggle('active', Boolean(isOff));
@@ -1006,8 +1336,7 @@
     if (!('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: track.artist,
+        title: track.title, artist: track.artist,
         artwork: [{ src: track.cover, sizes: '256x256', type: 'image/png' }]
       });
       navigator.mediaSession.setActionHandler('previoustrack', () => playStep(-1));
@@ -1015,9 +1344,6 @@
     } catch { /* ignore */ }
   }
 
-  // --------------------------------------------------------------------------
-  // 5. NAVIGATION & REAL PHOTO HOME FEED RENDERERS
-  // --------------------------------------------------------------------------
   function switchView(viewName) {
     activeView = viewName;
     ['Home', 'Search', 'Playlist', 'Library', 'Offline', 'Import'].forEach((v) => {
@@ -1027,256 +1353,13 @@
     $('btnTopHome').classList.toggle('active', viewName === 'home');
     document.querySelectorAll('.sp-mnav-btn').forEach((b) => b.classList.toggle('active', b.dataset.nav === viewName));
     $('mainScroll').scrollTop = 0;
-
     if (viewName === 'library') renderLibraryAll();
     if (viewName === 'offline') renderOfflineView();
     if (viewName === 'import') updateMemberUi();
   }
 
-  function getSafeVisualUrl(raw) { return Sec.safeUrl(raw || '', ALLOWED_IMAGE_HOSTS); }
-
-  function renderHomeQuickGrid() {
-    const grid = $('homeQuickGrid');
-    grid.textContent = '';
-    const autoCount = getAutoSandifyTracks().length;
-    const likedCount = readLocalJson(LS_LIKED, []).length;
-    const offCount = offlineRecords.length;
-
-    const top50Img = getSafeVisualUrl(visualsMap.collections.ch_top50);
-    const bollyImg = getSafeVisualUrl(visualsMap.collections.rec_bolly);
-    const punjabiImg = getSafeVisualUrl(visualsMap.collections.rec_punjabi);
-
-    const items = [
-      { title: `Sandify (${autoCount})`, thumbClass: 'thumb-sandify', glyph: 'S', imgUrl: '', onClick: openAutoSandifyPlaylist },
-      { title: `Liked Songs (${likedCount})`, thumbClass: 'thumb-liked', glyph: '\u2665', imgUrl: '', onClick: openLikedPlaylist },
-      { title: `Offline (${offCount})`, thumbClass: 'thumb-offline', glyph: '\u2193', imgUrl: '', onClick: () => switchView('offline') },
-      { title: 'Top 50 India', thumbClass: 'grad-chart-top50', glyph: '50', imgUrl: top50Img, onClick: () => openDynamicCollection('Top 50 India', 'DAILY CHART', 'Most played tracks in India', 'top 50 india trending hindi 2026', 'grad-chart-top50', false, top50Img) },
-      { title: 'Bollywood Central', thumbClass: 'grad-bollywood', glyph: 'B', imgUrl: bollyImg, onClick: () => openDynamicCollection('Bollywood Central', 'PLAYLIST', 'Non-stop Bollywood hits', 'bollywood central romantic hits 2026', 'grad-bollywood', false, bollyImg) },
-      { title: 'Punjabi 101', thumbClass: 'grad-punjabi', glyph: 'P', imgUrl: punjabiImg, onClick: () => openDynamicCollection('Punjabi 101', 'PLAYLIST', 'Ultimate Punjabi bangers', 'punjabi hits diljit shubh karan aujla', 'grad-punjabi', false, punjabiImg) }
-    ];
-
-    items.forEach((it) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sp-quick-card';
-      if (it.imgUrl) {
-        const img = document.createElement('img');
-        img.className = 'sp-lib-thumb';
-        img.src = it.imgUrl;
-        img.alt = it.title;
-        img.loading = 'lazy';
-        btn.appendChild(img);
-      } else {
-        const th = document.createElement('div');
-        th.className = `sp-lib-thumb ${it.thumbClass}`;
-        th.textContent = it.glyph;
-        btn.appendChild(th);
-      }
-      const lbl = document.createElement('div');
-      lbl.className = 'sp-quick-title';
-      lbl.textContent = it.title;
-      btn.appendChild(lbl);
-      btn.addEventListener('click', it.onClick);
-      grid.appendChild(btn);
-    });
-  }
-
-  function createTrackCarouselCard(track) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'sp-card';
-    const artWrap = document.createElement('div');
-    artWrap.className = 'sp-card-art-wrap';
-    const img = document.createElement('img');
-    img.className = 'sp-card-art';
-    img.src = track.cover;
-    img.alt = track.title;
-    img.loading = 'lazy';
-    const fab = document.createElement('span');
-    fab.className = 'sp-play-fab';
-    fab.textContent = '\u25B6';
-    artWrap.append(img, fab);
-    const title = document.createElement('div');
-    title.className = 'sp-card-title';
-    title.textContent = track.title;
-    const sub = document.createElement('div');
-    sub.className = 'sp-card-sub';
-    sub.textContent = track.artist;
-    card.append(artWrap, title, sub);
-    card.addEventListener('click', () => playFromQueue([track], 0, false));
-    return card;
-  }
-
-  function createVisualCard({ title, sub, badge, grad, dark, isCircle, imageUrl, showOverlayOnPhoto, onClick }) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'sp-card';
-    const artWrap = document.createElement('div');
-    artWrap.className = isCircle ? 'sp-card-art-wrap circle' : 'sp-card-art-wrap';
-
-    const safePhoto = getSafeVisualUrl(imageUrl);
-    if (safePhoto) {
-      const photoWrap = document.createElement('div');
-      photoWrap.className = 'sp-card-photo-wrap';
-      const img = document.createElement('img');
-      img.className = 'sp-card-art';
-      img.src = safePhoto;
-      img.alt = title;
-      img.loading = 'lazy';
-      photoWrap.appendChild(img);
-      if (showOverlayOnPhoto) {
-        const ov = document.createElement('div');
-        ov.className = 'sp-card-photo-overlay';
-        const b = document.createElement('span');
-        b.className = 'sp-card-photo-badge';
-        b.textContent = badge || 'SANDIFY';
-        const h = document.createElement('div');
-        h.className = 'sp-card-photo-title';
-        h.textContent = title;
-        ov.append(b, h);
-        photoWrap.appendChild(ov);
-      }
-      artWrap.appendChild(photoWrap);
-    } else {
-      const tile = document.createElement('div');
-      tile.className = `sp-card-gradient-tile ${grad}${dark ? ' dark-text' : ''}`;
-      const b = document.createElement('span');
-      b.className = 'sp-tile-badge';
-      b.textContent = badge || 'SANDIFY';
-      const h = document.createElement('div');
-      h.className = 'sp-tile-heading';
-      h.textContent = title;
-      tile.append(b, h);
-      artWrap.appendChild(tile);
-    }
-
-    const fab = document.createElement('span');
-    fab.className = 'sp-play-fab';
-    fab.textContent = '\u25B6';
-    artWrap.appendChild(fab);
-    const t = document.createElement('div');
-    t.className = 'sp-card-title';
-    t.textContent = title;
-    const s = document.createElement('div');
-    s.className = 'sp-card-sub';
-    s.textContent = sub;
-    card.append(artWrap, t, s);
-    card.addEventListener('click', onClick);
-    return card;
-  }
-
-  function renderCuratedShelves() {
-    const recEl = $('shelfRecommended');
-    recEl.textContent = '';
-    RECOMMENDED_COLLECTIONS.forEach((c) => {
-      if (activeHomeFilter !== 'all' && activeHomeFilter !== 'music' && c.tag.toLowerCase() !== activeHomeFilter) return;
-      const thumb = visualsMap.collections[c.id] || '';
-      recEl.appendChild(createVisualCard({
-        title: c.title, sub: c.sub, badge: 'RECOMMENDED', grad: c.grad,
-        imageUrl: thumb, showOverlayOnPhoto: true,
-        onClick: () => openDynamicCollection(c.title, 'RECOMMENDED PLAYLIST', c.sub, c.query, c.grad, false, thumb)
-      }));
-    });
-
-    const artEl = $('shelfPopularArtists');
-    artEl.textContent = '';
-    POPULAR_ARTISTS.forEach((a) => {
-      const photo = visualsMap.artists[a.name] || '';
-      artEl.appendChild(createVisualCard({
-        title: a.name, sub: 'Artist', badge: 'ARTIST', grad: a.grad, dark: a.grad.includes('radio'),
-        isCircle: true, imageUrl: photo, showOverlayOnPhoto: false,
-        onClick: () => openDynamicCollection(a.name, 'POPULAR ARTIST', `Top hits by ${a.name}`, a.query, a.grad, true, photo)
-      }));
-    });
-
-    const radEl = $('shelfPopularRadio');
-    radEl.textContent = '';
-    POPULAR_RADIOS.forEach((r) => {
-      const photo = visualsMap.artists[r.artistKey] || '';
-      radEl.appendChild(createVisualCard({
-        title: r.name, sub: r.sub, badge: 'RADIO', grad: r.grad, dark: r.dark,
-        imageUrl: photo, showOverlayOnPhoto: true,
-        onClick: () => openDynamicCollection(r.name, 'POPULAR RADIO', r.sub, r.query, r.grad, false, photo)
-      }));
-    });
-
-    const chEl = $('shelfCharts');
-    chEl.textContent = '';
-    FEATURED_CHARTS.forEach((ch) => {
-      const thumb = visualsMap.collections[ch.id] || '';
-      chEl.appendChild(createVisualCard({
-        title: ch.title, sub: ch.sub, badge: ch.badge, grad: ch.grad,
-        imageUrl: thumb, showOverlayOnPhoto: true,
-        onClick: () => openDynamicCollection(ch.title, ch.badge, ch.sub, ch.query, ch.grad, false, thumb)
-      }));
-    });
-  }
-
-  function renderRecentsShelf() {
-    const hist = readLocalJson(LS_HISTORY, []);
-    const sec = $('sectionRecents');
-    const shelf = $('shelfRecents');
-    if (!hist.length) { sec.classList.add('hidden'); return; }
-    sec.classList.remove('hidden');
-    shelf.textContent = '';
-    hist.slice(0, 12).forEach((t) => shelf.appendChild(createTrackCarouselCard(t)));
-  }
-
-  async function loadHomeVisuals() {
-    const cached = readLocalJson(LS_VISUALS_CACHE, null);
-    if (cached && cached.artists && cached.collections) {
-      visualsMap = cached;
-      renderCuratedShelves();
-      renderHomeQuickGrid();
-    }
-    if (!navigator.onLine) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/home-visuals`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.artists && data.collections) {
-        visualsMap = data;
-        writeLocalJson(LS_VISUALS_CACHE, data);
-        renderCuratedShelves();
-        renderHomeQuickGrid();
-      }
-    } catch { /* ignore */ }
-  }
-
-  async function loadHomeLiveShelves() {
-    if (!navigator.onLine) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/home`);
-      if (!res.ok) throw new Error('fallback');
-      const data = await res.json();
-      renderTrackCarousel($('shelfPopularAlbums'), (data.popularAlbums || []).map(sanitizeTrack));
-      renderTrackCarousel($('shelfNewReleases'), (data.newReleases || []).map(sanitizeTrack));
-      renderTrackCarousel($('shelfFocus'), (data.focus || []).map(sanitizeTrack));
-    } catch {
-      try {
-        const r = await fetch(`${API_BASE}/api/trending`);
-        const d = await r.json();
-        const tracks = (d.tracks || []).map(sanitizeTrack);
-        renderTrackCarousel($('shelfPopularAlbums'), tracks.slice(0, 12));
-        renderTrackCarousel($('shelfNewReleases'), tracks.slice(12, 24));
-      } catch { /* offline */ }
-    }
-  }
-
-  function renderTrackCarousel(container, tracks) {
-    container.textContent = '';
-    if (!tracks.length) {
-      const p = document.createElement('p');
-      p.className = 'status-msg';
-      p.textContent = 'Connect to internet to load live daily songs (or open Offline Downloads).';
-      container.appendChild(p);
-      return;
-    }
-    tracks.forEach((t) => container.appendChild(createTrackCarouselCard(t)));
-  }
-
   // --------------------------------------------------------------------------
-  // 6. PLAYLIST DETAIL, LIBRARY, SEARCH & LOGIN-GATED SPOTIFY IMPORT
+  // 5. DETAIL VIEW, LIBRARY, SEARCH & SPOTIFY IMPORT
   // --------------------------------------------------------------------------
   function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete }) {
     currentDetailState = { id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete };
@@ -1285,7 +1368,7 @@
     const coverBox = $('detailCoverBox');
     coverBox.className = `sp-detail-cover ${gradClass || 'thumb-sandify'}${isCircle ? ' circle' : ''}`;
     coverBox.textContent = '';
-    const safeCover = getSafeVisualUrl(coverUrl);
+    const safeCover = getSafeVisualUrl(coverUrl) || (tracks[0] && getSafeVisualUrl(tracks[0].cover));
     if (safeCover) {
       const img = document.createElement('img');
       img.src = safeCover;
@@ -1315,7 +1398,7 @@
       const tracks = (data.tracks || []).map(sanitizeTrack);
       if (currentDetailState && currentDetailState.title === title) {
         currentDetailState.tracks = tracks;
-        if (!coverUrl && tracks[0] && tracks[0].cover) {
+        if (!getSafeVisualUrl(coverUrl) && tracks[0] && tracks[0].cover) {
           const coverBox = $('detailCoverBox');
           coverBox.textContent = '';
           const img = document.createElement('img');
@@ -1345,10 +1428,11 @@
   }
 
   function openLikedPlaylist() {
+    const tracks = readLocalJson(LS_LIKED, []);
     openStaticPlaylistView({
       id: 'liked_songs', type: 'PERSONAL LIBRARY', title: 'Liked Songs',
       desc: 'Saved privately on your device', gradClass: 'thumb-liked', glyph: '\u2665',
-      tracks: readLocalJson(LS_LIKED, []), canDelete: false
+      coverUrl: tracks[0] ? tracks[0].cover : '', tracks, canDelete: false
     });
   }
 
@@ -1450,24 +1534,35 @@
     const upcoming = currentQueue.slice(Math.max(0, currentIndex));
     $('queueTasteHint').textContent = isQueuePlaylistMode
       ? `Playing playlist (${upcoming.length} songs remaining).`
-      : `Taste Auto-Play Active (${getTopTasteArtistsString() || 'Discovering your taste'}) — similar songs auto-queued!`;
+      : `Taste Auto-Play Active (${getTopTasteArtistsList(3).join(', ') || homeFeed.langLabel}) — similar songs auto-queued!`;
     renderTrackRowsInto($('queueModalList'), upcoming, isQueuePlaylistMode, false);
   }
 
   function renderLibraryInto(container) {
     container.textContent = '';
-    const autoCount = getAutoSandifyTracks().length;
-    const likedCount = readLocalJson(LS_LIKED, []).length;
+    const autoTracks = getAutoSandifyTracks();
+    const likedTracks = readLocalJson(LS_LIKED, []);
     const offCount = offlineRecords.length;
     const userPlaylists = readLocalJson(LS_PLAYLISTS, []);
 
-    const makeItem = (name, sub, thumbClass, glyph, onClick) => {
+    const makeItem = (name, sub, thumbClass, glyph, coverUrl, onClick) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sp-lib-item';
-      const th = document.createElement('div');
-      th.className = `sp-lib-thumb ${thumbClass}`;
-      th.textContent = glyph;
+      const safe = getSafeVisualUrl(coverUrl);
+      if (safe) {
+        const img = document.createElement('img');
+        img.className = 'sp-lib-thumb';
+        img.src = safe;
+        img.alt = name;
+        img.loading = 'lazy';
+        btn.appendChild(img);
+      } else {
+        const th = document.createElement('div');
+        th.className = `sp-lib-thumb ${thumbClass}`;
+        th.textContent = glyph;
+        btn.appendChild(th);
+      }
       const meta = document.createElement('div');
       meta.className = 'sp-lib-meta';
       const n = document.createElement('div');
@@ -1477,17 +1572,17 @@
       s.className = 'sp-lib-sub';
       s.textContent = sub;
       meta.append(n, s);
-      btn.append(th, meta);
+      btn.append(meta);
       btn.addEventListener('click', onClick);
       return btn;
     };
 
     if (activeLibFilter === 'all' || activeLibFilter === 'playlists') {
-      container.appendChild(makeItem('Sandify', `Auto Playlist • ${autoCount} songs (4+/wk)`, 'thumb-sandify', 'S', openAutoSandifyPlaylist));
-      container.appendChild(makeItem('Liked Songs', `Playlist • ${likedCount} songs`, 'thumb-liked', '\u2665', openLikedPlaylist));
+      container.appendChild(makeItem('Sandify', `Auto Playlist • ${autoTracks.length} songs (4+/wk)`, 'thumb-sandify', 'S', autoTracks[0]?.cover || '', openAutoSandifyPlaylist));
+      container.appendChild(makeItem('Liked Songs', `Playlist • ${likedTracks.length} songs`, 'thumb-liked', '\u2665', likedTracks[0]?.cover || '', openLikedPlaylist));
     }
     if (activeLibFilter === 'all' || activeLibFilter === 'offline') {
-      container.appendChild(makeItem('Offline Downloads', `Device Storage • ${offCount} songs`, 'thumb-offline', '\u2193', () => switchView('offline')));
+      container.appendChild(makeItem('Offline Downloads', `Device Storage • ${offCount} songs`, 'thumb-offline', '\u2193', offlineRecords[0]?.cover || '', () => switchView('offline')));
     }
     if (activeLibFilter === 'all' || activeLibFilter === 'playlists') {
       userPlaylists.forEach((pl) => {
@@ -1496,6 +1591,7 @@
           `${pl.source === 'spotify' ? 'Spotify Import' : 'Custom'} • ${pl.tracks.length} songs`,
           pl.source === 'spotify' ? 'thumb-import' : 'thumb-custom',
           pl.name.charAt(0).toUpperCase(),
+          pl.tracks[0]?.cover || '',
           () => openStaticPlaylistView({
             id: pl.id,
             type: pl.source === 'spotify' ? 'SPOTIFY IMPORTED PLAYLIST' : 'CUSTOM PLAYLIST',
@@ -1503,7 +1599,7 @@
             desc: `Added on ${pl.importedAt}`,
             gradClass: pl.source === 'spotify' ? 'thumb-import' : 'thumb-custom',
             glyph: pl.name.charAt(0).toUpperCase(),
-            coverUrl: pl.tracks[0] ? pl.tracks[0].cover : '',
+            coverUrl: pl.tracks[0]?.cover || '',
             tracks: pl.tracks,
             canDelete: true
           })
@@ -1537,6 +1633,10 @@
     $('mobileSearchInput').value = q;
     switchView('search');
 
+    // Learn customer's language taste from searches too!
+    const inferredLang = inferLanguageFromTrackOrQuery(q, '');
+    if (inferredLang !== 'hindi') boostLanguageTaste(inferredLang, 1);
+
     const statusEl = $('searchStatusMsg');
     if (!navigator.onLine) {
       statusEl.textContent = 'You are offline — showing matching Offline Downloads.';
@@ -1561,13 +1661,11 @@
     });
   }
 
-  // LOGIN-GATED DUAL-ENGINE SPOTIFY PLAYLIST IMPORTER
   async function handleSpotifyImport(e) {
     e.preventDefault();
     const statusEl = $('spotifyStatusMsg');
     const member = getMember();
 
-    // STRICT LOGIN REQUIREMENT: If customer has not created an ID yet, show clear error & open Signup!
     if (!member) {
       statusEl.className = 'status-msg error';
       statusEl.textContent = 'Error: Spotify playlist fetch karne ke liye pehle apni Free Sandify ID banayein ya Login karein!';
@@ -1595,10 +1693,7 @@
       try {
         const res = await fetch(`${API_BASE}/api/spotify-playlist`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-User-Token': member.token
-          },
+          headers: { 'Content-Type': 'application/json', 'X-User-Token': member.token },
           body: JSON.stringify({ playlistUrl: safeSpotify })
         });
         const data = await res.json();
@@ -1632,8 +1727,7 @@
           id: plObj.id, type: 'SPOTIFY IMPORTED PLAYLIST', title: plObj.name,
           desc: `Imported on ${plObj.importedAt}`, gradClass: 'thumb-import',
           glyph: plObj.name.charAt(0).toUpperCase(),
-          coverUrl: sanitized[0] ? sanitized[0].cover : '',
-          tracks: sanitized, canDelete: true
+          coverUrl: sanitized[0]?.cover || '', tracks: sanitized, canDelete: true
         });
       } catch (err) {
         statusEl.className = 'status-msg error';
@@ -1683,7 +1777,6 @@
         }));
       }
       if (!tracks.length) throw new Error('No tracks parsed from CSV.');
-
       const plName = Sec.cleanUserInputText(file.name.replace(/\.csv$/i, ''), 60) || 'CSV Playlist';
       const pls = readLocalJson(LS_PLAYLISTS, []);
       pls.unshift({ id: 'csv_' + Date.now(), name: plName, source: 'spotify', importedAt: todayKeyIST(), tracks });
@@ -1728,7 +1821,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v3.2.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.0.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -1750,16 +1843,13 @@
       statusEl.textContent = 'Preparing verified Sandify APK download...';
       try {
         const res = await fetch(`${API_BASE}/api/download-apk`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ client: 'web' })
         });
         const data = await res.json();
         const dlUrl = Sec.safeUrl(data.downloadUrl || publicConfig.apkDownloadUrl);
         if (!res.ok || !dlUrl) throw new Error(data.error || 'APK URL not published yet.');
-        if (Number.isFinite(Number(data.totalDownloads))) {
-          $('liveDownloadsCount').textContent = Math.floor(Number(data.totalDownloads)).toLocaleString('en-IN');
-        }
+        if (Number.isFinite(Number(data.totalDownloads))) $('liveDownloadsCount').textContent = Math.floor(Number(data.totalDownloads)).toLocaleString('en-IN');
         statusEl.textContent = 'Download started! Install Sandify.apk on your Android phone.';
         window.location.assign(dlUrl);
       } catch (err) {
@@ -1771,8 +1861,10 @@
   }
 
   async function clearAllLocalData() {
+    const keepApk = inAndroidApk;
     localStorage.clear();
     sessionStorage.clear();
+    if (keepApk) { try { localStorage.setItem(LS_IS_APK, '1'); } catch { /* ignore */ } }
     try { await OffDB.clearAllOffline(); } catch { /* ignore */ }
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -1781,7 +1873,6 @@
     await refreshOfflineCacheState();
     renderRecentsShelf();
     updateMemberUi();
-    // Re-sync device timer from server so clearing local data CANNOT reset the 30-min device lock!
     syncGuestDeviceWithServer(0);
     showToast('Local playlists & cache cleared (device limit remains server-synced).');
   }
@@ -1799,7 +1890,10 @@
     if (!('serviceWorker' in navigator)) return;
     const isHttps = window.location.protocol === 'https:';
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    if (isHttps || isLocal) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    if (!isHttps && !isLocal) return;
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then((reg) => { reg.update().catch(() => {}); })
+      .catch(() => {});
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -1811,7 +1905,7 @@
     }
   });
 
-  window.addEventListener('online', () => { updateOnlineBadge(); syncGuestDeviceWithServer(0); });
+  window.addEventListener('online', () => { updateOnlineBadge(); syncGuestDeviceWithServer(0); loadDynamicHomeFeed(); });
   window.addEventListener('offline', updateOnlineBadge);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
@@ -1821,7 +1915,6 @@
     const audio = $('audioEngine');
     detectDeviceEnvironment();
 
-    // Restore Volume & Bass Boost pref
     const savedBoost = readLocalJson(LS_BOOST_PREF, { pct: 100, bass: false });
     bassBoostEnabled = Boolean(savedBoost && savedBoost.bass);
     setBoostVolume(savedBoost ? savedBoost.pct : 100, false);
@@ -1840,7 +1933,7 @@
     $('btnPlayerBoostMob').addEventListener('click', openBoostModal);
     $('btnCloseBoostModal').addEventListener('click', () => $('boostModal').classList.add('hidden'));
 
-    // Navigation
+    // Navigation & Taste-Aware Home Filter Chips
     $('btnBrandHome').addEventListener('click', () => switchView('home'));
     $('btnTopHome').addEventListener('click', () => switchView('home'));
     $('btnOpenImportTop').addEventListener('click', () => switchView('import'));
@@ -1853,9 +1946,15 @@
       chip.addEventListener('click', () => {
         activeHomeFilter = chip.dataset.homefilter;
         document.querySelectorAll('[data-homefilter]').forEach((c) => c.classList.toggle('active', c === chip));
-        renderCuratedShelves();
+        if (['hindi', 'punjabi', 'bhojpuri'].includes(activeHomeFilter)) {
+          boostLanguageTaste(activeHomeFilter, 3);
+          loadDynamicHomeFeed();
+        } else {
+          renderAllHomeShelves();
+        }
       });
     });
+
     document.querySelectorAll('[data-libfilter]').forEach((chip) => {
       chip.addEventListener('click', () => {
         activeLibFilter = chip.dataset.libfilter;
@@ -1863,8 +1962,9 @@
         renderLibraryAll();
       });
     });
+
     document.querySelectorAll('.sp-show-all').forEach((btn) => {
-      btn.addEventListener('click', () => openDynamicCollection(btn.dataset.opentitle, 'CURATED MIX', 'Daily auto-updated tracks', btn.dataset.openquery, 'grad-bollywood', false, ''));
+      btn.addEventListener('click', () => openDynamicCollection(btn.dataset.opentitle, 'LIVE TRENDING', 'Daily auto-updated tracks', btn.dataset.openquery, 'grad-bollywood', false, liveCoverPool[0] || ''));
     });
 
     $('desktopSearchForm').addEventListener('submit', (e) => { e.preventDefault(); executeSearch($('desktopSearchInput').value); });
@@ -1952,7 +2052,6 @@
     $('btnSheetQueue').addEventListener('click', openQueue);
     $('btnCloseQueue').addEventListener('click', () => $('queueModal').classList.add('hidden'));
 
-    // Prominent Login / Sign Up triggers across APK & Website
     $('btnTrialChip').addEventListener('click', () => openAuthModal('', 'signup'));
     $('btnLoginSignupTop').addEventListener('click', () => openAuthModal('', 'signup'));
     $('btnLoginMobLib').addEventListener('click', () => openAuthModal('', 'signup'));
@@ -1960,10 +2059,7 @@
     $('btnImportGateLogin').addEventListener('click', () => openAuthModal('Spotify playlist import karne ke liye apni Free Sandify ID banayein ya Login karein!', 'signup'));
     $('btnCloseAuthModal').addEventListener('click', closeAuthModal);
 
-    document.querySelectorAll('[data-authtab]').forEach((btn) => {
-      btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab));
-    });
-
+    document.querySelectorAll('[data-authtab]').forEach((btn) => btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab)));
     $('directSignupForm').addEventListener('submit', handleDirectSignup);
     $('directLoginForm').addEventListener('submit', handleDirectLogin);
     $('googleCompleteForm').addEventListener('submit', handleGoogleCompleteSubmit);
@@ -1985,17 +2081,15 @@
     $('btnInstallPwa').addEventListener('click', installPwa);
     $('btnInstallPwaTop').addEventListener('click', installPwa);
 
-    // Boot sequence: Compute Device Fingerprint -> Sync Server Device Lock -> Load Content
+    // Boot sequence
     registerSecureServiceWorker();
     updateOnlineBadge();
     await computeDeviceFingerprint();
     updateMemberUi();
     syncGuestDeviceWithServer(0);
-    renderCuratedShelves();
     renderRecentsShelf();
     refreshOfflineCacheState();
     loadPublicConfig();
-    loadHomeVisuals();
-    loadHomeLiveShelves();
+    loadDynamicHomeFeed();
   });
 })();
