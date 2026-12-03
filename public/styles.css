@@ -2155,3 +2155,11 @@ body {
   gap: 10px;
   margin-top: 14px;
 }
+
+
+/* v4.6 Polish: High-Visibility Back Toast & Smooth Background Audio Status */
+.sp-toast {
+  z-index: 140;
+  font-size: 0.9rem;
+  padding: 11px 20px;
+}

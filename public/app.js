@@ -107,6 +107,8 @@
   let activeSearchSource = 'all';
   let lastSearchQuery = '';
   let allowRealExit = false;
+  let userPausedAudio = true;
+  let activeYtDirectTrackId = '';
   let lastTasteSignature = '';
   let liveCoverPool = [];
   const autoThumbMemo = new Map();
@@ -131,7 +133,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.5.0',
+    appVersion: 'v4.6.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -944,12 +946,21 @@
     await Sec.locks.run(`offline-${track.id}`, async () => {
       showToast(`Saving "${track.title}" for offline playback...`);
       try {
-        let audioUrl = track.audioUrl;
-        if (!audioUrl) audioUrl = await resolveTrackAudioIfNeeded(track);
-        const safeAudio = Sec.safeUrl(audioUrl, ALLOWED_AUDIO_HOSTS);
-        if (!safeAudio) throw new Error('Audio link unavailable.');
-
-        const res = await fetch(`${API_BASE}/api/audio-proxy?url=${encodeURIComponent(safeAudio)}`);
+        let fetchUrl = '';
+        if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId) && !track.audioUrl) {
+          fetchUrl = `${API_BASE}/api/yt-audio?id=${encodeURIComponent(track.youtubeId)}`;
+        } else {
+          let audioUrl = track.audioUrl;
+          if (!audioUrl) audioUrl = await resolveTrackAudioIfNeeded(track);
+          if (!audioUrl && track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
+            fetchUrl = `${API_BASE}/api/yt-audio?id=${encodeURIComponent(track.youtubeId)}`;
+          } else {
+            const safeAudio = Sec.safeUrl(audioUrl, ALLOWED_AUDIO_HOSTS);
+            if (!safeAudio) throw new Error('Audio link unavailable.');
+            fetchUrl = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(safeAudio)}`;
+          }
+        }
+        const res = await fetch(fetchUrl);
         if (!res.ok) throw new Error('Offline download failed.');
         const audioBlob = await res.blob();
         if (!audioBlob || audioBlob.size < 1024) throw new Error('Empty audio data.');
@@ -1364,24 +1375,26 @@
       }
       const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
       if (!verifiedDirect) {
-        // Fallback for YouTube-exclusive community tracks!
         if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
-          if (!audio.paused) audio.pause();
-          audio.removeAttribute('src');
-          openYouTubeAudioDock(track);
-          saveToHistory(track);
-          recordPlayForTasteAndAutoPlaylist(track);
-          updatePlayerButtons();
+          // v4.6: Play YouTube track natively inside <audio> via /api/yt-audio so Screen-Off Background Playback works 100%!
+          playableSrc = `${API_BASE}/api/yt-audio?id=${encodeURIComponent(track.youtubeId)}`;
+          activeYtDirectTrackId = track.id;
+          $('playerArtist').textContent = `${track.artist} • Background Audio`;
+        } else {
+          $('playerArtist').textContent = `${track.artist} • Audio unavailable`;
           return;
         }
-        $('playerArtist').textContent = `${track.artist} • Audio unavailable`;
-        return;
+      } else {
+        activeYtDirectTrackId = '';
+        playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
+        $('playerArtist').textContent = track.artist;
       }
-      playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
-      $('playerArtist').textContent = track.artist;
+    } else {
+      activeYtDirectTrackId = '';
     }
 
     closeYouTubeAudioDock();
+    userPausedAudio = false;
     audio.src = playableSrc;
     try {
       if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
@@ -1459,13 +1472,37 @@
 
   function updateMediaSession(track) {
     if (!('mediaSession' in navigator)) return;
+    const audio = $('audioEngine');
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title, artist: track.artist,
-        artwork: [{ src: track.cover, sizes: '256x256', type: 'image/png' }]
+        title: track.title,
+        artist: track.artist,
+        album: playingContextName || 'Sandify Music',
+        artwork: [
+          { src: track.cover, sizes: '256x256', type: 'image/jpeg' },
+          { src: track.cover, sizes: '512x512', type: 'image/jpeg' }
+        ]
+      });
+      navigator.mediaSession.playbackState = (audio && !audio.paused) ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => {
+        userPausedAudio = false;
+        if (audio && audio.src) audio.play().catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        userPausedAudio = true;
+        if (audio) audio.pause();
       });
       navigator.mediaSession.setActionHandler('previoustrack', () => playStep(-1));
       navigator.mediaSession.setActionHandler('nexttrack', () => playStep(1));
+      navigator.mediaSession.setActionHandler('seekbackward', () => {
+        if (audio && Number.isFinite(audio.currentTime)) audio.currentTime = Math.max(0, audio.currentTime - 10);
+      });
+      navigator.mediaSession.setActionHandler('seekforward', () => {
+        if (audio && Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 10);
+      });
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        if (audio && details && Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime;
+      });
     } catch { /* ignore */ }
   }
 
@@ -2086,7 +2123,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.5.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.6.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -2452,7 +2489,7 @@
     if (!sheet) return;
     sheet.classList.remove('hidden');
     sheet.scrollTop = 0;
-    armBackGuard();
+    armBackGuard(true);
   }
 
   function closeNowPlayingSheet() {
@@ -2567,7 +2604,7 @@
 
     updateSleepTimerBadges();
     $('trackMenuSheet').classList.remove('hidden');
-    armBackGuard();
+    armBackGuard(true);
   }
 
   function closeTrackOptionsMenu() {
@@ -2879,24 +2916,45 @@
     );
   }
 
-  // Bulletproof Android APK & Mobile Back-Button Guard:
-  //  - Closes popups / 3-dot menu / Now Playing / non-Home tab first
-  //  - On Home: 1st Back -> stays in app + toast ("Press Back again to exit Sandify")
-  //  - On Home: 2nd Back (within 3.5s) -> opens Yes/No Exit Confirmation popup!
+  // v4.6 Zero-Reinstall Bulletproof Android APK & Mobile Back-Button Guard:
+  //  - Defeats Chromium's History Manipulation Intervention by pushing real #sf=N hash URLs
+  //    on separate real user gestures (so Android WebView canGoBack() NEVER skips them!).
+  //  - Works on BOTH already-installed APKs (no reinstall needed!) AND v4.5+ native MainActivity APKs!
+  //  - 1st Back on Home -> Stays in app + Toast ("Press Back again to exit Sandify")
+  //  - 2nd Back on Home (within 4s) -> Opens "Exit Sandify?" (No, Stay / Yes, Exit) popup!
   let lastHomeBackTapMs = 0;
-  let gestureBackArmed = false;
+  let guardSeq = 0;
+  let nonSkippableDepth = 0;
+  let lastGesturePushMs = 0;
+  let guardBaseUrl = '';
 
-  function armBackGuard() {
+  function getGuardBaseUrl() {
+    if (!guardBaseUrl) {
+      guardBaseUrl = window.location.pathname + window.location.search;
+    }
+    return guardBaseUrl;
+  }
+
+  function armBackGuard(fromUserGesture = false) {
     try {
-      window.history.pushState({ sandifyGuard: true, ts: Date.now() }, '');
+      guardSeq += 1;
+      const targetUrl = `${getGuardBaseUrl()}#sf=${guardSeq}`;
+      window.history.pushState({ sandifyGuard: guardSeq }, '', targetUrl);
+      if (fromUserGesture) {
+        nonSkippableDepth = Math.min(4, nonSkippableDepth + 1);
+      }
     } catch { /* ignore */ }
   }
 
-  function handleSmartBackPress() {
-    // 1. If Exit Confirmation popup is ALREADY open -> keep it open (user must tap Yes or No!)
+  function handleSmartBackPress(fromPopState = false) {
+    if (fromPopState) {
+      nonSkippableDepth = Math.max(0, nonSkippableDepth - 1);
+    }
+
+    // 1. If Exit Confirmation popup is ALREADY open -> keep it open (user MUST tap Yes or No!)
     const exitModal = $('exitConfirmModal');
     if (exitModal && !exitModal.classList.contains('hidden')) {
-      armBackGuard();
+      armBackGuard(false);
       return;
     }
 
@@ -2904,7 +2962,7 @@
     if ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) {
       lastHomeBackTapMs = 0;
       closeTrackOptionsMenu();
-      armBackGuard();
+      armBackGuard(false);
       return;
     }
 
@@ -2914,7 +2972,7 @@
       if ($(id) && !$(id).classList.contains('hidden')) {
         lastHomeBackTapMs = 0;
         $(id).classList.add('hidden');
-        armBackGuard();
+        armBackGuard(false);
         return;
       }
     }
@@ -2923,7 +2981,7 @@
     if ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) {
       lastHomeBackTapMs = 0;
       closeNowPlayingSheet();
-      armBackGuard();
+      armBackGuard(false);
       return;
     }
 
@@ -2931,16 +2989,16 @@
     if (activeView !== 'home') {
       lastHomeBackTapMs = 0;
       switchView('home');
-      armBackGuard();
+      armBackGuard(false);
       return;
     }
 
     // 6. Already on Home with nothing open:
-    //    1st Back press -> NEVER exit! Show toast warning.
-    //    2nd Back press (within 3.5s) -> Show Yes/No Exit Confirmation popup!
+    //    - 1st Back press -> NEVER exit! Show toast warning.
+    //    - 2nd Back press (within 4s) -> Show "Exit Sandify?" Yes / No confirmation popup!
     const now = Date.now();
-    armBackGuard();
-    if (now - lastHomeBackTapMs > 3500) {
+    armBackGuard(false);
+    if (now - lastHomeBackTapMs > 4000) {
       lastHomeBackTapMs = now;
       showToast('Press Back again to exit Sandify');
       return;
@@ -2952,12 +3010,13 @@
 
   function confirmExitApp() {
     allowRealExit = true;
+    userPausedAudio = true;
     const audio = $('audioEngine');
     if (audio && !audio.paused) audio.pause();
     closeYouTubeAudioDock();
     if ($('exitConfirmModal')) $('exitConfirmModal').classList.add('hidden');
 
-    // 1. Native Android MainActivity bridge (v4.5 APK)
+    // 1. Native Android MainActivity bridge (if installed)
     if (window.SandifyAndroid && typeof window.SandifyAndroid.exitApp === 'function') {
       window.SandifyAndroid.exitApp();
       return;
@@ -2967,33 +3026,41 @@
       window.Capacitor.Plugins.App.exitApp();
       return;
     }
-    // 3. Mobile browser fallback
+    // 3. Standard Capacitor WebView / Mobile Browser exit (clears all guard hash entries!)
     try {
       window.close();
-      window.history.go(-Math.max(2, window.history.length - 1));
+      window.history.go(-Math.max(2, guardSeq + 2));
     } catch { /* ignore */ }
   }
 
-  // Expose globally so native Android MainActivity.java can invoke it directly!
-  window.sandifyHandleBack = handleSmartBackPress;
+  // Expose globally so native MainActivity.java (if present) invokes it directly
+  window.sandifyHandleBack = () => handleSmartBackPress(false);
 
   window.addEventListener('popstate', () => {
     if (allowRealExit) return;
-    handleSmartBackPress();
+    handleSmartBackPress(true);
   });
 
   function setupNativeApkBackGuard() {
-    // Arm sentinel entries immediately + re-arm on first real user touch (fixes Chrome/WebView History Intervention!)
-    armBackGuard();
-    armBackGuard();
-    const onFirstUserGesture = () => {
-      if (gestureBackArmed) return;
-      gestureBackArmed = true;
-      armBackGuard();
-      armBackGuard();
+    // Base entry + initial guard hash
+    try {
+      window.history.replaceState({ sandifyBase: true }, '', `${getGuardBaseUrl()}#sf=0`);
+    } catch { /* ignore */ }
+    armBackGuard(false);
+
+    // Crucial for already-installed APKs: on EVERY real user gesture (throttled 450ms),
+    // top up the non-skippable hash stack up to depth 3 so BOTH 1st Back AND 2nd Back
+    // are guaranteed to fire popstate instead of closing the Android WebView!
+    const topUpOnUserGesture = () => {
+      if (allowRealExit) return;
+      const now = Date.now();
+      if (nonSkippableDepth >= 3 || now - lastGesturePushMs < 450) return;
+      lastGesturePushMs = now;
+      armBackGuard(true);
     };
-    window.addEventListener('pointerdown', onFirstUserGesture, { passive: true, once: true });
-    window.addEventListener('keydown', onFirstUserGesture, { passive: true, once: true });
+    document.addEventListener('pointerdown', topUpOnUserGesture, { passive: true, capture: true });
+    document.addEventListener('click', topUpOnUserGesture, { passive: true, capture: true });
+    document.addEventListener('keydown', topUpOnUserGesture, { passive: true, capture: true });
   }
 
   function registerSecureServiceWorker() {
@@ -3001,6 +3068,16 @@
     const isHttps = window.location.protocol === 'https:';
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     if (!isHttps && !isLocal) return;
+    let swRefreshed = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swRefreshed) return;
+      swRefreshed = true;
+      // Only auto-refresh if not actively playing audio so we never interrupt a song
+      const audio = $('audioEngine');
+      if (!audio || audio.paused) {
+        window.location.reload();
+      }
+    });
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((reg) => { reg.update().catch(() => {}); })
       .catch(() => {});
@@ -3018,7 +3095,14 @@
   window.addEventListener('online', () => { updateOnlineBadge(); syncGuestDeviceWithServer(0); loadDynamicHomeFeed(); });
   window.addEventListener('offline', updateOnlineBadge);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
+    const audio = $('audioEngine');
+    if (document.visibilityState === 'hidden') {
+      if (unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
+      // Keep native audio running smoothly if WebView momentarily dips during screen lock
+      if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
+        audio.play().catch(() => {});
+      }
+    }
   });
 
   document.addEventListener('DOMContentLoaded', async () => {
@@ -3112,8 +3196,13 @@
       if (!audio.src) return;
       if (!checkGuestCanPlay(true)) return;
       ensureWebAudioBooster();
-      if (audio.paused) audio.play().catch(() => {});
-      else audio.pause();
+      if (audio.paused) {
+        userPausedAudio = false;
+        audio.play().catch(() => {});
+      } else {
+        userPausedAudio = true;
+        audio.pause();
+      }
     };
     $('btnPlayPause').addEventListener('click', togglePlay);
     $('btnSheetPlayPause').addEventListener('click', togglePlay);
@@ -3135,8 +3224,29 @@
     $('btnPlayerOffline').addEventListener('click', () => currentTrack && saveTrackForOffline(currentTrack));
     $('btnSheetOffline').addEventListener('click', () => currentTrack && saveTrackForOffline(currentTrack));
 
-    audio.addEventListener('play', () => { checkGuestCanPlay(true); updatePlayerButtons(); });
-    audio.addEventListener('pause', () => { updatePlayerButtons(); if (unsyncedDeltaSec > 0) syncGuestDeviceWithServer(); });
+    audio.addEventListener('play', () => {
+      userPausedAudio = false;
+      checkGuestCanPlay(true);
+      updatePlayerButtons();
+      if ('mediaSession' in navigator) {
+        try { navigator.mediaSession.playbackState = 'playing'; } catch { /* ignore */ }
+      }
+    });
+    audio.addEventListener('pause', () => {
+      updatePlayerButtons();
+      if ('mediaSession' in navigator) {
+        try { navigator.mediaSession.playbackState = 'paused'; } catch { /* ignore */ }
+      }
+      if (unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
+    });
+    audio.addEventListener('error', () => {
+      // Automatic fallback: ONLY if direct YouTube background audio stream fails, open YT embed player
+      if (currentTrack && activeYtDirectTrackId === currentTrack.id && currentTrack.youtubeId) {
+        activeYtDirectTrackId = '';
+        openYouTubeAudioDock(currentTrack);
+        showToast('Switched to YouTube video player for this track.');
+      }
+    });
     audio.addEventListener('ended', () => {
       if (sleepStopEndOfTrack) {
         clearSleepTimer();
@@ -3311,7 +3421,7 @@
       $('btnExitStay').addEventListener('click', () => {
         lastHomeBackTapMs = 0;
         $('exitConfirmModal').classList.add('hidden');
-        armBackGuard();
+        armBackGuard(true);
       });
     }
     if ($('btnExitYes')) {
