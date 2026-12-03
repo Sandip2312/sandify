@@ -3,74 +3,140 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sandify Full Control Admin Portal</title>
+  <title>Sandify Music Platform — Admin Management System</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com https://*.audius.co data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <main class="admin-wrap">
-    <!-- LOGIN CARD (5,000-round Salted SHA-256 + 6-digit Email OTP MFA) -->
+  <main class="admin-wrap adm-wide">
+    <!-- LOGIN CARD (RBAC + PBKDF2/Salted SHA-256 + 6-Digit Email OTP MFA) -->
     <div class="card stack" id="loginCard">
-      <h1>Sandify Admin Portal</h1>
-      <p class="status-msg">Protected with 5,000-round salted SHA-256 + 6-digit Email OTP MFA. Session tokens stay strictly in RAM.</p>
+      <h1>Sandify Admin Management System</h1>
+      <p class="status-msg">Protected with Role-Based Access Control (RBAC), salted cryptographic password hashing, and 6-digit Email OTP MFA. Session tokens remain strictly in RAM.</p>
 
       <form id="step1Form" class="stack" autocomplete="off">
+        <label for="adminEmail">Admin Email (leave blank for Primary Super Admin, or enter Moderator / Analyst email)</label>
+        <input type="email" id="adminEmail" class="input" maxlength="160" placeholder="Optional for Root Super Admin — required for Moderator / Analyst" />
+        <label for="adminPassword">Admin Passphrase</label>
         <input type="password" id="adminPassword" class="input" placeholder="Admin Passphrase" required />
         <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit OTP</button>
       </form>
 
       <form id="step2Form" class="stack hidden" autocomplete="off">
+        <label for="adminOtp">6-Digit Email OTP</label>
         <input type="text" id="adminOtp" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
         <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Admin Session</button>
       </form>
 
-      <div class="status-msg" id="authStatus"></div>
+      <div class="status-msg" id="authStatus" role="status" aria-live="polite"></div>
     </div>
 
-    <!-- FULL CONTROL DASHBOARD -->
+    <!-- MAIN RBAC ADMIN DASHBOARD -->
     <div class="card stack hidden" id="dashboardCard">
       <div class="sp-section-head">
-        <h2>Sandify Full Control Center</h2>
+        <div>
+          <h2>Sandify Platform Control Center</h2>
+          <div class="adm-role-line">
+            <span class="adm-role-badge" id="admRoleBadge">ROLE</span>
+            <span class="status-msg" id="admWhoAmI">Authenticated Session</span>
+          </div>
+        </div>
         <div class="sp-apk-btns">
-          <button type="button" class="btn btn-secondary" id="btnRefreshAdmin">Refresh</button>
+          <button type="button" class="btn btn-secondary" id="btnRefreshAdmin">Refresh Data</button>
           <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Logout</button>
         </div>
       </div>
 
-      <!-- LIVE KPI SUMMARY -->
-      <div class="adm-stats-4">
+      <!-- REAL D1 KPI GRID (Zero fake numbers — shows exact live database counts) -->
+      <div class="adm-kpi-grid">
         <div class="stat-box">
-          <div class="stat-value" id="admDownloads">--</div>
-          <div class="stat-label">Verified APK Downloads</div>
+          <div class="stat-value" id="admUsers">0</div>
+          <div class="stat-label">Registered Users</div>
         </div>
         <div class="stat-box">
-          <div class="stat-value" id="admUsers">--</div>
-          <div class="stat-label">Lifetime Free Members</div>
+          <div class="stat-value" id="admDau">0</div>
+          <div class="stat-label">Daily Active (IST)</div>
         </div>
         <div class="stat-box">
-          <div class="stat-value" id="admGuestsToday">--</div>
-          <div class="stat-label">Guest Devices Today (IST)</div>
+          <div class="stat-value" id="admMau">0</div>
+          <div class="stat-label">Monthly Active (30d)</div>
         </div>
         <div class="stat-box">
-          <div class="stat-value" id="admSongsCount">--</div>
-          <div class="stat-label">Pinned &amp; Community Songs</div>
+          <div class="stat-value" id="admDownloads">0</div>
+          <div class="stat-label">APK Downloads</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admSongsApproved">0</div>
+          <div class="stat-label">Approved Songs</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admSongsPending">0</div>
+          <div class="stat-label">Pending Approval</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admCuratedPlaylists">0</div>
+          <div class="stat-label">Curated Playlists</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admListeningTime">0m</div>
+          <div class="stat-label">Total Listening Time</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value adm-val-danger" id="admFailedPlays">0</div>
+          <div class="stat-label">Failed Playbacks</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value adm-val-warn" id="admAppErrors">0</div>
+          <div class="stat-label">Logged Errors</div>
         </div>
       </div>
 
-      <!-- ADMIN TABS -->
+      <!-- 7 RBAC-GATED ADMIN TABS -->
       <div class="adm-tabs" role="tablist">
-        <button type="button" class="adm-tab-btn active" data-admtab="overview">Overview &amp; Downloads</button>
-        <button type="button" class="adm-tab-btn" data-admtab="layout">Banners, Layout &amp; Links</button>
-        <button type="button" class="adm-tab-btn" data-admtab="songs">Songs Manager (Arrange)</button>
-        <button type="button" class="adm-tab-btn" data-admtab="users">Users, Devices &amp; Backup</button>
+        <button type="button" class="adm-tab-btn active" data-admtab="dashboard">Dashboard &amp; Analytics</button>
+        <button type="button" class="adm-tab-btn" data-admtab="songs" data-minrole="moderator">Moderation &amp; Songs</button>
+        <button type="button" class="adm-tab-btn" data-admtab="catalog" data-minrole="moderator">Catalog (Artists / Albums / Playlists / Categories)</button>
+        <button type="button" class="adm-tab-btn" data-admtab="dmca" data-minrole="moderator">Copyright &amp; DMCA</button>
+        <button type="button" class="adm-tab-btn" data-admtab="settings" data-minrole="super_admin">APK &amp; App Settings</button>
+        <button type="button" class="adm-tab-btn" data-admtab="users" data-minrole="super_admin">Users, Roles &amp; Backup</button>
+        <button type="button" class="adm-tab-btn" data-admtab="logs">Logs &amp; API Health</button>
       </div>
 
-      <div class="status-msg" id="dashStatus"></div>
+      <div class="status-msg" id="dashStatus" role="status" aria-live="polite"></div>
 
-      <!-- TAB 1: OVERVIEW, DOWNLOAD LOGS & AUDIT LOGS -->
-      <section id="admPanelOverview" class="stack">
+      <!-- TAB 1: DASHBOARD & PLAYBACK ANALYTICS -->
+      <section id="admPanelDashboard" class="stack">
+        <h3>API &amp; Infrastructure Health Monitor</h3>
+        <div class="adm-health-grid" id="apiHealthGrid"></div>
+
+        <div class="adm-two-col">
+          <div class="sp-panel-card stack">
+            <h3>Most Played Songs (Live D1 Telemetry)</h3>
+            <div class="table-wrap">
+              <table class="audit-table">
+                <thead>
+                  <tr><th>#</th><th>Title</th><th>Artist</th><th>Source</th><th>Plays</th></tr>
+                </thead>
+                <tbody id="topSongsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="sp-panel-card stack">
+            <h3>Most Popular Artists (Live D1 Telemetry)</h3>
+            <div class="table-wrap">
+              <table class="audit-table">
+                <thead>
+                  <tr><th>#</th><th>Artist</th><th>Plays</th><th>Listening Time</th></tr>
+                </thead>
+                <tbody id="topArtistsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <h3>Recent APK Downloads (Latest 30)</h3>
         <div class="table-wrap">
           <table class="audit-table">
@@ -80,131 +146,23 @@
             <tbody id="downloadLogsBody"></tbody>
           </table>
         </div>
-
-        <h3>Copyright &amp; DMCA Takedown Claims</h3>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Claim ID</th><th>Claimant</th><th>Song / URL</th><th>Status</th><th>Submitted</th><th>Actions</th></tr>
-            </thead>
-            <tbody id="dmcaTableBody"></tbody>
-          </table>
-        </div>
-
-        <h3>Security Audit Logs (Latest 25)</h3>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
-            </thead>
-            <tbody id="auditTableBody"></tbody>
-          </table>
-        </div>
       </section>
 
-      <!-- TAB 2: BANNERS, HOME SECTION ARRANGER & SOCIAL LINKS -->
-      <section id="admPanelLayout" class="stack hidden">
-        <form id="configForm" class="stack" autocomplete="off">
-          <h3>1. App, APK Strip &amp; Theme Settings</h3>
-          <label for="cfgVersion">App Version</label>
-          <input type="text" id="cfgVersion" class="input" maxlength="20" required />
-
-          <label for="cfgSize">APK File Size Label</label>
-          <input type="text" id="cfgSize" class="input" maxlength="20" required />
-
-          <label for="cfgApkUrl">Direct HTTPS APK Download URL (GitHub Release)</label>
-          <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
-
-          <label for="cfgApkReleaseDate">APK Release Date (e.g. 2026-12-03)</label>
-          <input type="text" id="cfgApkReleaseDate" class="input" maxlength="32" placeholder="YYYY-MM-DD" />
-
-          <label for="cfgApkMinAndroid">Minimum Android Version</label>
-          <input type="text" id="cfgApkMinAndroid" class="input" maxlength="40" placeholder="Android 7.0 (API 24)+" />
-
-          <label for="cfgApkChangelog">APK Release Changelog</label>
-          <input type="text" id="cfgApkChangelog" class="input" maxlength="300" placeholder="What changed in this release..." />
-
-          <label for="cfgApkSha256">Verified Signed APK SHA-256 Checksum (64 hex chars — leave blank until signed build verified)</label>
-          <input type="text" id="cfgApkSha256" class="input" maxlength="64" placeholder="64-character lowercase SHA-256 checksum (optional)" />
-
-          <label for="cfgNotice">Public APK Banner Headline</label>
-          <input type="text" id="cfgNotice" class="input" maxlength="120" required />
-
-          <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
-          <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
-
-          <label for="cfgManualDownloads">Adjust APK Download Counter (Optional — leave blank to keep live count)</label>
-          <input type="number" id="cfgManualDownloads" class="input" min="0" placeholder="Leave blank for live counter" />
-
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowApkStrip" />
-            <span>Show Official APK Download Banner Strip on Home (Default: Hidden)</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowCommunityShelf" />
-            <span>Show "Newly Added by Community" Section on Home (Default: Hidden)</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowSearchChips" />
-            <span>Show Search Source Filter Chips (All / HD / YouTube) on Search (Default: Hidden)</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowAddSongInSearch" />
-            <span>Show "Add Missing Song" Box on Search Screen (Default: Hidden — Available in Library)</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowSearchCount" />
-            <span>Show "Found X songs..." Result Count Line in Search (Default: Hidden)</span>
-          </label>
-
-
-          <h3>2. Custom Promo Banner (Live on Website &amp; APK)</h3>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgPromoEnabled" />
-            <span>Enable Custom Promo Banner</span>
-          </label>
-          <input type="text" id="cfgPromoTitle" class="input" maxlength="80" placeholder="Promo Banner Title (e.g. New Bhojpuri Mix Live!)" />
-          <input type="text" id="cfgPromoSub" class="input" maxlength="160" placeholder="Promo Banner Subtitle" />
-          <input type="text" id="cfgPromoBtnText" class="input" maxlength="30" placeholder="Button Label (e.g. Watch Now)" />
-          <input type="url" id="cfgPromoLink" class="input" maxlength="500" placeholder="Button Target URL (https://...)" />
-          <input type="url" id="cfgPromoImg" class="input" maxlength="500" placeholder="Banner Thumbnail Image URL (https://... optional)" />
-
-          <h3>3. Arrange Home Sections &amp; Banners (Up / Down + Show / Hide)</h3>
-          <p class="status-msg">Move any banner or shelf up/down and toggle visibility, then click Save All Layout &amp; Settings below.</p>
-          <div class="adm-order-list" id="sectionOrderList"></div>
-
-          <h3>4. Footer &amp; Social Links</h3>
-          <label for="cfgYoutube">YouTube Channel URL</label>
-          <input type="url" id="cfgYoutube" class="input" maxlength="300" required />
-
-          <label for="cfgInstagram">Instagram URL</label>
-          <input type="url" id="cfgInstagram" class="input" maxlength="300" required />
-
-          <label for="cfgWebsite">Other Website URL</label>
-          <input type="url" id="cfgWebsite" class="input" maxlength="300" required />
-
-          <label for="cfgWebsiteLabel">Other Website Label</label>
-          <input type="text" id="cfgWebsiteLabel" class="input" maxlength="50" required />
-
-          <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save All Layout, Banners &amp; Links Live</button>
-        </form>
-      </section>
-
-      <!-- TAB 3: SONGS MANAGER (ADD, SEARCH-PIN, ARRANGE UP/DOWN, EDIT, DELETE) -->
+      <!-- TAB 2: SONG APPROVAL, MODERATION QUEUE & MUSIC MANAGER -->
       <section id="admPanelSongs" class="stack hidden">
         <div class="sp-panel-card stack">
-          <h3>Add Song via YouTube / Spotify / Music Link</h3>
+          <h3>Add Verified Song via Official YouTube or Licensed Direct Audio URL</h3>
           <form id="admAddSongForm" class="stack" autocomplete="off">
-            <input type="url" id="admSongUrl" class="input" maxlength="500" placeholder="Paste YouTube / Spotify / Direct Audio URL (https://...)" required />
+            <input type="url" id="admSongUrl" class="input" maxlength="500" placeholder="Paste official YouTube URL or licensed audio URL (https://...)" required />
             <div class="sp-form-row">
-              <input type="text" id="admSongTitle" class="input" maxlength="120" placeholder="Title (auto-detected if blank)" />
+              <input type="text" id="admSongTitle" class="input" maxlength="120" placeholder="Title (auto-detected for YouTube)" />
               <input type="text" id="admSongArtist" class="input" maxlength="100" placeholder="Artist (optional)" />
             </div>
             <label class="checkbox-row">
               <input type="checkbox" id="admSongFeatured" checked />
               <span>Pin to Home "Featured Picks" Shelf</span>
             </label>
-            <button type="submit" class="btn btn-primary" id="btnAdmAddSong">Add Song Live</button>
+            <button type="submit" class="btn btn-primary" id="btnAdmAddSong">Add Approved Song</button>
           </form>
         </div>
 
@@ -218,21 +176,205 @@
         </div>
 
         <div class="sp-section-head">
-          <h3>Arrange Pinned &amp; Community Songs (Move Up / Down)</h3>
-          <button type="button" class="btn btn-primary" id="btnSaveSongOrder">Save Song Order</button>
+          <h3>Song Moderation Queue &amp; Ordering</h3>
+          <div class="sp-apk-btns">
+            <button type="button" class="sp-chip active" data-modfilter="all">All</button>
+            <button type="button" class="sp-chip" data-modfilter="pending">Pending Review</button>
+            <button type="button" class="sp-chip" data-modfilter="approved">Approved</button>
+            <button type="button" class="sp-chip" data-modfilter="rejected">Rejected</button>
+            <button type="button" class="btn btn-primary" id="btnSaveSongOrder">Save Order</button>
+          </div>
         </div>
         <div class="adm-order-list" id="admSongsList"></div>
       </section>
 
-      <!-- TAB 4: USERS, GUEST DEVICES & BACKUP -->
-      <section id="admPanelUsers" class="stack hidden">
-        <div class="sp-apk-btns">
-          <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export All Members CSV</button>
-          <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Config Backup</button>
-          <input type="file" id="restoreFileInput" accept="application/json" />
+      <!-- TAB 3: CATALOG MANAGER (ARTISTS, ALBUMS, PLAYLISTS, CATEGORIES) -->
+      <section id="admPanelCatalog" class="stack hidden">
+        <div class="sp-panel-card stack">
+          <h3 id="catFormHeading">Add Artist / Album / Curated Playlist / Category</h3>
+          <form id="admCatalogForm" class="stack" autocomplete="off">
+            <input type="hidden" id="catEditId" value="" />
+            <div class="sp-form-row">
+              <select id="catItemType" class="input" aria-label="Catalog Item Type">
+                <option value="artist">Artist</option>
+                <option value="album">Album</option>
+                <option value="playlist">Curated Playlist</option>
+                <option value="category">Category</option>
+              </select>
+              <input type="text" id="catName" class="input" maxlength="80" placeholder="Name (e.g. Aditya Gadhvi / Garba Classics)" required />
+            </div>
+            <div class="sp-form-row">
+              <input type="text" id="catSubtitle" class="input" maxlength="140" placeholder="Short description / subtitle" />
+              <input type="text" id="catTag" class="input" maxlength="24" placeholder="Category tag (e.g. gujarati, hindi, devotional)" value="hindi" />
+            </div>
+            <div class="sp-form-row">
+              <input type="text" id="catQuery" class="input" maxlength="200" placeholder="Search query or playlist seed (e.g. Aditya Gadhvi gujarati hits)" />
+              <input type="url" id="catCover" class="input" maxlength="500" placeholder="Cover Artwork HTTPS URL (optional)" />
+            </div>
+            <div class="sp-form-row">
+              <input type="number" id="catSortOrder" class="input" min="0" max="9999" value="100" placeholder="Sort order (smaller = higher)" />
+              <label class="checkbox-row">
+                <input type="checkbox" id="catVisible" checked />
+                <span>Visible on Live Website &amp; APK</span>
+              </label>
+            </div>
+            <div class="sp-apk-btns">
+              <button type="submit" class="btn btn-primary" id="btnSaveCatalogItem">Save Catalog Item</button>
+              <button type="button" class="btn btn-secondary hidden" id="btnCancelCatEdit">Cancel Edit</button>
+            </div>
+          </form>
         </div>
 
-        <h3>Registered Lifetime Free Members (Latest 100)</h3>
+        <div class="sp-section-head">
+          <h3>Managed Catalog Entries</h3>
+          <div class="sp-apk-btns">
+            <button type="button" class="sp-chip active" data-catfilter="all">All</button>
+            <button type="button" class="sp-chip" data-catfilter="artist">Artists</button>
+            <button type="button" class="sp-chip" data-catfilter="album">Albums</button>
+            <button type="button" class="sp-chip" data-catfilter="playlist">Playlists</button>
+            <button type="button" class="sp-chip" data-catfilter="category">Categories</button>
+          </div>
+        </div>
+        <div class="adm-order-list" id="admCatalogList"></div>
+      </section>
+
+      <!-- TAB 4: COPYRIGHT & DMCA WORKFLOW -->
+      <section id="admPanelDmca" class="stack hidden">
+        <h3>Copyright &amp; DMCA Takedown Complaints</h3>
+        <p class="status-msg">Review incoming claims from /dmca.html, attach an internal resolution note, and update claim status.</p>
+        <div class="adm-order-list" id="dmcaCardsList"></div>
+      </section>
+
+      <!-- TAB 5: APK VERSION MANAGEMENT & APPLICATION SETTINGS (super_admin ONLY) -->
+      <section id="admPanelSettings" class="stack hidden">
+        <form id="configForm" class="stack" autocomplete="off">
+          <h3>1. APK Release Management</h3>
+          <div class="sp-form-row">
+            <div class="stack adm-flex-1">
+              <label for="cfgVersion">Current APK Version</label>
+              <input type="text" id="cfgVersion" class="input" maxlength="20" required />
+            </div>
+            <div class="stack adm-flex-1">
+              <label for="cfgSize">APK File Size</label>
+              <input type="text" id="cfgSize" class="input" maxlength="20" required />
+            </div>
+          </div>
+          <div class="sp-form-row">
+            <div class="stack adm-flex-1">
+              <label for="cfgApkReleaseDate">Release Date (YYYY-MM-DD)</label>
+              <input type="text" id="cfgApkReleaseDate" class="input" maxlength="32" placeholder="2026-12-03" />
+            </div>
+            <div class="stack adm-flex-1">
+              <label for="cfgApkMinAndroid">Minimum Android Version</label>
+              <input type="text" id="cfgApkMinAndroid" class="input" maxlength="40" placeholder="Android 7.0 (API 24)+" />
+            </div>
+          </div>
+          <label for="cfgApkUrl">Direct HTTPS APK Download URL</label>
+          <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
+
+          <label for="cfgApkChangelog">APK Release Changelog</label>
+          <input type="text" id="cfgApkChangelog" class="input" maxlength="300" placeholder="Summary of changes in this release..." />
+
+          <label for="cfgApkSha256">Verified Signed APK SHA-256 Checksum (64 hex chars — leave blank until signed build verified)</label>
+          <input type="text" id="cfgApkSha256" class="input" maxlength="64" placeholder="64-character lowercase SHA-256 hash" />
+
+          <h3>2. Application Display &amp; Visibility Settings</h3>
+          <label for="cfgNotice">Public APK Banner Headline</label>
+          <input type="text" id="cfgNotice" class="input" maxlength="120" required />
+
+          <div class="sp-form-row">
+            <div class="stack adm-flex-1">
+              <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
+              <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
+            </div>
+            <div class="stack adm-flex-1">
+              <label for="cfgManualDownloads">Adjust Download Counter (Optional)</label>
+              <input type="number" id="cfgManualDownloads" class="input" min="0" placeholder="Leave blank to keep live count" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowApkStrip" />
+            <span>Show Official APK Download Banner Strip on Home</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowCommunityShelf" />
+            <span>Show "Newly Added by Community" Section on Home</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowSearchChips" />
+            <span>Show Search Source Filter Chips (All / Licensed / YouTube) on Search</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowAddSongInSearch" />
+            <span>Show "Add Missing Song" Box on Search Screen</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgShowSearchCount" />
+            <span>Show "Found X songs..." Result Count Line in Search</span>
+          </label>
+
+          <h3>3. Custom Promo Banner</h3>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cfgPromoEnabled" />
+            <span>Enable Custom Promo Banner</span>
+          </label>
+          <input type="text" id="cfgPromoTitle" class="input" maxlength="80" placeholder="Promo Banner Title" />
+          <input type="text" id="cfgPromoSub" class="input" maxlength="160" placeholder="Promo Banner Subtitle" />
+          <input type="text" id="cfgPromoBtnText" class="input" maxlength="30" placeholder="Button Label" />
+          <input type="url" id="cfgPromoLink" class="input" maxlength="500" placeholder="Button Target URL (https://...)" />
+          <input type="url" id="cfgPromoImg" class="input" maxlength="500" placeholder="Banner Thumbnail Image URL (https://... optional)" />
+
+          <h3>4. Arrange Home Sections &amp; Banners</h3>
+          <div class="adm-order-list" id="sectionOrderList"></div>
+
+          <h3>5. Footer &amp; Social Links</h3>
+          <label for="cfgYoutube">YouTube Channel URL</label>
+          <input type="url" id="cfgYoutube" class="input" maxlength="300" required />
+          <label for="cfgInstagram">Instagram URL</label>
+          <input type="url" id="cfgInstagram" class="input" maxlength="300" required />
+          <label for="cfgWebsite">Other Website URL</label>
+          <input type="url" id="cfgWebsite" class="input" maxlength="300" required />
+          <label for="cfgWebsiteLabel">Other Website Label</label>
+          <input type="text" id="cfgWebsiteLabel" class="input" maxlength="50" required />
+
+          <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save All Settings Live</button>
+        </form>
+      </section>
+
+      <!-- TAB 6: USER MANAGEMENT, RBAC ADMIN ROLES & BACKUP (super_admin ONLY) -->
+      <section id="admPanelUsers" class="stack hidden">
+        <div class="sp-panel-card stack">
+          <h3>Admin Role Management (RBAC)</h3>
+          <p class="status-msg">Add team members with least-privilege access: <strong>moderator</strong> (songs, catalog, DMCA) or <strong>analyst</strong> (read-only analytics &amp; logs). Passphrases use PBKDF2-100k + Email OTP MFA.</p>
+          <form id="admRoleForm" class="stack" autocomplete="off">
+            <div class="sp-form-row">
+              <input type="text" id="roleNameInput" class="input" maxlength="80" placeholder="Admin Full Name" required />
+              <input type="email" id="roleEmailInput" class="input" maxlength="160" placeholder="Admin Email (receives MFA OTP)" required />
+            </div>
+            <div class="sp-form-row">
+              <select id="roleTypeSelect" class="input" aria-label="Admin Role">
+                <option value="moderator">Moderator (Songs, Catalog, DMCA)</option>
+                <option value="analyst">Analyst (Read-Only Analytics &amp; Logs)</option>
+                <option value="super_admin">Super Admin (Full Control)</option>
+              </select>
+              <input type="password" id="rolePassInput" class="input" minlength="10" maxlength="80" placeholder="Strong Passphrase (min 10 chars)" required />
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnAddAdminRole">Create Admin Account</button>
+          </form>
+          <div class="adm-order-list mt-10" id="admRolesList"></div>
+        </div>
+
+        <div class="sp-apk-btns">
+          <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export Members CSV</button>
+          <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Config Backup</button>
+          <input type="file" id="restoreFileInput" accept="application/json" aria-label="Restore Config JSON" />
+        </div>
+
+        <div class="sp-section-head">
+          <h3>Registered Members</h3>
+          <input type="text" id="admUserSearchInput" class="input adm-search-sm" placeholder="Filter by name, mobile, or email..." />
+        </div>
         <div class="table-wrap">
           <table class="audit-table">
             <thead>
@@ -243,7 +385,7 @@
         </div>
 
         <div class="sp-section-head">
-          <h3>Tracked Guest Devices (30-Min Lock)</h3>
+          <h3>Tracked Guest Devices (30-Min Daily Limit)</h3>
           <button type="button" class="btn btn-danger" id="btnResetAllGuests">Reset All Guest Timers</button>
         </div>
         <div class="table-wrap">
@@ -255,8 +397,64 @@
           </table>
         </div>
       </section>
+
+      <!-- TAB 7: FAILED PLAYBACKS, APPLICATION ERROR LOGS & SECURITY AUDIT LOGS -->
+      <section id="admPanelLogs" class="stack hidden">
+        <h3>Failed Playback Requests (Latest 25)</h3>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Time (UTC)</th><th>Song</th><th>Artist</th><th>Source</th><th>User Type</th></tr>
+            </thead>
+            <tbody id="failedPlaybacksBody"></tbody>
+          </table>
+        </div>
+
+        <div class="sp-section-head">
+          <h3>Application &amp; Player Error Logs (Latest 40)</h3>
+          <button type="button" class="btn btn-danger hidden" id="btnClearErrorLogs">Clear Error Logs</button>
+        </div>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Time (UTC)</th><th>Source</th><th>Code</th><th>Message</th></tr>
+            </thead>
+            <tbody id="errorLogsBody"></tbody>
+          </table>
+        </div>
+
+        <h3>Security Audit Logs (Latest 40)</h3>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </main>
+
+  <!-- MODAL: CLEAN SONG EDITOR (Replaces legacy browser window.prompt!) -->
+  <div class="modal-backdrop hidden" id="admEditSongModal" role="dialog" aria-modal="true" aria-label="Edit Song">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Edit Song Metadata</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseEditSong">Close</button>
+      </div>
+      <form id="admEditSongForm" class="stack" autocomplete="off">
+        <input type="hidden" id="editSongId" value="" />
+        <label for="editSongTitle">Song Title</label>
+        <input type="text" id="editSongTitle" class="input" maxlength="120" required />
+        <label for="editSongArtist">Artist</label>
+        <input type="text" id="editSongArtist" class="input" maxlength="100" required />
+        <label for="editSongCover">Cover URL (HTTPS)</label>
+        <input type="url" id="editSongCover" class="input" maxlength="500" />
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </form>
+    </div>
+  </div>
 
   <script src="/security.js" defer></script>
   <script src="/ops-portal-9x4k/admin.js" defer></script>

@@ -5,10 +5,16 @@
   const API_BASE = 'https://sandify-api.sandip2312.workers.dev';
 
   let adminSessionToken = null;
+  let currentAdmin = null;
   let pendingChallengeId = null;
   let cachedUsers = [];
   let sectionOrderState = [];
   let songsState = [];
+  let catalogState = [];
+  let dmcaState = [];
+  let adminUsersState = [];
+  let activeModFilter = 'all';
+  let activeCatFilter = 'all';
 
   const SENSITIVE_KEYS = new Set([
     'password', 'passwordhash', 'salt', 'pin', 'token', 'sessiontoken',
@@ -21,6 +27,21 @@
     const el = $('dashStatus');
     el.textContent = Sec.cleanUserInputText(msg, 180);
     el.className = type ? `status-msg ${type}` : 'status-msg';
+  }
+
+  function formatDuration(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    if (hrs > 0) return `${hrs}h ${mins}m`;
+    if (mins > 0) return `${mins}m`;
+    return `${s}s`;
+  }
+
+  function hasRole(minRole) {
+    if (!currentAdmin) return false;
+    const rank = { analyst: 1, moderator: 2, super_admin: 3 };
+    return (rank[currentAdmin.role] || 0) >= (rank[minRole] || 1);
   }
 
   function stripSensitiveFields(obj) {
@@ -36,15 +57,32 @@
     return obj;
   }
 
+  function applyRolePermissionsToUi() {
+    if (!currentAdmin) return;
+    $('admRoleBadge').textContent = String(currentAdmin.role || 'analyst').toUpperCase();
+    $('admWhoAmI').textContent = `${currentAdmin.name || 'Admin'} (${currentAdmin.email || ''})`;
+
+    document.querySelectorAll('.adm-tab-btn[data-minrole]').forEach((btn) => {
+      const allowed = hasRole(btn.dataset.minrole);
+      btn.classList.toggle('hidden', !allowed);
+    });
+    if ($('btnClearErrorLogs')) {
+      $('btnClearErrorLogs').classList.toggle('hidden', !hasRole('super_admin'));
+    }
+  }
+
   function switchAdminTab(tabName) {
     document.querySelectorAll('.adm-tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.admtab === tabName);
     });
     const map = {
-      overview: 'admPanelOverview',
-      layout: 'admPanelLayout',
+      dashboard: 'admPanelDashboard',
       songs: 'admPanelSongs',
-      users: 'admPanelUsers'
+      catalog: 'admPanelCatalog',
+      dmca: 'admPanelDmca',
+      settings: 'admPanelSettings',
+      users: 'admPanelUsers',
+      logs: 'admPanelLogs'
     };
     Object.entries(map).forEach(([k, id]) => {
       const el = $(id);
@@ -54,16 +92,17 @@
 
   async function requestOtp(e) {
     e.preventDefault();
+    const email = Sec.isValidEmail($('adminEmail').value);
     const pass = $('adminPassword').value;
     if (!pass) return;
     await Sec.locks.run('admin-step1', async () => {
       $('btnRequestOtp').disabled = true;
-      $('authStatus').textContent = 'Verifying passphrase...';
+      $('authStatus').textContent = 'Verifying credentials...';
       try {
         const res = await fetch(`${API_BASE}/api/admin/request-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pass })
+          body: JSON.stringify({ email, password: pass })
         });
         const data = await res.json();
         $('adminPassword').value = '';
@@ -71,7 +110,7 @@
         pendingChallengeId = data.challengeId;
         $('step1Form').classList.add('hidden');
         $('step2Form').classList.remove('hidden');
-        $('authStatus').textContent = '6-digit OTP sent to registered admin email (valid 5 minutes).';
+        $('authStatus').textContent = `6-digit OTP sent to registered admin email (valid 5 minutes).`;
       } catch (err) {
         $('authStatus').textContent = Sec.cleanUserInputText(err.message || 'Login error.', 140);
       } finally {
@@ -100,9 +139,12 @@
         $('adminOtp').value = '';
         if (!res.ok || !data.sessionToken) throw new Error(data.error || 'Invalid OTP.');
         adminSessionToken = data.sessionToken;
+        currentAdmin = data.admin || { role: 'super_admin', name: 'Admin', email: '' };
         pendingChallengeId = null;
         $('loginCard').classList.add('hidden');
         $('dashboardCard').classList.remove('hidden');
+        applyRolePermissionsToUi();
+        switchAdminTab('dashboard');
         await loadAdminData();
       } catch (err) {
         $('authStatus').textContent = Sec.cleanUserInputText(err.message || 'Invalid OTP.', 140);
@@ -112,6 +154,15 @@
     });
   }
 
+  function renderEmptyTableRow(tbody, colSpan, message) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = colSpan;
+    td.textContent = message;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
   async function loadAdminData() {
     if (!adminSessionToken) return;
     const res = await fetch(`${API_BASE}/api/admin/overview`, {
@@ -119,119 +170,252 @@
     });
     const data = await res.json();
     if (!res.ok) {
-      setStatus('Session expired. Please sign in again.', 'error');
+      setStatus(data.error || 'Session expired. Please sign in again.', 'error');
       return;
     }
 
+    if (data.currentAdmin) {
+      currentAdmin = data.currentAdmin;
+      applyRolePermissionsToUi();
+    }
+
     const cfg = data.config || {};
+    const an = data.analytics || {};
+
+    // Populate Real KPI Grid (strictly live database counts — zero fake stats!)
+    $('admUsers').textContent = Number(an.totalUsers || cfg.totalUsers || 0).toLocaleString('en-IN');
+    $('admDau').textContent = Number(an.dauToday || 0).toLocaleString('en-IN');
+    $('admMau').textContent = Number(an.mau30d || 0).toLocaleString('en-IN');
     $('admDownloads').textContent = Number(cfg.totalDownloads || 0).toLocaleString('en-IN');
-    $('admUsers').textContent = Number(cfg.totalUsers || 0).toLocaleString('en-IN');
-    $('admGuestsToday').textContent = Number(data.guestCountToday || 0).toLocaleString('en-IN');
+    $('admSongsApproved').textContent = Number(an.totalSongsApproved || 0).toLocaleString('en-IN');
+    $('admSongsPending').textContent = Number(an.totalSongsPending || 0).toLocaleString('en-IN');
+    $('admCuratedPlaylists').textContent = Number(an.totalCuratedPlaylists || 0).toLocaleString('en-IN');
+    $('admListeningTime').textContent = formatDuration(an.totalListeningSeconds || 0);
+    $('admFailedPlays').textContent = Number(an.failedPlaybackCount || 0).toLocaleString('en-IN');
+    $('admAppErrors').textContent = Number(an.appErrorCount || 0).toLocaleString('en-IN');
 
-    songsState = Array.isArray(data.songs) ? data.songs : [];
-    $('admSongsCount').textContent = songsState.length.toLocaleString('en-IN');
+    // Render API Health Grid
+    renderApiHealthGrid(an.apiHealth || {});
 
-    // Fill Config Form
-    $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v4.2.0', 20);
-    $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
-    $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
-    if ($('cfgApkReleaseDate')) $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
-    if ($('cfgApkMinAndroid')) $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
-    if ($('cfgApkChangelog')) $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
-    if ($('cfgApkSha256')) $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
-    $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
-    $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
-    $('cfgManualDownloads').value = '';
-    $('cfgShowApkStrip').checked = Boolean(cfg.showApkStrip);
-    if ($('cfgShowCommunityShelf')) $('cfgShowCommunityShelf').checked = Boolean(cfg.showCommunityShelf);
-    if ($('cfgShowSearchChips')) $('cfgShowSearchChips').checked = Boolean(cfg.showSearchChips);
-    if ($('cfgShowAddSongInSearch')) $('cfgShowAddSongInSearch').checked = Boolean(cfg.showAddSongInSearch);
-    if ($('cfgShowSearchCount')) $('cfgShowSearchCount').checked = Boolean(cfg.showSearchCount);
+    // Render Top Songs & Top Artists from real playback_events
+    const topSB = $('topSongsBody');
+    topSB.textContent = '';
+    const topSongs = Array.isArray(an.topSongs) ? an.topSongs : [];
+    if (!topSongs.length) {
+      renderEmptyTableRow(topSB, 5, 'No playback telemetry recorded yet.');
+    } else {
+      topSongs.forEach((s, idx) => {
+        const tr = document.createElement('tr');
+        [String(idx + 1), s.title, s.artist, s.source_platform, String(s.plays)].forEach((v) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(v || '', 90);
+          tr.appendChild(td);
+        });
+        topSB.appendChild(tr);
+      });
+    }
 
-    const promo = cfg.promoBanner || {};
-    $('cfgPromoEnabled').checked = Boolean(promo.enabled);
-    $('cfgPromoTitle').value = Sec.cleanUserInputText(promo.title || '', 80);
-    $('cfgPromoSub').value = Sec.cleanUserInputText(promo.subtitle || '', 160);
-    $('cfgPromoBtnText').value = Sec.cleanUserInputText(promo.buttonText || 'Open', 30);
-    $('cfgPromoLink').value = Sec.safeUrl(promo.linkUrl || '');
-    $('cfgPromoImg').value = Sec.safeUrl(promo.imageUrl || '');
+    const topAB = $('topArtistsBody');
+    topAB.textContent = '';
+    const topArtists = Array.isArray(an.topArtists) ? an.topArtists : [];
+    if (!topArtists.length) {
+      renderEmptyTableRow(topAB, 4, 'No artist playback telemetry recorded yet.');
+    } else {
+      topArtists.forEach((a, idx) => {
+        const tr = document.createElement('tr');
+        [String(idx + 1), a.artist, String(a.plays), formatDuration(a.total_sec)].forEach((v) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(v || '', 90);
+          tr.appendChild(td);
+        });
+        topAB.appendChild(tr);
+      });
+    }
 
-    const soc = cfg.socialLinks || {};
-    $('cfgYoutube').value = Sec.safeUrl(soc.youtube || '');
-    $('cfgInstagram').value = Sec.safeUrl(soc.instagram || '');
-    $('cfgWebsite').value = Sec.safeUrl(soc.website || '');
-    $('cfgWebsiteLabel').value = Sec.cleanUserInputText(soc.websiteLabel || 'Label Cropper Tool', 50);
-
-    sectionOrderState = Array.isArray(cfg.sectionOrder) ? cfg.sectionOrder.map((s) => ({ ...s })) : [];
-    renderSectionOrderList();
-    renderSongsManagerList();
-
-    // Render Download Logs
+    // Render Recent APK Downloads
     const dlBody = $('downloadLogsBody');
     dlBody.textContent = '';
-    (data.downloadLogs || []).forEach((d) => {
-      const tr = document.createElement('tr');
-      [d.timestamp, d.client, d.origin].forEach((val) => {
-        const td = document.createElement('td');
-        td.textContent = Sec.cleanUserInputText(val || '', 120);
-        tr.appendChild(td);
-      });
-      dlBody.appendChild(tr);
-    });
-
-    // Render DMCA Takedown Claims Table
-    const dmcaBody = $('dmcaTableBody');
-    if (dmcaBody) {
-      dmcaBody.textContent = '';
-      const claims = Array.isArray(data.dmcaClaims) ? data.dmcaClaims : [];
-      if (!claims.length) {
+    const dlLogs = Array.isArray(data.downloadLogs) ? data.downloadLogs : [];
+    if (!dlLogs.length) {
+      renderEmptyTableRow(dlBody, 3, 'No APK downloads logged yet.');
+    } else {
+      dlLogs.forEach((d) => {
         const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 6;
-        td.textContent = 'No copyright/DMCA takedown claims recorded.';
-        tr.appendChild(td);
-        dmcaBody.appendChild(tr);
+        [d.timestamp, d.client, d.origin].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(val || '', 120);
+          tr.appendChild(td);
+        });
+        dlBody.appendChild(tr);
+      });
+    }
+
+    // Render Failed Playbacks, Error Logs, Audit Logs
+    const fpBody = $('failedPlaybacksBody');
+    fpBody.textContent = '';
+    const fps = Array.isArray(an.failedPlaybacks) ? an.failedPlaybacks : [];
+    if (!fps.length) {
+      renderEmptyTableRow(fpBody, 5, 'Zero failed playback requests recorded.');
+    } else {
+      fps.forEach((f) => {
+        const tr = document.createElement('tr');
+        [f.created_at, f.title, f.artist, f.source_platform, f.user_type].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(val || '', 110);
+          tr.appendChild(td);
+        });
+        fpBody.appendChild(tr);
+      });
+    }
+
+    const errBody = $('errorLogsBody');
+    errBody.textContent = '';
+    const errs = Array.isArray(an.errorLogs) ? an.errorLogs : [];
+    if (!errs.length) {
+      renderEmptyTableRow(errBody, 4, 'No application errors logged.');
+    } else {
+      errs.forEach((er) => {
+        const tr = document.createElement('tr');
+        [er.created_at, er.source, er.code, er.message].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(val || '', 160);
+          tr.appendChild(td);
+        });
+        errBody.appendChild(tr);
+      });
+    }
+
+    const aBody = $('auditTableBody');
+    aBody.textContent = '';
+    const audits = Array.isArray(data.auditLogs) ? data.auditLogs : [];
+    if (!audits.length) {
+      renderEmptyTableRow(aBody, 4, 'No security audit logs yet.');
+    } else {
+      audits.forEach((log) => {
+        const tr = document.createElement('tr');
+        [log.timestamp, log.event, log.status, log.detail].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = Sec.cleanUserInputText(val || '', 120);
+          tr.appendChild(td);
+        });
+        aBody.appendChild(tr);
+      });
+    }
+
+    // Moderator+ Modules: Songs, Catalog, DMCA
+    if (hasRole('moderator')) {
+      songsState = Array.isArray(data.songs) ? data.songs : [];
+      catalogState = Array.isArray(data.managedCatalog) ? data.managedCatalog : [];
+      dmcaState = Array.isArray(data.dmcaClaims) ? data.dmcaClaims : [];
+      renderSongsManagerList();
+      renderCatalogManagerList();
+      renderDmcaCardsList();
+    }
+
+    // Super Admin Modules: Settings, Users, Guest Devices, RBAC Roles
+    if (hasRole('super_admin')) {
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.3.0', 20);
+      $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
+      $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
+      $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
+      $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
+      $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
+      $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
+      $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
+      $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
+      $('cfgManualDownloads').value = '';
+      $('cfgShowApkStrip').checked = Boolean(cfg.showApkStrip);
+      $('cfgShowCommunityShelf').checked = Boolean(cfg.showCommunityShelf);
+      $('cfgShowSearchChips').checked = Boolean(cfg.showSearchChips);
+      $('cfgShowAddSongInSearch').checked = Boolean(cfg.showAddSongInSearch);
+      $('cfgShowSearchCount').checked = Boolean(cfg.showSearchCount);
+
+      const promo = cfg.promoBanner || {};
+      $('cfgPromoEnabled').checked = Boolean(promo.enabled);
+      $('cfgPromoTitle').value = Sec.cleanUserInputText(promo.title || '', 80);
+      $('cfgPromoSub').value = Sec.cleanUserInputText(promo.subtitle || '', 160);
+      $('cfgPromoBtnText').value = Sec.cleanUserInputText(promo.buttonText || 'Open', 30);
+      $('cfgPromoLink').value = Sec.safeUrl(promo.linkUrl || '');
+      $('cfgPromoImg').value = Sec.safeUrl(promo.imageUrl || '');
+
+      const soc = cfg.socialLinks || {};
+      $('cfgYoutube').value = Sec.safeUrl(soc.youtube || '');
+      $('cfgInstagram').value = Sec.safeUrl(soc.instagram || '');
+      $('cfgWebsite').value = Sec.safeUrl(soc.website || '');
+      $('cfgWebsiteLabel').value = Sec.cleanUserInputText(soc.websiteLabel || 'Label Cropper Tool', 50);
+
+      sectionOrderState = Array.isArray(cfg.sectionOrder) ? cfg.sectionOrder.map((s) => ({ ...s })) : [];
+      renderSectionOrderList();
+
+      cachedUsers = Array.isArray(data.users) ? data.users : [];
+      renderUsersTable(cachedUsers);
+
+      adminUsersState = Array.isArray(data.adminUsers) ? data.adminUsers : [];
+      renderAdminRolesList();
+
+      const gBody = $('guestDevicesBody');
+      gBody.textContent = '';
+      const guests = Array.isArray(data.guestDevices) ? data.guestDevices : [];
+      if (!guests.length) {
+        renderEmptyTableRow(gBody, 5, 'No guest devices tracked yet.');
       } else {
-        claims.forEach((cl) => {
+        guests.forEach((g) => {
+          const mins = Math.floor((Number(g.used_seconds) || 0) / 60);
+          const secs = (Number(g.used_seconds) || 0) % 60;
           const tr = document.createElement('tr');
-          [cl.id, `${cl.claimant_name} (${cl.claimant_email})`, cl.song_title || cl.target_url, String(cl.status || 'open').toUpperCase(), cl.created_at].forEach((val) => {
+          [g.device_type, `${mins}m ${secs}s / 30m`, g.usage_date, g.updated_at].forEach((val) => {
             const td = document.createElement('td');
             td.textContent = Sec.cleanUserInputText(val || '', 120);
             tr.appendChild(td);
           });
           const tdAct = document.createElement('td');
-          ['reviewing', 'removed', 'dismissed'].forEach((st) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = st === 'removed' ? 'adm-mini-btn del' : 'adm-mini-btn';
-            b.textContent = st;
-            b.addEventListener('click', () => updateDmcaStatus(cl.id, st));
-            tdAct.appendChild(b);
-          });
+          const rstBtn = document.createElement('button');
+          rstBtn.type = 'button';
+          rstBtn.className = 'adm-mini-btn';
+          rstBtn.textContent = 'Reset 30m';
+          rstBtn.addEventListener('click', () => resetGuestDevice(g.device_key));
+          tdAct.appendChild(rstBtn);
           tr.appendChild(tdAct);
-          dmcaBody.appendChild(tr);
+          gBody.appendChild(tr);
         });
       }
     }
+  }
 
-    // Render Audit Logs
-    const aBody = $('auditTableBody');
-    aBody.textContent = '';
-    (data.auditLogs || []).forEach((log) => {
-      const tr = document.createElement('tr');
-      [log.timestamp, log.event, log.status, log.detail].forEach((val) => {
-        const td = document.createElement('td');
-        td.textContent = Sec.cleanUserInputText(val || '', 120);
-        tr.appendChild(td);
-      });
-      aBody.appendChild(tr);
+  function renderApiHealthGrid(health) {
+    const host = $('apiHealthGrid');
+    if (!host) return;
+    host.textContent = '';
+    const items = [
+      ['Cloudflare D1', health.d1Database, 'Connected', 'Error'],
+      ['YouTube Data API v3', health.youtubeApiV3, 'Configured', 'Secret Missing'],
+      ['Spotify OAuth API', health.spotifyOAuth, 'Configured', 'Not Configured'],
+      ['Google Sign-In', health.googleSignIn, 'Configured', 'Not Configured'],
+      ['Jamendo Direct API', health.jamendoApi, 'Configured', 'Optional'],
+      ['Resend MFA Email', health.resendMfaEmail, 'Configured', 'Secret Missing']
+    ];
+    items.forEach(([label, ok, okTxt, badTxt]) => {
+      const box = document.createElement('div');
+      box.className = 'stat-box';
+      const l = document.createElement('div');
+      l.className = 'stat-label';
+      l.textContent = label;
+      const v = document.createElement('div');
+      v.className = ok ? 'adm-status-approved' : 'adm-status-pending';
+      v.textContent = ok ? okTxt : badTxt;
+      box.append(l, v);
+      host.appendChild(box);
     });
+  }
 
-    // Render Users Table with Delete action
-    cachedUsers = Array.isArray(data.users) ? data.users : [];
+  function renderUsersTable(list) {
     const uBody = $('usersTableBody');
     uBody.textContent = '';
-    cachedUsers.forEach((u) => {
+    if (!list.length) {
+      renderEmptyTableRow(uBody, 6, 'No matching registered members.');
+      return;
+    }
+    list.forEach((u) => {
       const tr = document.createElement('tr');
       [u.name, u.mobile, u.email, u.auth_provider, u.created_at].forEach((val) => {
         const td = document.createElement('td');
@@ -248,33 +432,10 @@
       tr.appendChild(tdAct);
       uBody.appendChild(tr);
     });
-
-    // Render Guest Devices Table with Reset Timer action
-    const gBody = $('guestDevicesBody');
-    gBody.textContent = '';
-    (data.guestDevices || []).forEach((g) => {
-      const mins = Math.floor((Number(g.used_seconds) || 0) / 60);
-      const secs = (Number(g.used_seconds) || 0) % 60;
-      const tr = document.createElement('tr');
-      [g.device_type, `${mins}m ${secs}s / 30m`, g.usage_date, g.updated_at].forEach((val) => {
-        const td = document.createElement('td');
-        td.textContent = Sec.cleanUserInputText(val || '', 120);
-        tr.appendChild(td);
-      });
-      const tdAct = document.createElement('td');
-      const rstBtn = document.createElement('button');
-      rstBtn.type = 'button';
-      rstBtn.className = 'adm-mini-btn';
-      rstBtn.textContent = 'Reset 30m';
-      rstBtn.addEventListener('click', () => resetGuestDevice(g.device_key));
-      tdAct.appendChild(rstBtn);
-      tr.appendChild(tdAct);
-      gBody.appendChild(tr);
-    });
   }
 
   // --------------------------------------------------------------------------
-  // SECTION / BANNER REORDERING (↑ Up / ↓ Down + Show / Hide)
+  // SECTION / BANNER REORDERING
   // --------------------------------------------------------------------------
   function renderSectionOrderList() {
     const host = $('sectionOrderList');
@@ -332,20 +493,25 @@
   }
 
   // --------------------------------------------------------------------------
-  // SONGS MANAGER (↑ Up / ↓ Down Arrange + Pin + Edit + Delete)
+  // SONG MODERATION & MANAGER (Modal Edit — clean modal editor)
   // --------------------------------------------------------------------------
   function renderSongsManagerList() {
     const host = $('admSongsList');
     host.textContent = '';
-    if (!songsState.length) {
+    const filtered = activeModFilter === 'all'
+      ? songsState
+      : songsState.filter((s) => (s.moderationStatus || 'approved') === activeModFilter);
+
+    if (!filtered.length) {
       const p = document.createElement('p');
       p.className = 'status-msg';
-      p.textContent = 'No pinned or community songs yet. Add a song above or search the catalog to pin one!';
+      p.textContent = `No songs in "${activeModFilter}" filter.`;
       host.appendChild(p);
       return;
     }
 
-    songsState.forEach((song, idx) => {
+    filtered.forEach((song) => {
+      const realIdx = songsState.indexOf(song);
       const row = document.createElement('div');
       row.className = 'adm-order-row';
 
@@ -359,60 +525,17 @@
       const meta = document.createElement('div');
       const t = document.createElement('div');
       t.className = 'sp-track-title';
-      t.textContent = `${idx + 1}. ${song.title}`;
+      t.textContent = `${realIdx + 1}. ${song.title}`;
       const s = document.createElement('div');
       s.className = 'sp-track-artist';
       const modLabel = String(song.moderationStatus || 'approved').toUpperCase();
-      s.textContent = `[${modLabel}] ${song.artist} • ${song.sourcePlatform} • by ${song.addedBy}`;
+      const ownTxt = song.ownershipConfirmed ? ' • Ownership Confirmed' : '';
+      s.textContent = `[${modLabel}] ${song.artist} • ${song.licenseType || song.sourcePlatform}${ownTxt} • by ${song.addedBy}`;
       meta.append(t, s);
       left.append(img, meta);
 
       const btns = document.createElement('div');
       btns.className = 'adm-order-btns';
-
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'adm-mini-btn';
-      upBtn.textContent = '\u2191';
-      upBtn.title = 'Move Up';
-      upBtn.disabled = idx === 0;
-      upBtn.addEventListener('click', () => {
-        const tmp = songsState[idx - 1];
-        songsState[idx - 1] = songsState[idx];
-        songsState[idx] = tmp;
-        renderSongsManagerList();
-      });
-
-      const downBtn = document.createElement('button');
-      downBtn.type = 'button';
-      downBtn.className = 'adm-mini-btn';
-      downBtn.textContent = '\u2193';
-      downBtn.title = 'Move Down';
-      downBtn.disabled = idx === songsState.length - 1;
-      downBtn.addEventListener('click', () => {
-        const tmp = songsState[idx + 1];
-        songsState[idx + 1] = songsState[idx];
-        songsState[idx] = tmp;
-        renderSongsManagerList();
-      });
-
-      const pinBtn = document.createElement('button');
-      pinBtn.type = 'button';
-      pinBtn.className = song.isFeatured ? 'adm-mini-btn pin-on' : 'adm-mini-btn';
-      pinBtn.textContent = song.isFeatured ? 'Pinned' : 'Pin Home';
-      pinBtn.addEventListener('click', () => toggleSongPin(song));
-
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'adm-mini-btn';
-      editBtn.textContent = 'Edit';
-      editBtn.addEventListener('click', () => editSongPrompt(song));
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'adm-mini-btn del';
-      delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', () => deleteSongById(song.id));
 
       if (song.moderationStatus !== 'approved') {
         const appBtn = document.createElement('button');
@@ -430,12 +553,388 @@
         rejBtn.addEventListener('click', () => setSongModeration(song, 'rejected'));
         btns.appendChild(rejBtn);
       }
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'adm-mini-btn';
+      upBtn.textContent = '\u2191';
+      upBtn.disabled = realIdx <= 0;
+      upBtn.addEventListener('click', () => {
+        const tmp = songsState[realIdx - 1];
+        songsState[realIdx - 1] = songsState[realIdx];
+        songsState[realIdx] = tmp;
+        renderSongsManagerList();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'adm-mini-btn';
+      downBtn.textContent = '\u2193';
+      downBtn.disabled = realIdx >= songsState.length - 1;
+      downBtn.addEventListener('click', () => {
+        const tmp = songsState[realIdx + 1];
+        songsState[realIdx + 1] = songsState[realIdx];
+        songsState[realIdx] = tmp;
+        renderSongsManagerList();
+      });
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = song.isFeatured ? 'adm-mini-btn pin-on' : 'adm-mini-btn';
+      pinBtn.textContent = song.isFeatured ? 'Pinned' : 'Pin Home';
+      pinBtn.addEventListener('click', () => toggleSongPin(song));
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'adm-mini-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => openEditSongModal(song));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-mini-btn del';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deleteSongById(song.id));
+
       btns.append(upBtn, downBtn, pinBtn, editBtn, delBtn);
       row.append(left, btns);
       host.appendChild(row);
     });
   }
 
+  function openEditSongModal(song) {
+    $('editSongId').value = song.id;
+    $('editSongTitle').value = song.title || '';
+    $('editSongArtist').value = song.artist || '';
+    $('editSongCover').value = Sec.safeUrl(song.cover || '');
+    $('admEditSongModal').classList.remove('hidden');
+  }
+
+  async function saveEditSongModal(e) {
+    e.preventDefault();
+    if (!adminSessionToken) return;
+    const payload = {
+      id: $('editSongId').value,
+      title: $('editSongTitle').value.trim(),
+      artist: $('editSongArtist').value.trim(),
+      cover: $('editSongCover').value.trim()
+    };
+    const res = await fetch(`${API_BASE}/api/admin/songs/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      $('admEditSongModal').classList.add('hidden');
+      setStatus(`Saved metadata for "${payload.title}".`, 'success');
+      await loadAdminData();
+    } else {
+      setStatus(data.error || 'Could not update song.', 'error');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // CATALOG MANAGER (Artists, Albums, Curated Playlists, Categories)
+  // --------------------------------------------------------------------------
+  function renderCatalogManagerList() {
+    const host = $('admCatalogList');
+    host.textContent = '';
+    const filtered = activeCatFilter === 'all'
+      ? catalogState
+      : catalogState.filter((it) => it.item_type === activeCatFilter);
+
+    if (!filtered.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'No managed catalog items in this filter yet. Add one using the form above.';
+      host.appendChild(p);
+      return;
+    }
+
+    filtered.forEach((it) => {
+      const row = document.createElement('div');
+      row.className = 'adm-order-row';
+
+      const left = document.createElement('div');
+      left.className = 'adm-order-left';
+      const img = document.createElement('img');
+      img.className = 'adm-order-thumb';
+      img.src = Sec.safeUrl(it.cover_url || '') || '/icons/icon-192.png';
+      img.alt = it.name;
+      const meta = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = `[${String(it.item_type || '').toUpperCase()}] ${it.name}`;
+      const s = document.createElement('div');
+      s.className = 'sp-track-artist';
+      s.textContent = `${it.subtitle || 'No subtitle'} • Tag: ${it.tag} • Query: ${it.query_or_url} • Order: ${it.sort_order}`;
+      meta.append(t, s);
+      left.append(img, meta);
+
+      const btns = document.createElement('div');
+      btns.className = 'adm-order-btns';
+
+      const visBtn = document.createElement('button');
+      visBtn.type = 'button';
+      visBtn.className = Number(it.is_visible) ? 'adm-mini-btn pin-on' : 'adm-mini-btn del';
+      visBtn.textContent = Number(it.is_visible) ? 'Visible' : 'Hidden';
+      visBtn.addEventListener('click', () => saveCatalogItemDirect({
+        id: it.id, itemType: it.item_type, name: it.name, subtitle: it.subtitle,
+        queryOrUrl: it.query_or_url, coverUrl: it.cover_url, tag: it.tag,
+        sortOrder: it.sort_order, isVisible: !Number(it.is_visible)
+      }));
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'adm-mini-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => {
+        $('catEditId').value = it.id;
+        $('catItemType').value = it.item_type;
+        $('catName').value = it.name;
+        $('catSubtitle').value = it.subtitle || '';
+        $('catTag').value = it.tag || 'hindi';
+        $('catQuery').value = it.query_or_url || '';
+        $('catCover').value = it.cover_url || '';
+        $('catSortOrder').value = String(it.sort_order || 100);
+        $('catVisible').checked = Boolean(Number(it.is_visible));
+        $('catFormHeading').textContent = `Editing: ${it.name}`;
+        $('btnCancelCatEdit').classList.remove('hidden');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-mini-btn del';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deleteCatalogItem(it.id));
+
+      btns.append(visBtn, editBtn, delBtn);
+      row.append(left, btns);
+      host.appendChild(row);
+    });
+  }
+
+  function resetCatalogForm() {
+    $('catEditId').value = '';
+    $('catName').value = '';
+    $('catSubtitle').value = '';
+    $('catQuery').value = '';
+    $('catCover').value = '';
+    $('catSortOrder').value = '100';
+    $('catVisible').checked = true;
+    $('catFormHeading').textContent = 'Add Artist / Album / Curated Playlist / Category';
+    $('btnCancelCatEdit').classList.add('hidden');
+  }
+
+  async function saveCatalogItemDirect(payload) {
+    if (!adminSessionToken) return;
+    const res = await fetch(`${API_BASE}/api/admin/catalog/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      resetCatalogForm();
+      setStatus(`Catalog item "${payload.name}" saved live!`, 'success');
+      await loadAdminData();
+    } else {
+      setStatus(data.error || 'Catalog save failed.', 'error');
+    }
+  }
+
+  async function handleCatalogFormSubmit(e) {
+    e.preventDefault();
+    await saveCatalogItemDirect({
+      id: $('catEditId').value.trim(),
+      itemType: $('catItemType').value,
+      name: $('catName').value.trim(),
+      subtitle: $('catSubtitle').value.trim(),
+      tag: $('catTag').value.trim() || 'hindi',
+      queryOrUrl: $('catQuery').value.trim() || $('catName').value.trim(),
+      coverUrl: $('catCover').value.trim(),
+      sortOrder: Number($('catSortOrder').value) || 100,
+      isVisible: $('catVisible').checked
+    });
+  }
+
+  async function deleteCatalogItem(id) {
+    if (!adminSessionToken) return;
+    const res = await fetch(`${API_BASE}/api/admin/catalog/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify({ id })
+    });
+    if (res.ok) {
+      setStatus('Catalog item deleted.', 'success');
+      await loadAdminData();
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // DMCA / COPYRIGHT WORKFLOW (Full Details + Admin Resolution Notes)
+  // --------------------------------------------------------------------------
+  function renderDmcaCardsList() {
+    const host = $('dmcaCardsList');
+    host.textContent = '';
+    if (!dmcaState.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'No copyright/DMCA takedown claims recorded.';
+      host.appendChild(p);
+      return;
+    }
+
+    dmcaState.forEach((cl) => {
+      const card = document.createElement('div');
+      card.className = 'sp-panel-card stack';
+
+      const head = document.createElement('div');
+      head.className = 'sp-section-head';
+      const title = document.createElement('strong');
+      title.textContent = `${cl.id} — ${cl.song_title || cl.target_url}`;
+      const badge = document.createElement('span');
+      const stLower = String(cl.status || 'open').toLowerCase();
+      badge.className = stLower === 'removed' ? 'adm-status-approved' : stLower === 'open' ? 'adm-status-pending' : 'sp-shelf-tag';
+      badge.textContent = stLower.toUpperCase();
+      head.append(title, badge);
+
+      const meta = document.createElement('div');
+      meta.className = 'sp-track-artist';
+      meta.textContent = `Claimant: ${cl.claimant_name} (${cl.claimant_email}) • Target: ${cl.target_url} • Submitted: ${cl.created_at}`;
+
+      const desc = document.createElement('p');
+      desc.className = 'sp-release-text';
+      desc.textContent = cl.work_description || '';
+
+      const noteRow = document.createElement('div');
+      noteRow.className = 'sp-form-row';
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text';
+      noteInput.className = 'input';
+      noteInput.maxLength = 250;
+      noteInput.placeholder = 'Admin resolution note (e.g. Track removed from D1 on YYYY-MM-DD)';
+      noteInput.value = cl.admin_note || '';
+      noteRow.appendChild(noteInput);
+
+      const actRow = document.createElement('div');
+      actRow.className = 'adm-order-btns';
+      ['reviewing', 'removed', 'dismissed'].forEach((st) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = st === 'removed' ? 'adm-mini-btn del' : st === 'reviewing' ? 'adm-mini-btn pin-on' : 'adm-mini-btn';
+        b.textContent = `Mark ${st}`;
+        b.addEventListener('click', () => updateDmcaStatus(cl.id, st, noteInput.value.trim()));
+        actRow.appendChild(b);
+      });
+
+      card.append(head, meta, desc, noteRow, actRow);
+      host.appendChild(card);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // RBAC ADMIN ROLE MANAGEMENT (super_admin ONLY)
+  // --------------------------------------------------------------------------
+  function renderAdminRolesList() {
+    const host = $('admRolesList');
+    if (!host) return;
+    host.textContent = '';
+    if (!adminUsersState.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'Only Primary Root Super Admin is active. Add Moderator or Analyst accounts above as needed.';
+      host.appendChild(p);
+      return;
+    }
+
+    adminUsersState.forEach((au) => {
+      const row = document.createElement('div');
+      row.className = 'adm-order-row';
+
+      const left = document.createElement('div');
+      left.className = 'adm-order-left';
+      const meta = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = `${au.name} (${au.email})`;
+      const s = document.createElement('div');
+      s.className = 'sp-track-artist';
+      s.textContent = `Role: ${String(au.role).toUpperCase()} • Status: ${Number(au.is_active) ? 'ACTIVE' : 'DISABLED'} • Added: ${au.created_at}`;
+      meta.append(t, s);
+      left.appendChild(meta);
+
+      const btns = document.createElement('div');
+      btns.className = 'adm-order-btns';
+
+      const togBtn = document.createElement('button');
+      togBtn.type = 'button';
+      togBtn.className = Number(au.is_active) ? 'adm-mini-btn pin-on' : 'adm-mini-btn';
+      togBtn.textContent = Number(au.is_active) ? 'Disable' : 'Enable';
+      togBtn.addEventListener('click', async () => {
+        const res = await fetch(`${API_BASE}/api/admin/roles/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({ id: au.id, isActive: !Number(au.is_active) })
+        });
+        if (res.ok) { setStatus(`Updated status for ${au.email}.`, 'success'); await loadAdminData(); }
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-mini-btn del';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Remove admin account ${au.email}?`)) return;
+        const res = await fetch(`${API_BASE}/api/admin/roles/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({ id: au.id })
+        });
+        if (res.ok) { setStatus(`Removed admin ${au.email}.`, 'success'); await loadAdminData(); }
+      });
+
+      btns.append(togBtn, delBtn);
+      row.append(left, btns);
+      host.appendChild(row);
+    });
+  }
+
+  async function handleAddAdminRole(e) {
+    e.preventDefault();
+    if (!adminSessionToken) return;
+    await Sec.locks.run('adm-role-create', async () => {
+      $('btnAddAdminRole').disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/roles/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({
+            name: $('roleNameInput').value.trim(),
+            email: $('roleEmailInput').value.trim(),
+            role: $('roleTypeSelect').value,
+            password: $('rolePassInput').value
+          })
+        });
+        const data = await res.json();
+        $('rolePassInput').value = '';
+        if (!res.ok) throw new Error(data.error || 'Could not create admin account.');
+        $('roleNameInput').value = '';
+        $('roleEmailInput').value = '';
+        setStatus('Admin role account created with PBKDF2-100k + MFA!', 'success');
+        await loadAdminData();
+      } catch (err) {
+        setStatus(err.message || 'Role creation failed.', 'error');
+      } finally {
+        $('btnAddAdminRole').disabled = false;
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // SHARED API ACTIONS
+  // --------------------------------------------------------------------------
   async function saveSongOrder() {
     if (!adminSessionToken || !songsState.length) return;
     await Sec.locks.run('adm-reorder', async () => {
@@ -446,11 +945,10 @@
         body: JSON.stringify({ orderedIds: songsState.map((s) => s.id) })
       });
       const data = await res.json();
-      setStatus(res.ok ? 'Song order saved live to Website & APK!' : (data.error || 'Reorder failed.'), res.ok ? 'success' : 'error');
+      setStatus(res.ok ? 'Song order saved live!' : (data.error || 'Reorder failed.'), res.ok ? 'success' : 'error');
       if (res.ok) await loadAdminData();
     });
   }
-
 
   async function setSongModeration(song, status) {
     if (!adminSessionToken) return;
@@ -465,12 +963,12 @@
     }
   }
 
-  async function updateDmcaStatus(id, status) {
+  async function updateDmcaStatus(id, status, adminNote = '') {
     if (!adminSessionToken) return;
     const res = await fetch(`${API_BASE}/api/admin/dmca/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
-      body: JSON.stringify({ id, status })
+      body: JSON.stringify({ id, status, adminNote })
     });
     if (res.ok) {
       setStatus(`DMCA claim ${id} updated to ${status.toUpperCase()}.`, 'success');
@@ -487,23 +985,6 @@
     });
     if (res.ok) {
       setStatus(`Updated pin status for "${song.title}".`, 'success');
-      await loadAdminData();
-    }
-  }
-
-  async function editSongPrompt(song) {
-    if (!adminSessionToken) return;
-    const newTitle = window.prompt('Edit Song Title:', song.title);
-    if (newTitle === null) return;
-    const newArtist = window.prompt('Edit Artist Name:', song.artist);
-    if (newArtist === null) return;
-    const res = await fetch(`${API_BASE}/api/admin/songs/update`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
-      body: JSON.stringify({ id: song.id, title: newTitle, artist: newArtist })
-    });
-    if (res.ok) {
-      setStatus(`Saved changes for "${newTitle}".`, 'success');
       await loadAdminData();
     }
   }
@@ -526,7 +1007,7 @@
     if (!adminSessionToken) return;
     await Sec.locks.run('adm-add-song', async () => {
       $('btnAdmAddSong').disabled = true;
-      setStatus('Adding song to live database...');
+      setStatus('Adding verified song...');
       try {
         const res = await fetch(`${API_BASE}/api/admin/songs/add`, {
           method: 'POST',
@@ -543,7 +1024,7 @@
         $('admSongUrl').value = '';
         $('admSongTitle').value = '';
         $('admSongArtist').value = '';
-        setStatus('Song published live to Website & APK!', 'success');
+        setStatus('Song published live!', 'success');
         await loadAdminData();
       } catch (err) {
         setStatus(err.message || 'Add song error.', 'error');
@@ -609,7 +1090,7 @@
         row.append(left, pinBtn);
         host.appendChild(row);
       });
-      setStatus(list.length ? `Found ${list.length} songs. Click "+ Pin to Home" to feature & arrange them.` : 'No songs found.');
+      setStatus(list.length ? `Found ${list.length} songs.` : 'No songs found.');
     } catch {
       setStatus('Search failed.', 'error');
     }
@@ -622,17 +1103,17 @@
       appVersion: Sec.cleanUserInputText($('cfgVersion').value, 20),
       apkSize: Sec.cleanUserInputText($('cfgSize').value, 20),
       apkDownloadUrl: Sec.safeUrl($('cfgApkUrl').value),
-      apkReleaseDate: $('cfgApkReleaseDate') ? Sec.cleanUserInputText($('cfgApkReleaseDate').value, 32) : '',
-      apkMinAndroid: $('cfgApkMinAndroid') ? Sec.cleanUserInputText($('cfgApkMinAndroid').value, 40) : 'Android 7.0 (API 24)+',
-      apkChangelog: $('cfgApkChangelog') ? Sec.cleanUserInputText($('cfgApkChangelog').value, 300) : '',
-      apkSha256: $('cfgApkSha256') ? $('cfgApkSha256').value.trim() : '',
+      apkReleaseDate: Sec.cleanUserInputText($('cfgApkReleaseDate').value, 32),
+      apkMinAndroid: Sec.cleanUserInputText($('cfgApkMinAndroid').value, 40),
+      apkChangelog: Sec.cleanUserInputText($('cfgApkChangelog').value, 300),
+      apkSha256: $('cfgApkSha256').value.trim(),
       noticeText: Sec.cleanUserInputText($('cfgNotice').value, 120),
       accentColor: Sec.safeHexColor($('cfgAccent').value, '#1ed760'),
       showApkStrip: $('cfgShowApkStrip').checked,
-      showCommunityShelf: $('cfgShowCommunityShelf') ? $('cfgShowCommunityShelf').checked : false,
-      showSearchChips: $('cfgShowSearchChips') ? $('cfgShowSearchChips').checked : false,
-      showAddSongInSearch: $('cfgShowAddSongInSearch') ? $('cfgShowAddSongInSearch').checked : false,
-      showSearchCount: $('cfgShowSearchCount') ? $('cfgShowSearchCount').checked : false,
+      showCommunityShelf: $('cfgShowCommunityShelf').checked,
+      showSearchChips: $('cfgShowSearchChips').checked,
+      showAddSongInSearch: $('cfgShowAddSongInSearch').checked,
+      showSearchCount: $('cfgShowSearchCount').checked,
       manualDownloads: $('cfgManualDownloads').value.trim(),
       promoBanner: {
         enabled: $('cfgPromoEnabled').checked,
@@ -644,7 +1125,7 @@
       },
       sectionOrder: sectionOrderState.map((s) => {
         if (s.id === 'apk_strip') return { ...s, visible: $('cfgShowApkStrip').checked };
-        if (s.id === 'community_songs' && $('cfgShowCommunityShelf')) return { ...s, visible: $('cfgShowCommunityShelf').checked };
+        if (s.id === 'community_songs') return { ...s, visible: $('cfgShowCommunityShelf').checked };
         return s;
       }),
       socialLinks: {
@@ -667,7 +1148,7 @@
       });
       const data = await res.json();
       setStatus(
-        res.ok ? 'All layout, banner & social link changes are now LIVE on Website & APK!' : (data.error || 'Update failed.'),
+        res.ok ? 'All APK release, layout, banner & social settings are now LIVE!' : (data.error || 'Update failed.'),
         res.ok ? 'success' : 'error'
       );
       if (res.ok) await loadAdminData();
@@ -675,7 +1156,7 @@
   }
 
   async function deleteMemberByEmail(email) {
-    if (!adminSessionToken || !window.confirm(`Delete member ${email}?`)) return;
+    if (!adminSessionToken || !window.confirm(`Delete member ${email}? This anonymizes their submissions per DPDP Act.`)) return;
     const res = await fetch(`${API_BASE}/api/admin/users/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
@@ -692,6 +1173,15 @@
       body: JSON.stringify({ deviceKey })
     });
     if (res.ok) { setStatus('Guest 30-minute timer reset successfully.', 'success'); await loadAdminData(); }
+  }
+
+  async function clearErrorLogs() {
+    if (!adminSessionToken || !window.confirm('Clear all application error logs from D1?')) return;
+    const res = await fetch(`${API_BASE}/api/admin/errors/clear`, {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminSessionToken }
+    });
+    if (res.ok) { setStatus('Error logs cleared.', 'success'); await loadAdminData(); }
   }
 
   async function exportUsersCsv() {
@@ -737,17 +1227,17 @@
     try {
       const parsed = stripSensitiveFields(JSON.parse(await file.text()));
       const cfg = parsed.config || parsed;
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v4.2.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.3.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
-    if ($('cfgApkReleaseDate')) $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
-    if ($('cfgApkMinAndroid')) $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
-    if ($('cfgApkChangelog')) $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
-    if ($('cfgApkSha256')) $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
+      $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
+      $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
+      $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
+      $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
       $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
       $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
       if (Array.isArray(cfg.sectionOrder)) { sectionOrderState = cfg.sectionOrder; renderSectionOrderList(); }
-      setStatus('Backup loaded into form. Go to Banners & Layout tab and click Save.', 'success');
+      setStatus('Backup loaded into Settings form. Review and click Save All Settings Live.', 'success');
     } catch {
       setStatus('Invalid JSON backup file.', 'error');
     }
@@ -759,9 +1249,13 @@
       fetch(`${API_BASE}/api/admin/logout`, { method: 'POST', headers: { 'X-Admin-Token': adminSessionToken } }).catch(() => {});
     }
     adminSessionToken = null;
+    currentAdmin = null;
     pendingChallengeId = null;
     cachedUsers = [];
     songsState = [];
+    catalogState = [];
+    dmcaState = [];
+    adminUsersState = [];
     $('dashboardCard').classList.add('hidden');
     $('loginCard').classList.remove('hidden');
     $('step2Form').classList.add('hidden');
@@ -775,18 +1269,48 @@
     $('configForm').addEventListener('submit', saveConfig);
     $('admAddSongForm').addEventListener('submit', handleAdminAddSong);
     $('admQuickSearchForm').addEventListener('submit', handleAdminQuickSearch);
+    $('admCatalogForm').addEventListener('submit', handleCatalogFormSubmit);
+    $('btnCancelCatEdit').addEventListener('click', resetCatalogForm);
+    $('admRoleForm').addEventListener('submit', handleAddAdminRole);
+    $('admEditSongForm').addEventListener('submit', saveEditSongModal);
+    $('btnCloseEditSong').addEventListener('click', () => $('admEditSongModal').classList.add('hidden'));
     $('btnSaveSongOrder').addEventListener('click', saveSongOrder);
     $('btnExportUsersCsv').addEventListener('click', exportUsersCsv);
     $('btnExportBackup').addEventListener('click', exportSanitizedBackup);
     $('restoreFileInput').addEventListener('change', restoreSanitizedBackup);
     $('btnRefreshAdmin').addEventListener('click', loadAdminData);
+    $('btnClearErrorLogs').addEventListener('click', clearErrorLogs);
     $('btnResetAllGuests').addEventListener('click', () => {
       if (window.confirm('Reset 30-minute timer for all guest devices?')) resetGuestDevice('ALL');
     });
     $('btnLogout').addEventListener('click', logout);
 
+    $('admUserSearchInput').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const filtered = q
+        ? cachedUsers.filter((u) => `${u.name} ${u.mobile} ${u.email}`.toLowerCase().includes(q))
+        : cachedUsers;
+      renderUsersTable(filtered);
+    });
+
     document.querySelectorAll('.adm-tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchAdminTab(btn.dataset.admtab));
+    });
+
+    document.querySelectorAll('[data-modfilter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        activeModFilter = chip.dataset.modfilter || 'all';
+        document.querySelectorAll('[data-modfilter]').forEach((c) => c.classList.toggle('active', c === chip));
+        renderSongsManagerList();
+      });
+    });
+
+    document.querySelectorAll('[data-catfilter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        activeCatFilter = chip.dataset.catfilter || 'all';
+        document.querySelectorAll('[data-catfilter]').forEach((c) => c.classList.toggle('active', c === chip));
+        renderCatalogManagerList();
+      });
     });
   });
 })();

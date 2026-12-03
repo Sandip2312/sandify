@@ -2541,3 +2541,45 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   .sp-skel-bone, .sp-now-sheet, .sp-action-sheet { animation: none !important; }
   .sp-cat-tile, .sp-card, .sp-play-fab { transition: none !important; }
 }
+
+
+/* ============================================================================
+ * Phase 5: Admin Management System (RBAC, KPI Grid, Health Monitor, Two-Col)
+ * ============================================================================ */
+.adm-wide { max-width: 1120px; }
+.adm-role-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.adm-role-badge {
+  background: rgba(30, 215, 96, 0.18);
+  color: var(--accent);
+  border: 1px solid rgba(30, 215, 96, 0.45);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.adm-health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.adm-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.adm-flex-1 { flex: 1; min-width: 200px; }
+.adm-search-sm { max-width: 300px; }
+.adm-val-danger { color: var(--danger); }
+.adm-val-warn { color: var(--warn); }
+
+@media (max-width: 900px) {
+  .adm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-two-col { grid-template-columns: 1fr; }
+}

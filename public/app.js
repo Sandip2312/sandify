@@ -92,7 +92,8 @@
     charts: [],
     focus: [],
     pinnedSongs: [],
-    communitySongs: []
+    communitySongs: [],
+    managedCategories: []
   };
   let spotifyOAuthToken = '';
   let spotifyRefreshToken = '';
@@ -148,7 +149,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.2.0',
+    appVersion: 'v5.3.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -679,7 +680,8 @@
         charts: Array.isArray(data.charts) ? data.charts : [],
         focus: (data.focus || []).map(sanitizeTrack),
         pinnedSongs: (data.pinnedSongs || []).map(sanitizeTrack),
-        communitySongs: (data.communitySongs || []).map(sanitizeTrack)
+        communitySongs: (data.communitySongs || []).map(sanitizeTrack),
+        managedCategories: Array.isArray(data.managedCategories) ? data.managedCategories : []
       };
       homeFeedState = 'ready';
       if (!explicitCategory) writeLocalJson(LS_HOME_FEED_CACHE, homeFeed);
@@ -1036,7 +1038,10 @@
     const quick = $('searchQuickChips');
     if (grid) {
       grid.textContent = '';
-      SANDIFY_CATEGORIES.forEach((cat) => {
+      const customCats = (homeFeed.managedCategories || []).map((mc) => ({
+        id: mc.id, label: mc.label, sub: mc.sub || 'Curated Category', query: mc.query || mc.label, cls: 'cat-hindi', isCustom: true
+      }));
+      [...SANDIFY_CATEGORIES, ...customCats].forEach((cat) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `sp-cat-tile ${cat.cls}${activeHomeFilter === cat.id ? ' active' : ''}`;
@@ -1087,7 +1092,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.2.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.3.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -2616,7 +2621,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.2.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.3.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
