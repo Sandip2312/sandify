@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v4-7';
+const CACHE_NAME = 'sandify-shell-v4-8';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -61,10 +61,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (isForbiddenToCache(event.request, url)) return;
 
-  // Network-first so every future web/APK update appears immediately;
-  // ignoreSearch: true ensures /?source=apk works seamlessly in Airplane Mode!
+  // Network-First with cache: 'no-store' guarantees EVERY future edit auto-updates
+  // immediately on all already-installed APKs with ZERO reinstall!
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();

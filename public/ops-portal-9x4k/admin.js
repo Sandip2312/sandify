@@ -138,7 +138,12 @@
     $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
     $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
     $('cfgManualDownloads').value = '';
-    $('cfgShowApkStrip').checked = cfg.showApkStrip !== false;
+    $('cfgShowApkStrip').checked = Boolean(cfg.showApkStrip);
+    if ($('cfgShowCommunityShelf')) $('cfgShowCommunityShelf').checked = Boolean(cfg.showCommunityShelf);
+    if ($('cfgShowSearchChips')) $('cfgShowSearchChips').checked = Boolean(cfg.showSearchChips);
+    if ($('cfgShowAddSongInSearch')) $('cfgShowAddSongInSearch').checked = Boolean(cfg.showAddSongInSearch);
+    if ($('cfgShowSearchCount')) $('cfgShowSearchCount').checked = Boolean(cfg.showSearchCount);
+    if ($('cfgEnableYtBgAudio')) $('cfgEnableYtBgAudio').checked = cfg.enableYtBackgroundAudio !== false;
 
     const promo = cfg.promoBanner || {};
     $('cfgPromoEnabled').checked = Boolean(promo.enabled);
@@ -538,6 +543,11 @@
       noticeText: Sec.cleanUserInputText($('cfgNotice').value, 120),
       accentColor: Sec.safeHexColor($('cfgAccent').value, '#1ed760'),
       showApkStrip: $('cfgShowApkStrip').checked,
+      showCommunityShelf: $('cfgShowCommunityShelf') ? $('cfgShowCommunityShelf').checked : false,
+      showSearchChips: $('cfgShowSearchChips') ? $('cfgShowSearchChips').checked : false,
+      showAddSongInSearch: $('cfgShowAddSongInSearch') ? $('cfgShowAddSongInSearch').checked : false,
+      showSearchCount: $('cfgShowSearchCount') ? $('cfgShowSearchCount').checked : false,
+      enableYtBackgroundAudio: $('cfgEnableYtBgAudio') ? $('cfgEnableYtBgAudio').checked : true,
       manualDownloads: $('cfgManualDownloads').value.trim(),
       promoBanner: {
         enabled: $('cfgPromoEnabled').checked,
@@ -547,7 +557,11 @@
         linkUrl: Sec.safeUrl($('cfgPromoLink').value),
         imageUrl: Sec.safeUrl($('cfgPromoImg').value)
       },
-      sectionOrder: sectionOrderState,
+      sectionOrder: sectionOrderState.map((s) => {
+        if (s.id === 'apk_strip') return { ...s, visible: $('cfgShowApkStrip').checked };
+        if (s.id === 'community_songs' && $('cfgShowCommunityShelf')) return { ...s, visible: $('cfgShowCommunityShelf').checked };
+        return s;
+      }),
       socialLinks: {
         youtube: Sec.safeUrl($('cfgYoutube').value),
         instagram: Sec.safeUrl($('cfgInstagram').value),

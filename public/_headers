@@ -30,3 +30,24 @@
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
   Cache-Control: no-store, no-cache, must-revalidate, private
+
+/index.html
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/app.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/styles.css
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/sw.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/security.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/offline-db.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0

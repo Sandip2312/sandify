@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.7.0",
+    "softwareVersion": "4.8.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -121,14 +121,14 @@
           </div>
 
           <!-- Section: Official APK & Live Real-Time Counter Strip -->
-          <div class="sp-apk-strip" id="apkBannerStrip" data-secid="apk_strip">
+          <div class="sp-apk-strip hidden" id="apkBannerStrip" data-secid="apk_strip">
             <div class="sp-apk-info">
               <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
               <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
               <div class="sp-apk-stats">
                 <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
                 <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.7.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.8.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -307,21 +307,21 @@
         </footer>
       </section>
 
-      <!-- VIEW 2: SEARCH -->
+      <!-- VIEW 2: SEARCH (Clean Spotify-Grade Search UI — Extra Controls Toggleable in Admin) -->
       <section id="viewSearch" class="hidden">
-        <div class="sp-panel-card">
+        <div class="sp-panel-card sp-search-card">
           <form id="mobileSearchForm" class="sp-form-row" autocomplete="off">
-            <input type="text" id="mobileSearchInput" class="sp-input" maxlength="100" placeholder="Search songs, artists, albums, Bhojpuri, Punjabi..." aria-label="Search music" />
+            <input type="text" id="mobileSearchInput" class="sp-input" maxlength="100" placeholder="What do you want to play?" aria-label="Search music" />
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
-          <div class="sp-search-chips" role="tablist" aria-label="Search Source">
+          <div class="sp-search-chips hidden" id="searchSourceChips" role="tablist" aria-label="Search Source">
             <button type="button" class="sp-chip active" data-searchsrc="all">All Songs (HD + YouTube)</button>
             <button type="button" class="sp-chip" data-searchsrc="hd">HD Audio (Offline)</button>
             <button type="button" class="sp-chip" data-searchsrc="youtube">YouTube (All Songs)</button>
           </div>
-          <div class="status-msg" id="searchStatusMsg">Search any song across HD Audio &amp; YouTube — practically every song is playable!</div>
+          <div class="status-msg hidden" id="searchStatusMsg"></div>
         </div>
-        <div class="sp-addsong-cta">
+        <div class="sp-addsong-cta hidden" id="searchAddSongCta">
           <div>
             <strong>Can't find a song?</strong> Paste its YouTube, Spotify, or music link to add it instantly to Sandify for everyone!
           </div>
@@ -356,10 +356,11 @@
       <section id="viewLibrary" class="hidden">
         <div class="sp-section-head">
           <h2>Your Library</h2>
-          <div class="sp-apk-btns">
+          <div class="sp-apk-btns sp-lib-mob-actions">
             <button type="button" class="btn btn-primary" id="btnLoginMobLib">Login / Sign Up</button>
             <button type="button" class="btn btn-secondary" id="btnCreatePlMob">+ Playlist</button>
             <button type="button" class="btn btn-secondary" id="btnImportPlMob">Spotify</button>
+            <button type="button" class="btn btn-secondary" id="btnAddSongMobLib">+ Add Song</button>
           </div>
         </div>
         <div class="sp-track-table" id="mobileLibraryList"></div>
@@ -953,6 +954,7 @@
 
   <!-- HIDDEN AUDIO ENGINE (CORS enabled for 300% Web Audio Boost) -->
   <audio id="audioEngine" crossorigin="anonymous" preload="none"></audio>
+  <audio id="ytKeepAliveAudio" loop playsinline preload="none"></audio>
 
   <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="/security.js" defer></script>

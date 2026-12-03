@@ -109,6 +109,8 @@
   let allowRealExit = false;
   let userPausedAudio = true;
   let activeYtDirectTrackId = '';
+  let activeYtEmbedPlaying = false;
+  let silentKeepAliveUrl = '';
   let lastTasteSignature = '';
   let liveCoverPool = [];
   const autoThumbMemo = new Map();
@@ -133,12 +135,17 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.7.0',
+    appVersion: 'v4.8.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
     accentColor: '#1ed760',
-    showApkStrip: true,
+    showApkStrip: false,
+    showCommunityShelf: false,
+    showSearchChips: false,
+    showAddSongInSearch: false,
+    showSearchCount: false,
+    enableYtBackgroundAudio: true,
     promoBanner: { enabled: false, title: '', subtitle: '', buttonText: 'Open', linkUrl: '', imageUrl: '' },
     sectionOrder: [],
     socialLinks: {},
@@ -755,12 +762,13 @@
       if (pins.length) renderTrackCarousel($('shelfPinnedSongs'), pins);
     }
 
-    // 9. Community Added Songs (Auto-Live for ALL Users!)
+    // 9. Community Added Songs (Hidden by default; controllable live from Admin Panel!)
     const commSec = $('sectionCommunitySongs');
     if (commSec) {
       const comms = homeFeed.communitySongs || [];
-      commSec.classList.toggle('hidden', !comms.length || isSectionHiddenByAdmin('community_songs'));
-      if (comms.length) renderTrackCarousel($('shelfCommunitySongs'), comms);
+      const showComm = Boolean(publicConfig.showCommunityShelf && !isSectionHiddenByAdmin('community_songs') && comms.length);
+      commSec.classList.toggle('hidden', !showComm);
+      if (showComm) renderTrackCarousel($('shelfCommunitySongs'), comms);
     }
   }
 
@@ -1328,10 +1336,15 @@
       .finally(() => clearTimeout(tid));
   }
 
-  // Fast 3-second race: tries BOTH user's residential phone IP (Piped/Invidious) AND Sandify Worker!
-  // Returns a direct <audio> stream URL for 100% Screen-Off background playback, or '' to fallback to YT Dock.
-  async function resolveYouTubeBackgroundAudioUrl(videoId) {
+  // v4.8: YouTube Screen-Off Background Audio Resolver (3-Layer Race):
+  //   1. Worker /api/yt-audio-info (UA-matched InnerTube/Piped/Invidious + strict exact HD audio)
+  //   2. Client-IP Piped/Invidious routed through CORS-safe /api/yt-proxy (NEVER blocked by crossorigin!)
+  //   3. If YT video still blocks direct audio, falls back to YT Dock WITH silent WAV keep-alive + postMessage resume!
+  async function resolveYouTubeBackgroundAudioUrl(track) {
+    const videoId = track && track.youtubeId;
     if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return '';
+    if (publicConfig.enableYtBackgroundAudio === false) return '';
+
     const pickAudio = (arr) => {
       if (!Array.isArray(arr) || !arr.length) return '';
       const valid = arr.filter((s) => s && typeof s.url === 'string' && s.url.startsWith('https://') && String(s.mimeType || s.type || '').toLowerCase().startsWith('audio/'));
@@ -1340,24 +1353,25 @@
       return (mp4[0] || valid[0]).url;
     };
 
+    const probeUrl = `${API_BASE}/api/yt-audio-info?id=${encodeURIComponent(videoId)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}`;
     const attempts = [
-      // 1. Sandify Worker probe (<3s)
-      fetchJsonFast(`${API_BASE}/api/yt-audio-info?id=${encodeURIComponent(videoId)}`, 3000)
-        .then((d) => (d && d.ok ? `${API_BASE}/api/yt-audio?id=${encodeURIComponent(videoId)}` : Promise.reject(new Error('no_worker')))),
-      // 2. Client-IP CORS Piped instances (uses customer's phone IP -> avoids datacenter bot blocks!)
+      // 1. Worker UA-matched stream OR exact HD audio match (<3.2s)
+      fetchJsonFast(probeUrl, 3200)
+        .then((d) => (d && d.ok && d.proxyUrl ? `${API_BASE}${d.proxyUrl}` : Promise.reject(new Error('no_worker')))),
+      // 2. Client-IP Piped -> proxied through /api/yt-proxy so CORS/WebAudio NEVER fails!
       ...['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de'].map((host) =>
-        fetchJsonFast(`${host}/streams/${encodeURIComponent(videoId)}`, 2800)
+        fetchJsonFast(`${host}/streams/${encodeURIComponent(videoId)}`, 3000)
           .then((d) => {
             const u = pickAudio(d && d.audioStreams);
-            return u ? u : Promise.reject(new Error('no_piped'));
+            return u ? `${API_BASE}/api/yt-proxy?url=${encodeURIComponent(u)}` : Promise.reject(new Error('no_piped'));
           })
       ),
-      // 3. Client-IP CORS Invidious instances
+      // 3. Client-IP Invidious -> proxied through /api/yt-proxy!
       ...['https://inv.nadeko.net', 'https://invidious.nerdvpn.de'].map((host) =>
-        fetchJsonFast(`${host}/api/v1/videos/${encodeURIComponent(videoId)}?fields=adaptiveFormats`, 2800)
+        fetchJsonFast(`${host}/api/v1/videos/${encodeURIComponent(videoId)}?fields=adaptiveFormats`, 3000)
           .then((d) => {
             const u = pickAudio(d && d.adaptiveFormats);
-            return u ? u : Promise.reject(new Error('no_inv'));
+            return u ? `${API_BASE}/api/yt-proxy?url=${encodeURIComponent(u)}` : Promise.reject(new Error('no_inv'));
           })
       )
     ];
@@ -1369,6 +1383,74 @@
     }
   }
 
+  // Generate an ultra-lightweight 1-second silent PCM WAV Blob in RAM to keep Android WebView
+  // audio focus + MediaSession awake when the power button turns the screen off during YT embed playback!
+  function getSilentKeepAliveBlobUrl() {
+    if (silentKeepAliveUrl) return silentKeepAliveUrl;
+    const sampleRate = 8000;
+    const numSamples = sampleRate;
+    const buf = new ArrayBuffer(44 + numSamples);
+    const view = new DataView(buf);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate, true);
+    view.setUint16(32, 1, true);
+    view.setUint16(34, 8, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples, true);
+    new Uint8Array(buf, 44).fill(128); // 8-bit unsigned silence = 0x80
+    silentKeepAliveUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    return silentKeepAliveUrl;
+  }
+
+  function startYtSilentKeepAlive(track) {
+    const ka = $('ytKeepAliveAudio');
+    if (!ka) return;
+    try {
+      if (!ka.src) ka.src = getSilentKeepAliveBlobUrl();
+      ka.volume = 0.01;
+      ka.play().catch(() => {});
+      if (track) updateMediaSession(track);
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
+    } catch { /* ignore */ }
+  }
+
+  function stopYtSilentKeepAlive() {
+    const ka = $('ytKeepAliveAudio');
+    if (!ka) return;
+    try { ka.pause(); } catch { /* ignore */ }
+  }
+
+  function sendYtIframeCommand(funcName) {
+    const frame = $('ytEmbedFrame');
+    if (!frame || !frame.contentWindow) return;
+    try {
+      frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: funcName, args: '' }), '*');
+    } catch { /* ignore */ }
+  }
+
+  function keepYouTubeEmbedAliveOnScreenOff() {
+    if (!activeYtEmbedPlaying || userPausedAudio) return;
+    const ka = $('ytKeepAliveAudio');
+    if (ka && ka.paused) ka.play().catch(() => {});
+    // Counteract YouTube embed auto-pause when phone power button turns screen off
+    [120, 500, 1200, 2500].forEach((delay) => {
+      setTimeout(() => {
+        if (activeYtEmbedPlaying && !userPausedAudio) {
+          sendYtIframeCommand('playVideo');
+        }
+      }, delay);
+    });
+  }
 
   async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '') {
     if (!tracks[index]) return;
@@ -1442,7 +1524,7 @@
         if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
           $('playerArtist').textContent = `${track.artist} • Loading audio...`;
           if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • Loading background audio...`;
-          const bgYtUrl = await resolveYouTubeBackgroundAudioUrl(track.youtubeId);
+          const bgYtUrl = await resolveYouTubeBackgroundAudioUrl(track);
           // Ignore stale attempt if user switched songs during the <3s probe
           if (myAttempt !== playAttemptSeq) return;
           if (bgYtUrl) {
@@ -1533,7 +1615,7 @@
 
   function updatePlayerButtons() {
     const audio = $('audioEngine');
-    const isPaused = audio.paused;
+    const isPaused = activeYtEmbedPlaying ? userPausedAudio : audio.paused;
     $('btnPlayPause').textContent = isPaused ? '\u25B6' : '\u23F8';
 
     // Update big white Spotify Play/Pause SVG path
@@ -1583,10 +1665,12 @@
       navigator.mediaSession.playbackState = (audio && !audio.paused) ? 'playing' : 'paused';
       navigator.mediaSession.setActionHandler('play', () => {
         userPausedAudio = false;
+        if (activeYtEmbedPlaying) { sendYtIframeCommand('playVideo'); startYtSilentKeepAlive(currentTrack); updatePlayerButtons(); return; }
         if (audio && audio.src) audio.play().catch(() => {});
       });
       navigator.mediaSession.setActionHandler('pause', () => {
         userPausedAudio = true;
+        if (activeYtEmbedPlaying) { sendYtIframeCommand('pauseVideo'); stopYtSilentKeepAlive(); updatePlayerButtons(); return; }
         if (audio) audio.pause();
       });
       navigator.mediaSession.setActionHandler('previoustrack', () => playStep(-1));
@@ -2042,16 +2126,23 @@
 
     lastSearchQuery = q;
     await Sec.locks.run('search-music', async () => {
-      statusEl.textContent = `Searching "${q}" across ${activeSearchSource === 'youtube' ? 'YouTube' : activeSearchSource === 'hd' ? 'HD Audio' : 'HD Audio + YouTube'}...`;
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = `Searching "${q}"...`;
       try {
-        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=25&source=${encodeURIComponent(activeSearchSource)}`);
+        const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
+        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=25&source=${encodeURIComponent(srcParam)}`);
         const data = await res.json();
         const tracks = (data.tracks || []).map(sanitizeTrack);
         renderTrackRowsInto($('searchResultsList'), tracks, false, false);
-        statusEl.textContent = tracks.length
-          ? `Found ${tracks.length} songs for "${q}".`
-          : `No songs found for "${q}". Try switching to "YouTube (All Songs)" or click "+ Add Missing Song".`;
+        if (tracks.length) {
+          statusEl.textContent = `Found ${tracks.length} songs for "${q}".`;
+          statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
+        } else {
+          statusEl.classList.remove('hidden');
+          statusEl.textContent = `No songs found for "${q}". Tap Library -> + Add Song to add it.`;
+        }
       } catch {
+        statusEl.classList.remove('hidden');
         statusEl.textContent = 'Search failed. Check your connection.';
       }
     });
@@ -2220,12 +2311,17 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.7.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.8.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
         accentColor: Sec.safeHexColor(data.accentColor, '#1ed760'),
-        showApkStrip: data.showApkStrip !== false,
+        showApkStrip: Boolean(data.showApkStrip),
+        showCommunityShelf: Boolean(data.showCommunityShelf),
+        showSearchChips: Boolean(data.showSearchChips),
+        showAddSongInSearch: Boolean(data.showAddSongInSearch),
+        showSearchCount: Boolean(data.showSearchCount),
+        enableYtBackgroundAudio: data.enableYtBackgroundAudio !== false,
         promoBanner: data.promoBanner || { enabled: false },
         sectionOrder: Array.isArray(data.sectionOrder) ? data.sectionOrder : [],
         socialLinks: data.socialLinks || {},
@@ -2301,11 +2397,26 @@
   }
 
   function applyAdminLayoutAndBanners() {
-    // 1. Show/Hide APK strip
+    // 1. Show/Hide APK strip & Search/Community Admin Controls
     const apkStrip = $('apkBannerStrip');
     if (apkStrip) {
       const shouldHide = inAndroidApk || !publicConfig.showApkStrip || isSectionHiddenByAdmin('apk_strip');
       apkStrip.classList.toggle('hidden', shouldHide);
+    }
+    const commSec = $('sectionCommunitySongs');
+    if (commSec) {
+      const comms = homeFeed.communitySongs || [];
+      const showComm = Boolean(publicConfig.showCommunityShelf && !isSectionHiddenByAdmin('community_songs') && comms.length);
+      commSec.classList.toggle('hidden', !showComm);
+    }
+    if ($('searchSourceChips')) {
+      $('searchSourceChips').classList.toggle('hidden', !publicConfig.showSearchChips);
+    }
+    if ($('searchAddSongCta')) {
+      $('searchAddSongCta').classList.toggle('hidden', !publicConfig.showAddSongInSearch);
+    }
+    if ($('searchStatusMsg') && !publicConfig.showSearchCount && $('searchResultsList') && $('searchResultsList').children.length > 0) {
+      $('searchStatusMsg').classList.add('hidden');
     }
 
     // 2. Apply Custom Promo Banner
@@ -2373,15 +2484,21 @@
     const dock = $('ytPlayerDock');
     const frame = $('ytEmbedFrame');
     if (!dock || !frame || !track.youtubeId) return;
+    activeYtEmbedPlaying = true;
+    userPausedAudio = false;
     $('ytDockTitle').textContent = `${track.title} — ${track.artist}`;
     dock.classList.remove('minimized');
     if ($('btnToggleYtMin')) $('btnToggleYtMin').textContent = 'Hide Video';
-    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0&playsinline=1`;
+    const originParam = encodeURIComponent(window.location.origin);
+    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${originParam}`;
     dock.classList.remove('hidden');
-    $('playerArtist').textContent = `${track.artist} • YouTube Exact Audio`;
+    $('playerArtist').textContent = `${track.artist} • YouTube Audio`;
+    startYtSilentKeepAlive(track);
   }
 
   function closeYouTubeAudioDock() {
+    activeYtEmbedPlaying = false;
+    stopYtSilentKeepAlive();
     const dock = $('ytPlayerDock');
     const frame = $('ytEmbedFrame');
     if (frame) frame.src = 'about:blank';
@@ -3198,7 +3315,21 @@
       if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
         audio.play().catch(() => {});
       }
+      // Keep YouTube embed song running when phone power button turns screen off!
+      if (activeYtEmbedPlaying && !userPausedAudio) {
+        keepYouTubeEmbedAliveOnScreenOff();
+      }
+    } else if (document.visibilityState === 'visible') {
+      // Silent background auto-update check every time customer re-opens the APK!
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then((reg) => { if (reg) reg.update().catch(() => {}); }).catch(() => {});
+      }
+      applyAdminLayoutAndBanners();
+    loadPublicConfig();
     }
+  });
+  window.addEventListener('blur', () => {
+    if (activeYtEmbedPlaying && !userPausedAudio) keepYouTubeEmbedAliveOnScreenOff();
   });
 
   document.addEventListener('DOMContentLoaded', async () => {
@@ -3289,6 +3420,20 @@
     $('btnClearOfflineOnly').addEventListener('click', async () => { await OffDB.clearAllOffline(); await refreshOfflineCacheState(); showToast('Offline downloads cleared.'); });
 
     const togglePlay = () => {
+      if (activeYtEmbedPlaying) {
+        if (!checkGuestCanPlay(true)) return;
+        if (userPausedAudio) {
+          userPausedAudio = false;
+          sendYtIframeCommand('playVideo');
+          startYtSilentKeepAlive(currentTrack);
+        } else {
+          userPausedAudio = true;
+          sendYtIframeCommand('pauseVideo');
+          stopYtSilentKeepAlive();
+        }
+        updatePlayerButtons();
+        return;
+      }
       if (!audio.src) return;
       if (!checkGuestCanPlay(true)) return;
       ensureWebAudioBooster();
@@ -3426,6 +3571,7 @@
     if ($('btnOpenAddSongSearch')) $('btnOpenAddSongSearch').addEventListener('click', openAddSongModal);
     if ($('btnOpenAddSongSidebar')) $('btnOpenAddSongSidebar').addEventListener('click', openAddSongModal);
     if ($('btnOpenAddSongHome')) $('btnOpenAddSongHome').addEventListener('click', openAddSongModal);
+    if ($('btnAddSongMobLib')) $('btnAddSongMobLib').addEventListener('click', openAddSongModal);
     if ($('btnCloseAddSong')) $('btnCloseAddSong').addEventListener('click', () => $('addSongModal').classList.add('hidden'));
     if ($('addSongForm')) $('addSongForm').addEventListener('submit', handleAddMissingSongSubmit);
     if ($('btnCloseYtDock')) $('btnCloseYtDock').addEventListener('click', closeYouTubeAudioDock);
@@ -3534,6 +3680,7 @@
     syncGuestDeviceWithServer(0);
     renderRecentsShelf();
     refreshOfflineCacheState();
+    applyAdminLayoutAndBanners();
     loadPublicConfig();
     loadDynamicHomeFeed();
     restoreSpotifyOAuthSession();
