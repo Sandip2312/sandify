@@ -149,7 +149,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.3.0',
+    appVersion: 'v5.4.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -1092,7 +1092,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.3.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.4.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -2621,7 +2621,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.3.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.4.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
@@ -3145,6 +3145,12 @@
     const text = isJam
       ? `Join my Sandify Jam & listen to "${track.title}" by ${track.artist}:`
       : `Listen to "${track.title}" by ${track.artist} free on Sandify:`;
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.shareText === 'function') {
+      try {
+        window.SandifyAndroid.shareText(track.title, `${text} ${shareUrl}`);
+        return;
+      } catch { /* fallback */ }
+    }
     if (navigator.share) {
       try {
         await navigator.share({ title: track.title, text, url: shareUrl });
@@ -3571,6 +3577,50 @@
 
   window.sandifyHandleBack = () => handleSmartBackPress(false);
 
+  // Phase 6 Native Android Hook: Pause automatically when headphones / Bluetooth disconnect
+  window.sandifyOnAudioBecomingNoisy = () => {
+    const audio = $('audioEngine');
+    if (activeYtEmbedPlaying && !userPausedAudio) {
+      userPausedAudio = true;
+      sendYtIframeCommand('pauseVideo');
+      updatePlayerButtons();
+      showToast('Audio device disconnected — playback paused.');
+      return;
+    }
+    if (audio && !audio.paused) {
+      userPausedAudio = true;
+      audio.pause();
+      updatePlayerButtons();
+      showToast('Audio device disconnected — playback paused.');
+    }
+  };
+
+  // Phase 6 Native Android Hook: Instant ConnectivityManager network status callback
+  window.sandifyOnNativeNetworkChange = (isOnline) => {
+    const badge = $('offlineStatusBadge');
+    if (isOnline) {
+      if (badge) badge.classList.add('hidden');
+      syncGuestDeviceWithServer(0);
+      if (!homeFeed.popularAlbums.length) loadDynamicHomeFeed();
+      showToast('Back online!');
+    } else {
+      if (badge) badge.classList.remove('hidden');
+      showToast('Offline Mode — Saved offline & local audio remain available.');
+    }
+  };
+
+  function enrichDeviceLabelFromNativeBridge() {
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.getAppInfo === 'function') {
+      try {
+        const info = JSON.parse(window.SandifyAndroid.getAppInfo() || '{}');
+        if (info && info.versionName) {
+          deviceType = `Android APK v${Sec.cleanUserInputText(String(info.versionName), 16)}`;
+          updateDeviceBadgeUi();
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
   window.addEventListener('popstate', () => {
     if (allowRealExit) return;
     handleSmartBackPress(true);
@@ -3643,6 +3693,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const audio = $('audioEngine');
     detectDeviceEnvironment();
+    enrichDeviceLabelFromNativeBridge();
 
     const savedBoost = readLocalJson(LS_BOOST_PREF, { pct: 100, bass: false });
     bassBoostEnabled = Boolean(savedBoost && savedBoost.bass);

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v5-3';
+const CACHE_NAME = 'sandify-shell-v5-4';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',

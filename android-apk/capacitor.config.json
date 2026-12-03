@@ -5,16 +5,20 @@
   "server": {
     "url": "https://sandify-sandip2312.pages.dev/?source=apk",
     "cleartext": false,
+    "errorPath": "offline-fallback.html",
     "allowNavigation": [
       "sandify-sandip2312.pages.dev",
       "sandify-api.sandip2312.workers.dev",
       "accounts.google.com",
       "accounts.spotify.com",
+      "www.youtube.com",
       "www.youtube-nocookie.com"
     ]
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#000000"
+    "backgroundColor": "#000000",
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
   }
 }
