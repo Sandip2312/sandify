@@ -35,11 +35,15 @@
     'lh3.googleusercontent.com',
     'i.ytimg.com',
     'img.youtube.com',
-    'yt3.ggpht.com'
+    'yt3.ggpht.com',
+    'audius.co',
+    'usercontent.jamendo.com'
   ];
   const ALLOWED_AUDIO_HOSTS = [
     'saavncdn.com',
     'cdnsrv.jio.com',
+    'audius.co',
+    'jamendo.com',
     new URL(API_BASE).hostname
   ];
 
@@ -108,9 +112,8 @@
   let lastSearchQuery = '';
   let allowRealExit = false;
   let userPausedAudio = true;
-  let activeYtDirectTrackId = '';
   let activeYtEmbedPlaying = false;
-  let silentKeepAliveUrl = '';
+  let localSessionTracks = [];
   let lastTasteSignature = '';
   let liveCoverPool = [];
   const autoThumbMemo = new Map();
@@ -135,7 +138,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.8.0',
+    appVersion: 'v5.0.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -145,7 +148,6 @@
     showSearchChips: false,
     showAddSongInSearch: false,
     showSearchCount: false,
-    enableYtBackgroundAudio: true,
     promoBanner: { enabled: false, title: '', subtitle: '', buttonText: 'Open', linkUrl: '', imageUrl: '' },
     sectionOrder: [],
     socialLinks: {},
@@ -197,12 +199,15 @@
       title: Sec.cleanUserInputText(raw.title || 'Unknown Track', 120),
       artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
       cover: getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png',
-      audioUrl: Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
+      audioUrl: raw.source === 'local' ? String(raw.audioUrl || '') : Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
       youtubeId: Sec.cleanUserInputText(raw.youtubeId || '', 20),
+      youtubeUrl: Sec.safeUrl(raw.youtubeUrl || '', ['www.youtube.com', 'youtube.com', 'youtu.be']),
+      spotifyUrl: Sec.safeUrl(raw.spotifyUrl || '', ['open.spotify.com']),
+      externalUrl: Sec.safeUrl(raw.externalUrl || '', ['audius.co', 'www.jamendo.com', 'open.spotify.com', 'www.youtube.com']),
       sourcePlatform: Sec.cleanUserInputText(raw.sourcePlatform || '', 30),
       language: Sec.cleanUserInputText(raw.language || '', 24).toLowerCase(),
       year: Number(raw.year) || 0,
-      source: ['spotify', 'youtube', 'community'].includes(raw.source) ? raw.source : 'stream'
+      source: ['spotify', 'youtube', 'community', 'licensed_direct', 'local'].includes(raw.source) ? raw.source : 'stream'
     };
   }
 
@@ -955,20 +960,21 @@
     await Sec.locks.run(`offline-${track.id}`, async () => {
       showToast(`Saving "${track.title}" for offline playback...`);
       try {
-        let fetchUrl = '';
-        if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId) && !track.audioUrl) {
-          fetchUrl = `${API_BASE}/api/yt-audio?id=${encodeURIComponent(track.youtubeId)}`;
-        } else {
-          let audioUrl = track.audioUrl;
-          if (!audioUrl) audioUrl = await resolveTrackAudioIfNeeded(track);
-          if (!audioUrl && track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
-            fetchUrl = `${API_BASE}/api/yt-audio?id=${encodeURIComponent(track.youtubeId)}`;
-          } else {
-            const safeAudio = Sec.safeUrl(audioUrl, ALLOWED_AUDIO_HOSTS);
-            if (!safeAudio) throw new Error('Audio link unavailable.');
-            fetchUrl = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(safeAudio)}`;
-          }
+        if (track.source === 'local') {
+          showToast('Local device files are already stored on your device!');
+          return;
         }
+        if (track.youtubeId || track.source === 'youtube') {
+          showToast('YouTube videos cannot be downloaded offline per YouTube Terms.');
+          return;
+        }
+        if (track.source === 'spotify' && !track.audioUrl) {
+          showToast('Spotify tracks cannot be downloaded. Use Open in Spotify or save permitted audio tracks.');
+          return;
+        }
+        const safeAudio = Sec.safeUrl(track.audioUrl || '', ALLOWED_AUDIO_HOSTS);
+        if (!safeAudio) throw new Error('Offline download is only supported for permitted direct audio tracks.');
+        const fetchUrl = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(safeAudio)}`;
         const res = await fetch(fetchUrl);
         if (!res.ok) throw new Error('Offline download failed.');
         const audioBlob = await res.blob();
@@ -1071,7 +1077,9 @@
   setInterval(() => {
     if (isLifetimeUnlocked()) return;
     const audio = $('audioEngine');
-    if (!audio || audio.paused || audio.ended || !audio.currentSrc) return;
+    const playingDirect = Boolean(audio && !audio.paused && !audio.ended && audio.currentSrc);
+    const playingYt = Boolean(activeYtEmbedPlaying && !userPausedAudio && document.visibilityState === 'visible');
+    if (!playingDirect && !playingYt) return;
     const nextLocal = getEffectiveGuestUsedSec() + 1;
     saveLocalGuestSecToday(nextLocal);
     unsyncedDeltaSec += 1;
@@ -1079,7 +1087,8 @@
     if (unsyncedDeltaSec >= 15 || nextLocal >= GUEST_DAILY_LIMIT_SEC) syncGuestDeviceWithServer();
     if (nextLocal >= GUEST_DAILY_LIMIT_SEC) {
       serverDeviceLocked = true;
-      audio.pause();
+      if (audio) audio.pause();
+      closeYouTubeAudioDock();
       openAuthModal(
         `Your 30-minute daily guest limit on this device (${deviceType}) has ended. Sign in or create a free account for unlimited listening.`,
         'signup'
@@ -1318,118 +1327,7 @@
   }
 
 
-  let ytWatchdogTimer = null;
-  let playAttemptSeq = 0;
-
-  function clearYtWatchdog() {
-    if (ytWatchdogTimer) {
-      clearTimeout(ytWatchdogTimer);
-      ytWatchdogTimer = null;
-    }
-  }
-
-  function fetchJsonFast(url, ms = 2800) {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), ms);
-    return fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http'))))
-      .finally(() => clearTimeout(tid));
-  }
-
-  // v4.8: YouTube Screen-Off Background Audio Resolver (3-Layer Race):
-  //   1. Worker /api/yt-audio-info (UA-matched InnerTube/Piped/Invidious + strict exact HD audio)
-  //   2. Client-IP Piped/Invidious routed through CORS-safe /api/yt-proxy (NEVER blocked by crossorigin!)
-  //   3. If YT video still blocks direct audio, falls back to YT Dock WITH silent WAV keep-alive + postMessage resume!
-  async function resolveYouTubeBackgroundAudioUrl(track) {
-    const videoId = track && track.youtubeId;
-    if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return '';
-    if (publicConfig.enableYtBackgroundAudio === false) return '';
-
-    const pickAudio = (arr) => {
-      if (!Array.isArray(arr) || !arr.length) return '';
-      const valid = arr.filter((s) => s && typeof s.url === 'string' && s.url.startsWith('https://') && String(s.mimeType || s.type || '').toLowerCase().startsWith('audio/'));
-      if (!valid.length) return '';
-      const mp4 = valid.filter((s) => String(s.mimeType || s.type || '').toLowerCase().includes('mp4')).sort((a, b) => (Number(b.bitrate || 0) - Number(a.bitrate || 0)));
-      return (mp4[0] || valid[0]).url;
-    };
-
-    const probeUrl = `${API_BASE}/api/yt-audio-info?id=${encodeURIComponent(videoId)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}`;
-    const attempts = [
-      // 1. Worker UA-matched stream OR exact HD audio match (<3.2s)
-      fetchJsonFast(probeUrl, 3200)
-        .then((d) => (d && d.ok && d.proxyUrl ? `${API_BASE}${d.proxyUrl}` : Promise.reject(new Error('no_worker')))),
-      // 2. Client-IP Piped -> proxied through /api/yt-proxy so CORS/WebAudio NEVER fails!
-      ...['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de'].map((host) =>
-        fetchJsonFast(`${host}/streams/${encodeURIComponent(videoId)}`, 3000)
-          .then((d) => {
-            const u = pickAudio(d && d.audioStreams);
-            return u ? `${API_BASE}/api/yt-proxy?url=${encodeURIComponent(u)}` : Promise.reject(new Error('no_piped'));
-          })
-      ),
-      // 3. Client-IP Invidious -> proxied through /api/yt-proxy!
-      ...['https://inv.nadeko.net', 'https://invidious.nerdvpn.de'].map((host) =>
-        fetchJsonFast(`${host}/api/v1/videos/${encodeURIComponent(videoId)}?fields=adaptiveFormats`, 3000)
-          .then((d) => {
-            const u = pickAudio(d && d.adaptiveFormats);
-            return u ? `${API_BASE}/api/yt-proxy?url=${encodeURIComponent(u)}` : Promise.reject(new Error('no_inv'));
-          })
-      )
-    ];
-
-    try {
-      return await Promise.any(attempts);
-    } catch {
-      return '';
-    }
-  }
-
-  // Generate an ultra-lightweight 1-second silent PCM WAV Blob in RAM to keep Android WebView
-  // audio focus + MediaSession awake when the power button turns the screen off during YT embed playback!
-  function getSilentKeepAliveBlobUrl() {
-    if (silentKeepAliveUrl) return silentKeepAliveUrl;
-    const sampleRate = 8000;
-    const numSamples = sampleRate;
-    const buf = new ArrayBuffer(44 + numSamples);
-    const view = new DataView(buf);
-    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + numSamples, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate, true);
-    view.setUint16(32, 1, true);
-    view.setUint16(34, 8, true);
-    writeStr(36, 'data');
-    view.setUint32(40, numSamples, true);
-    new Uint8Array(buf, 44).fill(128); // 8-bit unsigned silence = 0x80
-    silentKeepAliveUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-    return silentKeepAliveUrl;
-  }
-
-  function startYtSilentKeepAlive(track) {
-    const ka = $('ytKeepAliveAudio');
-    if (!ka) return;
-    try {
-      if (!ka.src) ka.src = getSilentKeepAliveBlobUrl();
-      ka.volume = 0.01;
-      ka.play().catch(() => {});
-      if (track) updateMediaSession(track);
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = 'playing';
-      }
-    } catch { /* ignore */ }
-  }
-
-  function stopYtSilentKeepAlive() {
-    const ka = $('ytKeepAliveAudio');
-    if (!ka) return;
-    try { ka.pause(); } catch { /* ignore */ }
-  }
-
+  // Compliant official YouTube IFrame command helper (foreground user controls only)
   function sendYtIframeCommand(funcName) {
     const frame = $('ytEmbedFrame');
     if (!frame || !frame.contentWindow) return;
@@ -1438,18 +1336,46 @@
     } catch { /* ignore */ }
   }
 
-  function keepYouTubeEmbedAliveOnScreenOff() {
-    if (!activeYtEmbedPlaying || userPausedAudio) return;
-    const ka = $('ytKeepAliveAudio');
-    if (ka && ka.paused) ka.play().catch(() => {});
-    // Counteract YouTube embed auto-pause when phone power button turns screen off
-    [120, 500, 1200, 2500].forEach((delay) => {
-      setTimeout(() => {
-        if (activeYtEmbedPlaying && !userPausedAudio) {
-          sendYtIframeCommand('playVideo');
-        }
-      }, delay);
+  // Local Device Audio Player (100% legal background playback, EQ, offline & lock-screen ready!)
+  function handleLocalFilesSelected(e) {
+    const files = Array.from((e.target && e.target.files) || []);
+    if (!files.length) return;
+    const added = [];
+    files.forEach((file, idx) => {
+      if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name)) return;
+      const objUrl = URL.createObjectURL(file);
+      const cleanName = Sec.cleanUserInputText(file.name.replace(/\.[^.]+$/, ''), 110) || `Local Track ${idx + 1}`;
+      added.push({
+        id: `local_${Date.now()}_${idx}`,
+        title: cleanName,
+        artist: 'Local Device Audio',
+        cover: '/icons/icon-192.png',
+        audioUrl: objUrl,
+        youtubeId: '',
+        sourcePlatform: 'local',
+        source: 'local'
+      });
     });
+    if (!added.length) {
+      showToast('Please select valid audio files (.mp3, .m4a, .wav, .ogg, .flac).');
+      e.target.value = '';
+      return;
+    }
+    localSessionTracks = added.concat(localSessionTracks);
+    renderLocalFilesList();
+    showToast(`Loaded ${added.length} local audio file(s) for background playback!`);
+    playFromQueue(localSessionTracks, 0, true, 'Local Device Audio', true);
+    e.target.value = '';
+  }
+
+  function renderLocalFilesList() {
+    const sec = $('localFilesSection');
+    const host = $('localFilesTrackList');
+    if (!sec || !host) return;
+    sec.classList.toggle('hidden', !localSessionTracks.length);
+    if (localSessionTracks.length) {
+      renderTrackRowsInto(host, localSessionTracks, true, false, 100);
+    }
   }
 
   async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '') {
@@ -1517,64 +1443,35 @@
         $('playerArtist').textContent = `${track.artist} • Matching audio...`;
         streamUrl = await resolveTrackAudioIfNeeded(track);
       }
-      clearYtWatchdog();
-      const myAttempt = ++playAttemptSeq;
-      const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
-      if (!verifiedDirect) {
-        if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
-          $('playerArtist').textContent = `${track.artist} • Loading audio...`;
-          if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • Loading background audio...`;
-          const bgYtUrl = await resolveYouTubeBackgroundAudioUrl(track);
-          // Ignore stale attempt if user switched songs during the <3s probe
-          if (myAttempt !== playAttemptSeq) return;
-          if (bgYtUrl) {
-            playableSrc = bgYtUrl;
-            activeYtDirectTrackId = track.id;
-            $('playerArtist').textContent = `${track.artist} • Background Audio`;
-            if ($('sheetArtist')) $('sheetArtist').textContent = track.artist;
-          } else {
-            // Instant guaranteed fallback to YouTube Player Dock (NEVER stays stuck at 0:00!)
-            activeYtDirectTrackId = '';
+      if (track.source === 'local' && track.audioUrl && track.audioUrl.startsWith('blob:')) {
+        playableSrc = track.audioUrl;
+        $('playerArtist').textContent = `${track.artist} • Local File`;
+      } else {
+        const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
+        if (!verifiedDirect) {
+          if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
+            // Compliant official visible YouTube IFrame Player (foreground playback, branding & controls preserved)
             if (!audio.paused) audio.pause();
             audio.removeAttribute('src');
-            if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • YouTube Player`;
+            if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • Official YouTube Player`;
             openYouTubeAudioDock(track);
             saveToHistory(track);
             recordPlayForTasteAndAutoPlaylist(track);
             updatePlayerButtons();
             return;
           }
-        } else {
-          $('playerArtist').textContent = `${track.artist} • Audio unavailable`;
+          $('playerArtist').textContent = track.spotifyUrl ? `${track.artist} • Open in Spotify` : `${track.artist} • Stream unavailable`;
+          showToast(track.spotifyUrl ? 'Tap "Spotify" badge to open this track directly in Spotify.' : 'Playable audio unavailable for this track.');
           return;
         }
-      } else {
-        activeYtDirectTrackId = '';
         playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
         $('playerArtist').textContent = track.artist;
       }
-    } else {
-      clearYtWatchdog();
-      ++playAttemptSeq;
-      activeYtDirectTrackId = '';
     }
 
     closeYouTubeAudioDock();
     userPausedAudio = false;
     audio.src = playableSrc;
-    // Safety Watchdog for YT direct streams: if audio stalls at 0:00 for 4.5s, auto-switch to YT Player Dock!
-    if (activeYtDirectTrackId === track.id && track.youtubeId) {
-      const watchId = track.id;
-      ytWatchdogTimer = setTimeout(() => {
-        if (currentTrack && currentTrack.id === watchId && activeYtDirectTrackId === watchId && audio.currentTime < 0.2 && audio.readyState < 2) {
-          activeYtDirectTrackId = '';
-          if (!audio.paused) audio.pause();
-          audio.removeAttribute('src');
-          openYouTubeAudioDock(currentTrack);
-          updatePlayerButtons();
-        }
-      }, 4500);
-    }
     try {
       if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
       await audio.play();
@@ -1665,12 +1562,12 @@
       navigator.mediaSession.playbackState = (audio && !audio.paused) ? 'playing' : 'paused';
       navigator.mediaSession.setActionHandler('play', () => {
         userPausedAudio = false;
-        if (activeYtEmbedPlaying) { sendYtIframeCommand('playVideo'); startYtSilentKeepAlive(currentTrack); updatePlayerButtons(); return; }
+        if (activeYtEmbedPlaying) { sendYtIframeCommand('playVideo'); updatePlayerButtons(); return; }
         if (audio && audio.src) audio.play().catch(() => {});
       });
       navigator.mediaSession.setActionHandler('pause', () => {
         userPausedAudio = true;
-        if (activeYtEmbedPlaying) { sendYtIframeCommand('pauseVideo'); stopYtSilentKeepAlive(); updatePlayerButtons(); return; }
+        if (activeYtEmbedPlaying) { sendYtIframeCommand('pauseVideo'); updatePlayerButtons(); return; }
         if (audio) audio.pause();
       });
       navigator.mediaSession.setActionHandler('previoustrack', () => playStep(-1));
@@ -1704,8 +1601,8 @@
   // --------------------------------------------------------------------------
   // 5. DETAIL VIEW, LIBRARY, SEARCH & SPOTIFY IMPORT
   // --------------------------------------------------------------------------
-  function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete }) {
-    currentDetailState = { id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete };
+  function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl = '' }) {
+    currentDetailState = { id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl };
     switchView('playlist');
 
     const coverBox = $('detailCoverBox');
@@ -1732,6 +1629,11 @@
       $('btnDetailRemoveMode').textContent = 'Remove Songs';
       $('btnDetailRemoveMode').classList.remove('btn-danger');
       $('btnDetailRemoveMode').classList.add('btn-secondary');
+    }
+    if ($('btnDetailOpenSpotify')) {
+      const safeSpPl = Sec.safeUrl(currentDetailState.playlistUrl || '', ['open.spotify.com']);
+      $('btnDetailOpenSpotify').classList.toggle('hidden', !safeSpPl);
+      if (safeSpPl) $('btnDetailOpenSpotify').href = safeSpPl;
     }
     $('btnDetailDeletePl').classList.toggle('hidden', !canDelete);
     renderDetailTrackList(tracks);
@@ -1904,12 +1806,32 @@
 
       const btns = document.createElement('div');
       btns.className = 'sp-track-btns';
-      const isYtOnly = Boolean(track.youtubeId && !track.audioUrl);
-      if (isYtOnly) {
-        const ytBadge = document.createElement('span');
-        ytBadge.className = 'sp-badge-yt';
-        ytBadge.textContent = 'YT';
-        btns.appendChild(ytBadge);
+      if (track.source === 'local') {
+        const locBadge = document.createElement('span');
+        locBadge.className = 'sp-badge-local';
+        locBadge.textContent = 'Local';
+        btns.appendChild(locBadge);
+      } else if (track.youtubeId && !track.audioUrl) {
+        const ytLink = document.createElement('a');
+        ytLink.className = 'sp-badge-yt';
+        ytLink.href = track.youtubeUrl || `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeId)}`;
+        ytLink.target = '_blank';
+        ytLink.rel = 'noopener noreferrer';
+        ytLink.textContent = 'YouTube';
+        ytLink.title = 'Watch on YouTube';
+        ytLink.addEventListener('click', (ev) => ev.stopPropagation());
+        btns.appendChild(ytLink);
+      }
+      if (track.spotifyUrl) {
+        const spLink = document.createElement('a');
+        spLink.className = 'sp-badge-sp';
+        spLink.href = track.spotifyUrl;
+        spLink.target = '_blank';
+        spLink.rel = 'noopener noreferrer';
+        spLink.textContent = 'Spotify ↗';
+        spLink.title = 'Open in Spotify';
+        spLink.addEventListener('click', (ev) => ev.stopPropagation());
+        btns.appendChild(spLink);
       }
       if (isSavedOff) {
         const badge = document.createElement('span');
@@ -2078,7 +2000,8 @@
             glyph: pl.name.charAt(0).toUpperCase(),
             coverUrl: pl.tracks[0]?.cover || '',
             tracks: pl.tracks,
-            canDelete: true
+            canDelete: true,
+            playlistUrl: pl.playlistUrl || ''
           })
         ));
       });
@@ -2139,7 +2062,7 @@
           statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
         } else {
           statusEl.classList.remove('hidden');
-          statusEl.textContent = `No songs found for "${q}". Tap Library -> + Add Song to add it.`;
+          statusEl.textContent = data.notice || `No songs found for "${q}".`;
         }
       } catch {
         statusEl.classList.remove('hidden');
@@ -2176,7 +2099,7 @@
     await Sec.locks.run('spotify-import', async () => {
       $('btnSpotifyImport').disabled = true;
       statusEl.className = 'status-msg';
-      statusEl.textContent = 'Fetching all songs from Spotify (supports 1000+ songs)...';
+      statusEl.textContent = 'Fetching playlist metadata via Official Spotify Web API...';
       try {
         await ensureFreshSpotifyOAuthToken();
         const res = await fetch(`${API_BASE}/api/spotify-playlist`, {
@@ -2185,14 +2108,22 @@
           body: JSON.stringify({ playlistUrl: safeSpotify, spotifyUserToken: spotifyOAuthToken })
         });
         const data = await res.json();
+        if (data.spotifyExpired) {
+          spotifyOAuthToken = '';
+          localStorage.removeItem(LS_SPOTIFY_OAUTH);
+          updateSpotifyConnectUi();
+          statusEl.className = 'status-msg error';
+          statusEl.textContent = data.error || 'Spotify session expired. Please click Connect Spotify Account again.';
+          return;
+        }
         if (res.status === 401 || data.requireLogin) {
           statusEl.className = 'status-msg error';
           statusEl.textContent = data.error || 'Please sign in to continue.';
-          openAuthModal('Please sign in to your Sandify account to fetch Spotify playlists.', 'login');
+          openAuthModal('Please sign in to your Sandify account to import Spotify playlists.', 'login');
           return;
         }
         if (!res.ok || !Array.isArray(data.tracks) || !data.tracks.length) {
-          throw new Error(data.error || 'Unable to fetch playlist. Make sure it is set to Public on Spotify.');
+          throw new Error(data.error || 'Unable to fetch playlist via Spotify API.');
         }
 
         const sanitized = data.tracks.map((t) => sanitizeTrack({ ...t, source: 'spotify', audioUrl: '' }));
@@ -2200,6 +2131,7 @@
           id: 'sp_' + Date.now(),
           name: cleanName || Sec.cleanUserInputText(data.playlistName || 'Spotify Playlist', 60),
           source: 'spotify',
+          playlistUrl: Sec.safeUrl(data.playlistUrl || safeSpotify, ['open.spotify.com']),
           importedAt: todayKeyIST(),
           tracks: sanitized
         };
@@ -2210,14 +2142,15 @@
         renderLibraryAll();
         statusEl.className = 'status-msg success';
         statusEl.textContent = data.partialLimit
-          ? `Imported ${sanitized.length} songs (${data.engineUsed || 'embed'}). To load all 150+ / 1,500+ songs, tap "Connect Spotify (150+ Songs)" above (ensure your email is in Spotify Dashboard -> User Management) or upload Exportify CSV below.`
-          : `Imported "${plObj.name}" (${sanitized.length} tracks via ${data.engineUsed || 'Spotify API'})!`;
-        showToast(`Imported "${plObj.name}" (${sanitized.length} songs)!`);
+          ? `Imported ${sanitized.length} of ${data.totalTracks} tracks via Official Spotify Web API. For larger playlists, you can also import a CSV file below.`
+          : `Imported "${plObj.name}" (${sanitized.length} tracks via Official Spotify Web API).`;
+        showToast(`Imported "${plObj.name}" (${sanitized.length} tracks)!`);
         openStaticPlaylistView({
-          id: plObj.id, type: 'SPOTIFY IMPORTED PLAYLIST', title: plObj.name,
-          desc: `Imported on ${plObj.importedAt}`, gradClass: 'thumb-import',
+          id: plObj.id, type: 'IMPORTED FROM SPOTIFY', title: plObj.name,
+          desc: `Imported on ${plObj.importedAt} • Attribution: Spotify`, gradClass: 'thumb-import',
           glyph: plObj.name.charAt(0).toUpperCase(),
-          coverUrl: sanitized[0]?.cover || '', tracks: sanitized, canDelete: true
+          coverUrl: sanitized[0]?.cover || '', tracks: sanitized, canDelete: true,
+          playlistUrl: plObj.playlistUrl
         });
       } catch (err) {
         statusEl.className = 'status-msg error';
@@ -2311,7 +2244,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.8.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.0.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -2321,13 +2254,13 @@
         showSearchChips: Boolean(data.showSearchChips),
         showAddSongInSearch: Boolean(data.showAddSongInSearch),
         showSearchCount: Boolean(data.showSearchCount),
-        enableYtBackgroundAudio: data.enableYtBackgroundAudio !== false,
         promoBanner: data.promoBanner || { enabled: false },
         sectionOrder: Array.isArray(data.sectionOrder) ? data.sectionOrder : [],
         socialLinks: data.socialLinks || {},
         googleClientId: Sec.cleanUserInputText(data.googleClientId || '', 140)
       };
       document.documentElement.style.setProperty('--accent', publicConfig.accentColor);
+      if ($('apkStatsRow')) $('apkStatsRow').classList.remove('hidden');
       $('liveDownloadsCount').textContent = publicConfig.totalDownloads.toLocaleString('en-IN');
       $('liveUsersCount').textContent = publicConfig.totalUsers.toLocaleString('en-IN');
       $('apkVersionBadge').textContent = publicConfig.appVersion;
@@ -2487,18 +2420,16 @@
     activeYtEmbedPlaying = true;
     userPausedAudio = false;
     $('ytDockTitle').textContent = `${track.title} — ${track.artist}`;
-    dock.classList.remove('minimized');
-    if ($('btnToggleYtMin')) $('btnToggleYtMin').textContent = 'Hide Video';
+    const ytUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeId)}`;
+    if ($('ytWatchLink')) $('ytWatchLink').href = ytUrl;
     const originParam = encodeURIComponent(window.location.origin);
-    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${originParam}`;
+    frame.src = `https://www.youtube.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${originParam}`;
     dock.classList.remove('hidden');
-    $('playerArtist').textContent = `${track.artist} • YouTube Audio`;
-    startYtSilentKeepAlive(track);
+    $('playerArtist').textContent = `${track.artist} • Official YouTube`;
   }
 
   function closeYouTubeAudioDock() {
     activeYtEmbedPlaying = false;
-    stopYtSilentKeepAlive();
     const dock = $('ytPlayerDock');
     const frame = $('ytEmbedFrame');
     if (frame) frame.src = 'about:blank';
@@ -2525,45 +2456,47 @@
     const rawUrl = $('addSongUrlInput').value.trim();
     const title = Sec.cleanUserInputText($('addSongTitleInput').value, 120);
     const artist = Sec.cleanUserInputText($('addSongArtistInput').value, 100);
+    const ownershipConfirmed = Boolean($('addSongOwnershipCheck') && $('addSongOwnershipCheck').checked);
     if (!rawUrl.startsWith('https://')) {
       statusEl.className = 'status-msg error';
-      statusEl.textContent = 'Please paste a valid https:// YouTube, Spotify, or music URL.';
+      statusEl.textContent = 'Please paste a valid https:// official YouTube or licensed audio URL.';
       return;
     }
 
     await Sec.locks.run('submit-missing-song', async () => {
       $('btnSubmitMissingSong').disabled = true;
       statusEl.className = 'status-msg';
-      statusEl.textContent = 'Fetching song info & publishing live to Website & APK...';
+      statusEl.textContent = 'Submitting to Sandify moderation queue...';
       try {
         const res = await fetch(`${API_BASE}/api/songs/submit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-User-Token': member.token },
-          body: JSON.stringify({ url: rawUrl, title, artist })
+          body: JSON.stringify({ url: rawUrl, title, artist, ownershipConfirmed })
         });
         const data = await res.json();
         if (res.status === 401 || data.requireLogin) {
-          openAuthModal('Sign in to add missing songs.', 'login');
+          openAuthModal('Sign in to submit music.', 'login');
           return;
         }
-        if (!res.ok || !data.track) throw new Error(data.error || 'Could not add song.');
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not submit song.');
 
-        const addedTrack = sanitizeTrack(data.track);
         $('addSongUrlInput').value = '';
         $('addSongTitleInput').value = '';
         $('addSongArtistInput').value = '';
+        if ($('addSongOwnershipCheck')) $('addSongOwnershipCheck').checked = false;
         statusEl.className = 'status-msg success';
-        statusEl.textContent = data.alreadyExists
-          ? `"${addedTrack.title}" is already live on Sandify! Playing now...`
-          : `Published! "${addedTrack.title}" is now live in Search & Home for everyone!`;
-        showToast(`Live on Sandify: "${addedTrack.title}"!`);
 
-        // Refresh Home shelves & start playing the newly added track immediately!
-        loadDynamicHomeFeed();
-        setTimeout(() => {
-          $('addSongModal').classList.add('hidden');
-          playFromQueue([addedTrack], 0, false);
-        }, 700);
+        if (data.moderationStatus === 'pending') {
+          statusEl.textContent = data.message || 'Submitted for moderation review! It will appear publicly once approved by Admin.';
+          showToast('Submitted for Admin moderation review!');
+        } else if (data.track) {
+          const addedTrack = sanitizeTrack(data.track);
+          statusEl.textContent = `"${addedTrack.title}" is already approved on Sandify!`;
+          setTimeout(() => {
+            $('addSongModal').classList.add('hidden');
+            playFromQueue([addedTrack], 0, false);
+          }, 700);
+        }
       } catch (err) {
         statusEl.className = 'status-msg error';
         statusEl.textContent = Sec.cleanUserInputText(err.message || 'Failed to publish song.', 160);
@@ -2573,10 +2506,10 @@
     });
   }
 
-  // Spotify 1-Click OAuth Connect (Breaks 100-song cap for 150+ & 1,500+ playlists!)
+  // Official Spotify OAuth Connect (Compliant Web API metadata import)
   async function startSpotifyOAuthConnect() {
     if (!getMember()) {
-      openAuthModal('Sign in to Sandify first, then connect Spotify to import 150+ songs.', 'signup');
+      openAuthModal('Sign in to Sandify first, then connect Spotify to import your playlists.', 'signup');
       return;
     }
     const statusEl = $('spotifyConnectStatus');
@@ -2620,7 +2553,7 @@
       return;
     }
 
-    statusEl.textContent = 'Connecting your Spotify library (unlimited songs)...';
+    statusEl.textContent = 'Connecting your Spotify account...';
     try {
       const redirectUri = `${window.location.origin}/`;
       const res = await fetch(`${API_BASE}/api/spotify-oauth/exchange`, {
@@ -2638,7 +2571,7 @@
       saveSpotifyOAuthSession();
       updateSpotifyConnectUi();
       statusEl.className = 'status-msg success';
-      statusEl.textContent = `Spotify connected! Tap any playlist below or paste any link to import all 150+ / 1,500+ songs.`;
+      statusEl.textContent = `Spotify connected! Select any playlist below or paste a Spotify playlist link to import.`;
       renderConnectedSpotifyPlaylists();
     } catch (err) {
       statusEl.className = 'status-msg error';
@@ -2735,7 +2668,7 @@
     } catch { /* keep track cover */ }
   }
 
-  // Persistent Spotify OAuth Session Helpers (so 150+ songs work even after app reload!)
+  // Persistent Spotify OAuth Session Helpers
   function saveSpotifyOAuthSession() {
     writeLocalJson(LS_SPOTIFY_OAUTH, {
       accessToken: spotifyOAuthToken,
@@ -2759,7 +2692,7 @@
   function updateSpotifyConnectUi() {
     const connected = Boolean(spotifyOAuthToken);
     if ($('btnConnectSpotifyOAuth')) {
-      $('btnConnectSpotifyOAuth').textContent = connected ? 'Spotify Connected (150+ Ready)' : 'Connect Spotify (150+ Songs)';
+      $('btnConnectSpotifyOAuth').textContent = connected ? 'Spotify Connected' : 'Connect Spotify Account';
     }
     if ($('btnDisconnectSpotify')) $('btnDisconnectSpotify').classList.toggle('hidden', !connected);
   }
@@ -3236,7 +3169,6 @@
   function confirmExitApp() {
     allowRealExit = true;
     userPausedAudio = true;
-    clearYtWatchdog();
     const audio = $('audioEngine');
     if (audio && !audio.paused) audio.pause();
     closeYouTubeAudioDock();
@@ -3315,10 +3247,7 @@
       if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
         audio.play().catch(() => {});
       }
-      // Keep YouTube embed song running when phone power button turns screen off!
-      if (activeYtEmbedPlaying && !userPausedAudio) {
-        keepYouTubeEmbedAliveOnScreenOff();
-      }
+      // Per YouTube Terms, official YouTube embeds pause cleanly when backgrounded (no keep-alive bypass).
     } else if (document.visibilityState === 'visible') {
       // Silent background auto-update check every time customer re-opens the APK!
       if ('serviceWorker' in navigator) {
@@ -3328,9 +3257,7 @@
     loadPublicConfig();
     }
   });
-  window.addEventListener('blur', () => {
-    if (activeYtEmbedPlaying && !userPausedAudio) keepYouTubeEmbedAliveOnScreenOff();
-  });
+
 
   document.addEventListener('DOMContentLoaded', async () => {
     const audio = $('audioEngine');
@@ -3392,6 +3319,7 @@
     $('mobileSearchForm').addEventListener('submit', (e) => { e.preventDefault(); executeSearch($('mobileSearchInput').value); });
     $('spotifyForm').addEventListener('submit', handleSpotifyImport);
     $('csvPlaylistInput').addEventListener('change', handleCsvPlaylistUpload);
+    if ($('localAudioFileInput')) $('localAudioFileInput').addEventListener('change', handleLocalFilesSelected);
 
     const openCreateModal = () => $('createPlModal').classList.remove('hidden');
     $('btnOpenCreatePlaylist').addEventListener('click', openCreateModal);
@@ -3425,11 +3353,9 @@
         if (userPausedAudio) {
           userPausedAudio = false;
           sendYtIframeCommand('playVideo');
-          startYtSilentKeepAlive(currentTrack);
         } else {
           userPausedAudio = true;
           sendYtIframeCommand('pauseVideo');
-          stopYtSilentKeepAlive();
         }
         updatePlayerButtons();
         return;
@@ -3465,7 +3391,6 @@
     $('btnPlayerOffline').addEventListener('click', () => currentTrack && saveTrackForOffline(currentTrack));
     $('btnSheetOffline').addEventListener('click', () => currentTrack && saveTrackForOffline(currentTrack));
 
-    audio.addEventListener('playing', () => { clearYtWatchdog(); });
     audio.addEventListener('play', () => {
       userPausedAudio = false;
       checkGuestCanPlay(true);
@@ -3482,11 +3407,9 @@
       if (unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
     });
     audio.addEventListener('error', () => {
-      clearYtWatchdog();
-      if (currentTrack && activeYtDirectTrackId === currentTrack.id && currentTrack.youtubeId) {
-        activeYtDirectTrackId = '';
-        openYouTubeAudioDock(currentTrack);
-        updatePlayerButtons();
+      if (currentTrack && !activeYtEmbedPlaying) {
+        $('playerArtist').textContent = `${currentTrack.artist} • Playback error`;
+        showToast('Audio failed to load. Please try another track or check your connection.');
       }
     });
     audio.addEventListener('ended', () => {
@@ -3583,7 +3506,7 @@
       spotifyTokenExpiresAt = 0;
       spotifyOAuthPlaylists = [];
       localStorage.removeItem(LS_SPOTIFY_OAUTH);
-      $('btnConnectSpotifyOAuth').textContent = 'Connect Spotify (150+ Songs)';
+      $('btnConnectSpotifyOAuth').textContent = 'Connect Spotify Account';
       $('btnDisconnectSpotify').classList.add('hidden');
       $('spotifyMyPlaylistsList').classList.add('hidden');
       $('spotifyConnectStatus').textContent = 'Spotify disconnected.';
@@ -3651,14 +3574,7 @@
       });
     }
 
-    if ($('btnToggleYtMin')) {
-      $('btnToggleYtMin').addEventListener('click', () => {
-        const dock = $('ytPlayerDock');
-        if (!dock) return;
-        const isMin = dock.classList.toggle('minimized');
-        $('btnToggleYtMin').textContent = isMin ? 'Show Video' : 'Hide Video';
-      });
-    }
+
 
     if ($('btnExitStay')) {
       $('btnExitStay').addEventListener('click', () => {

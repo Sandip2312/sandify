@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy (DPDP Act India) — Sandify</title>
+  <title>Privacy Policy &amp; DPDP Act Notice — Sandify</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <link rel="icon" type="image/png" href="/icons/favicon.png" />
@@ -13,18 +13,47 @@
   <main class="legal-container">
     <a class="top-link" href="/">&larr; Back to Sandify</a>
     <h1>Privacy Policy &amp; DPDP Act (India) Notice</h1>
-    <p class="updated">Last updated: December 2, 2026</p>
-    <h2>1. Guest Mode (Zero Personal Data)</h2>
-    <p>You can listen to Sandify for up to 30 minutes every day without creating an account. In guest mode, we collect zero personal information.</p>
-    <h2>2. Lifetime Free Account Data (With Your Consent)</h2>
-    <p>If you choose to unlock Lifetime Free unlimited listening, we collect only your <strong>Full Name</strong>, <strong>10-digit Mobile Number</strong>, and <strong>Verified Email Address</strong> (via Google Sign-In or Email OTP) solely to activate and maintain your free Sandify membership. We never sell your data or embed third-party ad tracking pixels.</p>
-    <h2>3. Local Device Storage &amp; Your Deletion Rights</h2>
-    <p>Your playlists, liked songs, and listening history are stored locally on your device. Under the Digital Personal Data Protection (DPDP) Act, 2023 (India), you can permanently erase your local data using <strong>"Clear Local Data"</strong> and permanently delete your registered account from our database at any time using <strong>"Delete My Account"</strong> on the home page.</p>
-    <h2>4. Grievance Officer (India)</h2>
+    <p class="updated">Last updated: December 3, 2026</p>
+
+    <h2>1. Guest Mode (Minimal Device Usage Data)</h2>
+    <p>You can listen to Sandify in Guest Mode for up to 30 minutes per day (IST) without registering an account. To enforce the daily guest listening limit across sessions, Sandify generates a non-reversible device identifier hash and records daily listening seconds and device type on our Cloudflare D1 database. We do not collect your name, phone number, or email in Guest Mode.</p>
+
+    <h2>2. Registered Account Data &amp; Explicit Consent</h2>
+    <p>When you voluntarily create a free Sandify account (via direct email/password signup or Google Sign-In), we collect and process only the following personal data with your explicit consent:</p>
     <ul>
-      <li><strong>Grievance Contact:</strong> Sandip Rajput (Sandify Administrator)</li>
+      <li><strong>Full Name</strong> (display and account identification)</li>
+      <li><strong>10-digit Indian Mobile Number</strong> (account login and duplicate prevention)</li>
+      <li><strong>Email Address</strong> (account login, verification via Google Sign-In, and account support)</li>
+      <li><strong>Salted Password Hash</strong> (for direct signups; raw passwords are never stored or logged)</li>
+    </ul>
+    <p>We do not sell personal data and do not embed third-party advertising tracking pixels.</p>
+
+    <h2>3. Local Device Storage</h2>
+    <p>Your playlists, liked songs, listening history, local audio file selections, and permitted offline audio caches are stored locally on your own device (<code>localStorage</code> and <code>IndexedDB</code>). You can erase all local data at any time using <strong>Clear Local Data</strong> in the app.</p>
+
+    <h2>4. Third-Party APIs &amp; Data Processors</h2>
+    <p>Sandify integrates with the following external services, each governed by its own privacy policy:</p>
+    <ul>
+      <li><strong>YouTube API Services:</strong> Used to search and play embedded official YouTube music videos. Use of YouTube features is subject to the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>. You may revoke Google/YouTube permissions at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Security Settings</a>.</li>
+      <li><strong>Spotify Web API (Optional OAuth):</strong> Used only when you choose to connect your Spotify account to import playlist metadata. You can disconnect Spotify inside Sandify or revoke access at <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Spotify Account Apps</a>.</li>
+      <li><strong>Google Sign-In:</strong> Used on the website if you choose to register or sign in with Google.</li>
+      <li><strong>Cloudflare (Pages, Workers, D1, KV):</strong> Infrastructure hosting, database storage, and HTTPS security.</li>
+      <li><strong>Audius / Licensed Independent Audio APIs:</strong> Used to stream permitted independent music tracks.</li>
+    </ul>
+
+    <h2>5. Data Retention &amp; Self-Service Deletion Rights (DPDP Act, 2023)</h2>
+    <p>Account records are retained only while your Sandify account remains active. Under the Digital Personal Data Protection (DPDP) Act, 2023 (India), you have the right to access, correct, withdraw consent, or permanently erase your personal data:</p>
+    <ul>
+      <li>Click <strong>Delete My Account</strong> inside Sandify Account settings or the homepage privacy bar to immediately delete your account row and authentication credentials from Cloudflare D1 and anonymize any music submissions linked to your email.</li>
+      <li>Copyright/DMCA takedown notices submitted through our DMCA portal are retained only as required for legal compliance and dispute resolution.</li>
+    </ul>
+
+    <h2>6. Grievance Officer (India)</h2>
+    <ul>
+      <li><strong>Grievance Officer:</strong> Rajput Sandip Rajeshsingh (Sandify Administrator)</li>
       <li><strong>Location:</strong> Ahmedabad, Gujarat, India</li>
-      <li><strong>Email:</strong> grievance@YOUR-DOMAIN.com (replace with your official support email)</li>
+      <li><strong>Verified Email:</strong> <a href="mailto:ecomsandip@gmail.com">ecomsandip@gmail.com</a></li>
+      <li><strong>Response Target:</strong> We acknowledge privacy and data-deletion requests within 48 hours and aim to resolve them within 7 working days.</li>
     </ul>
   </main>
 </body>

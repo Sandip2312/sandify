@@ -2126,10 +2126,12 @@ body {
   z-index: 108;
   width: 310px;
 }
-.sp-yt-dock.minimized iframe {
-  height: 1px;
-  opacity: 0.01;
-  pointer-events: none;
+/* Compliant visible YouTube player dimensions (never obscured or reduced to 1px) */
+.sp-yt-dock {
+  min-width: 300px;
+}
+.sp-yt-dock iframe {
+  min-height: 180px;
 }
 .sp-yt-dock-actions {
   display: flex;
@@ -2220,3 +2222,29 @@ body {
     gap: 10px;
   }
 }
+
+
+/* Phase 2 Compliance Badges & Open-in-Spotify Attribution Link */
+.sp-badge-sp {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #000000;
+  background: #1ed760;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+.sp-badge-sp:hover { opacity: 0.9; text-decoration: none; }
+.sp-badge-local {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #041510;
+  background: #1ec8ff;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.adm-status-pending { color: #ffb84d; font-weight: 800; }
+.adm-status-approved { color: #1ed760; font-weight: 800; }
+.adm-status-rejected { color: #ff5c72; font-weight: 800; }

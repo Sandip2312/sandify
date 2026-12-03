@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Copyright &amp; DMCA Disclaimer — Sandify</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests;" />
+  <title>Copyright &amp; DMCA Takedown Policy — Sandify</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://sandify-api.sandip2312.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <link rel="icon" type="image/png" href="/icons/favicon.png" />
   <link rel="stylesheet" href="/legal.css" />
@@ -12,11 +12,50 @@
 <body>
   <main class="legal-container">
     <a class="top-link" href="/">&larr; Back to Sandify</a>
-    <h1>Copyright &amp; DMCA Disclaimer</h1>
-    <p class="updated">Last updated: December 2, 2026</p>
-    <p>Sandify respects intellectual property rights under the Indian Copyright Act and DMCA. Sandify does not store, upload, or host copyrighted audio files on its servers.</p>
-    <h2>Takedown Requests</h2>
-    <p>Copyright owners or authorized agents may send removal requests with exact track/URL details and ownership proof to <strong>dmca@YOUR-DOMAIN.com</strong>.</p>
+    <h1>Copyright &amp; DMCA Takedown Policy</h1>
+    <p class="updated">Last updated: December 3, 2026</p>
+
+    <p>Sandify respects intellectual property rights under the Indian Copyright Act, 1957 (and IT Intermediary Guidelines) and the Digital Millennium Copyright Act (DMCA). We promptly review and remove or disable access to any reported infringing listing or artist upload.</p>
+
+    <h2>1. Direct Contact for Rights Holders</h2>
+    <ul>
+      <li><strong>Designated Copyright &amp; Grievance Contact:</strong> Rajput Sandip Rajeshsingh (Sandify Administrator)</li>
+      <li><strong>Location:</strong> Ahmedabad, Gujarat, India</li>
+      <li><strong>Email:</strong> <a href="mailto:ecomsandip@gmail.com">ecomsandip@gmail.com</a></li>
+    </ul>
+
+    <h2>2. Submit a Takedown Request Online</h2>
+    <p>Rights holders or authorized agents can submit a copyright complaint directly using the form below. Every valid submission is logged in our administrative review queue with a tracking ID.</p>
+
+    <form id="dmcaForm" class="dmca-form" autocomplete="off">
+      <label for="dmcaName">Full Name / Record Label / Organization *</label>
+      <input type="text" id="dmcaName" class="dmca-input" maxlength="100" required />
+
+      <label for="dmcaEmail">Official Contact Email *</label>
+      <input type="email" id="dmcaEmail" class="dmca-input" maxlength="160" required />
+
+      <label for="dmcaSongTitle">Song Title / Artist Name *</label>
+      <input type="text" id="dmcaSongTitle" class="dmca-input" maxlength="140" required />
+
+      <label for="dmcaTargetUrl">Infringing Page or Song URL (https://...)</label>
+      <input type="url" id="dmcaTargetUrl" class="dmca-input" maxlength="500" placeholder="https://sandify-sandip2312.pages.dev/..." />
+
+      <label for="dmcaDesc">Copyright Ownership Details &amp; Proof Reference *</label>
+      <textarea id="dmcaDesc" class="dmca-input" rows="4" maxlength="800" required placeholder="Identify the copyrighted work, ISRC (if available), and your authorization to act on behalf of the rights holder."></textarea>
+
+      <label class="dmca-check">
+        <input type="checkbox" id="dmcaGoodFaith" required />
+        <span>I declare in good faith that the use of the reported material is not authorized by the copyright owner, its agent, or the law, and that the information provided above is accurate.</span>
+      </label>
+
+      <button type="submit" class="dmca-btn" id="btnSubmitDmca">Submit Takedown Notice</button>
+      <div id="dmcaStatus" class="dmca-status" role="status" aria-live="polite"></div>
+    </form>
+
+    <h2>3. Third-Party Embedded Content</h2>
+    <p>Embedded official YouTube videos are hosted and served directly by YouTube. Removing an official video from YouTube automatically disables it everywhere, and submitting a notice here also allows us to remove any Sandify community listing immediately.</p>
   </main>
+
+  <script src="/dmca.js" defer></script>
 </body>
 </html>

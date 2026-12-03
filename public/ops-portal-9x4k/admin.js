@@ -143,7 +143,6 @@
     if ($('cfgShowSearchChips')) $('cfgShowSearchChips').checked = Boolean(cfg.showSearchChips);
     if ($('cfgShowAddSongInSearch')) $('cfgShowAddSongInSearch').checked = Boolean(cfg.showAddSongInSearch);
     if ($('cfgShowSearchCount')) $('cfgShowSearchCount').checked = Boolean(cfg.showSearchCount);
-    if ($('cfgEnableYtBgAudio')) $('cfgEnableYtBgAudio').checked = cfg.enableYtBackgroundAudio !== false;
 
     const promo = cfg.promoBanner || {};
     $('cfgPromoEnabled').checked = Boolean(promo.enabled);
@@ -175,6 +174,41 @@
       });
       dlBody.appendChild(tr);
     });
+
+    // Render DMCA Takedown Claims Table
+    const dmcaBody = $('dmcaTableBody');
+    if (dmcaBody) {
+      dmcaBody.textContent = '';
+      const claims = Array.isArray(data.dmcaClaims) ? data.dmcaClaims : [];
+      if (!claims.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.textContent = 'No copyright/DMCA takedown claims recorded.';
+        tr.appendChild(td);
+        dmcaBody.appendChild(tr);
+      } else {
+        claims.forEach((cl) => {
+          const tr = document.createElement('tr');
+          [cl.id, `${cl.claimant_name} (${cl.claimant_email})`, cl.song_title || cl.target_url, String(cl.status || 'open').toUpperCase(), cl.created_at].forEach((val) => {
+            const td = document.createElement('td');
+            td.textContent = Sec.cleanUserInputText(val || '', 120);
+            tr.appendChild(td);
+          });
+          const tdAct = document.createElement('td');
+          ['reviewing', 'removed', 'dismissed'].forEach((st) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = st === 'removed' ? 'adm-mini-btn del' : 'adm-mini-btn';
+            b.textContent = st;
+            b.addEventListener('click', () => updateDmcaStatus(cl.id, st));
+            tdAct.appendChild(b);
+          });
+          tr.appendChild(tdAct);
+          dmcaBody.appendChild(tr);
+        });
+      }
+    }
 
     // Render Audit Logs
     const aBody = $('auditTableBody');
@@ -324,7 +358,8 @@
       t.textContent = `${idx + 1}. ${song.title}`;
       const s = document.createElement('div');
       s.className = 'sp-track-artist';
-      s.textContent = `${song.artist} • ${song.sourcePlatform} • by ${song.addedBy}`;
+      const modLabel = String(song.moderationStatus || 'approved').toUpperCase();
+      s.textContent = `[${modLabel}] ${song.artist} • ${song.sourcePlatform} • by ${song.addedBy}`;
       meta.append(t, s);
       left.append(img, meta);
 
@@ -375,6 +410,22 @@
       delBtn.textContent = 'Delete';
       delBtn.addEventListener('click', () => deleteSongById(song.id));
 
+      if (song.moderationStatus !== 'approved') {
+        const appBtn = document.createElement('button');
+        appBtn.type = 'button';
+        appBtn.className = 'adm-mini-btn pin-on';
+        appBtn.textContent = 'Approve';
+        appBtn.addEventListener('click', () => setSongModeration(song, 'approved'));
+        btns.appendChild(appBtn);
+      }
+      if (song.moderationStatus !== 'rejected') {
+        const rejBtn = document.createElement('button');
+        rejBtn.type = 'button';
+        rejBtn.className = 'adm-mini-btn del';
+        rejBtn.textContent = 'Reject';
+        rejBtn.addEventListener('click', () => setSongModeration(song, 'rejected'));
+        btns.appendChild(rejBtn);
+      }
       btns.append(upBtn, downBtn, pinBtn, editBtn, delBtn);
       row.append(left, btns);
       host.appendChild(row);
@@ -394,6 +445,33 @@
       setStatus(res.ok ? 'Song order saved live to Website & APK!' : (data.error || 'Reorder failed.'), res.ok ? 'success' : 'error');
       if (res.ok) await loadAdminData();
     });
+  }
+
+
+  async function setSongModeration(song, status) {
+    if (!adminSessionToken) return;
+    const res = await fetch(`${API_BASE}/api/admin/songs/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify({ id: song.id, moderationStatus: status })
+    });
+    if (res.ok) {
+      setStatus(`Song "${song.title}" marked as ${status.toUpperCase()}.`, 'success');
+      await loadAdminData();
+    }
+  }
+
+  async function updateDmcaStatus(id, status) {
+    if (!adminSessionToken) return;
+    const res = await fetch(`${API_BASE}/api/admin/dmca/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify({ id, status })
+    });
+    if (res.ok) {
+      setStatus(`DMCA claim ${id} updated to ${status.toUpperCase()}.`, 'success');
+      await loadAdminData();
+    }
   }
 
   async function toggleSongPin(song) {
@@ -547,7 +625,6 @@
       showSearchChips: $('cfgShowSearchChips') ? $('cfgShowSearchChips').checked : false,
       showAddSongInSearch: $('cfgShowAddSongInSearch') ? $('cfgShowAddSongInSearch').checked : false,
       showSearchCount: $('cfgShowSearchCount') ? $('cfgShowSearchCount').checked : false,
-      enableYtBackgroundAudio: $('cfgEnableYtBgAudio') ? $('cfgEnableYtBgAudio').checked : true,
       manualDownloads: $('cfgManualDownloads').value.trim(),
       promoBanner: {
         enabled: $('cfgPromoEnabled').checked,

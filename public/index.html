@@ -4,17 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sandify — Free Music Player, Offline Songs &amp; Official Android APK</title>
-  <meta name="description" content="Stream daily updated music on Sandify Web &amp; Android APK. Spotify-style interface, offline song downloads, taste-based auto-play, weekly Sandify auto-playlist, and 1000+ Spotify playlist import." />
+  <meta name="description" content="Stream music on Sandify Web &amp; Android App with official YouTube integration, Spotify playlist import, local audio playback, and permitted offline downloads." />
   <meta name="keywords" content="Sandify, Sandify APK download, Sandify music app, offline music player APK, import Spotify playlist" />
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com https://api.piped.private.coffee https://pipedapi.kavin.rocks https://pipedapi.adminforge.de https://inv.nadeko.net https://invidious.nerdvpn.de; media-src 'self' https: blob:; frame-src https://accounts.google.com https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com https://www.youtube.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://creatornode.audius.co https://*.audius.co https://usercontent.jamendo.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com https://discoveryprovider.audius.co https://*.audius.co https://prod-1.storage.jamendo.com blob:; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Sandify — Your Music, Your Wave (Official Android APK &amp; Web App)" />
-  <meta property="og:description" content="Spotify-style free music app with offline downloads, taste-based auto-play, and 1000+ Spotify playlist import." />
+  <meta property="og:description" content="Free music platform with official YouTube integration, Spotify playlist import, local device audio, and permitted offline downloads." />
   <meta property="og:url" content="https://sandify-sandip2312.pages.dev/" />
   <meta property="og:image" content="https://sandify-sandip2312.pages.dev/assets/sandify-og-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -34,11 +34,11 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.8.0",
+    "softwareVersion": "5.0.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
-    "description": "Free music streaming web app and Android APK with offline downloads, taste auto-play, weekly Sandify auto-playlist, and Spotify playlist import.",
+    "description": "Free music streaming web platform and Android app with official YouTube integration, Spotify playlist import, local audio playback, and permitted offline downloads.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
   }
   </script>
@@ -125,10 +125,10 @@
             <div class="sp-apk-info">
               <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
               <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
-              <div class="sp-apk-stats">
-                <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
-                <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.8.0</span>)</span>
+              <div class="sp-apk-stats hidden" id="apkStatsRow">
+                <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
+                <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.0.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -316,8 +316,8 @@
           </form>
           <div class="sp-search-chips hidden" id="searchSourceChips" role="tablist" aria-label="Search Source">
             <button type="button" class="sp-chip active" data-searchsrc="all">All Songs (HD + YouTube)</button>
-            <button type="button" class="sp-chip" data-searchsrc="hd">HD Audio (Offline)</button>
-            <button type="button" class="sp-chip" data-searchsrc="youtube">YouTube (All Songs)</button>
+            <button type="button" class="sp-chip" data-searchsrc="licensed">Licensed Direct (Offline)</button>
+            <button type="button" class="sp-chip" data-searchsrc="youtube">Official YouTube</button>
           </div>
           <div class="status-msg hidden" id="searchStatusMsg"></div>
         </div>
@@ -346,6 +346,7 @@
           <button type="button" class="btn btn-secondary" id="btnDetailShuffle">Shuffle</button>
           <button type="button" class="btn btn-secondary" id="btnDetailSaveOffline">&#8595; Save Offline</button>
           <button type="button" class="btn btn-secondary hidden" id="btnDetailRemoveMode">Remove Songs</button>
+          <a class="btn btn-secondary hidden" id="btnDetailOpenSpotify" href="#" target="_blank" rel="noopener noreferrer">Open in Spotify &#8599;</a>
           <button type="button" class="btn btn-danger hidden" id="btnDetailDeletePl">Delete Playlist</button>
         </div>
         <div class="status-msg" id="detailStatusMsg"></div>
@@ -366,27 +367,35 @@
         <div class="sp-track-table" id="mobileLibraryList"></div>
       </section>
 
-      <!-- VIEW 5: OFFLINE DOWNLOADS VIEW (Works in Airplane Mode!) -->
+      <!-- VIEW 5: OFFLINE DOWNLOADS & LOCAL DEVICE MUSIC (Background & Offline Ready!) -->
       <section id="viewOffline" class="hidden">
         <div class="sp-detail-hero">
           <div class="sp-detail-cover thumb-offline">&#8595;</div>
           <div class="sp-detail-meta">
-            <div class="sp-detail-type">SAVED ON THIS DEVICE • AIRPLANE MODE READY</div>
-            <h1 class="sp-detail-title">Offline Downloads</h1>
-            <p class="sp-detail-desc" id="offlineSummaryDesc">Songs saved offline play with zero internet connection.</p>
+            <div class="sp-detail-type">PERMITTED OFFLINE AUDIO &amp; YOUR LOCAL FILES</div>
+            <h1 class="sp-detail-title">Offline &amp; Local Music</h1>
+            <p class="sp-detail-desc" id="offlineSummaryDesc">Play permitted offline tracks or select audio files stored on your device with full background playback.</p>
           </div>
         </div>
         <div class="sp-detail-actions">
           <button type="button" class="sp-big-play" id="btnPlayAllOffline" title="Play All Offline">&#9654;</button>
+          <label class="btn btn-primary" for="localAudioFileInput">+ Play Local Files</label>
+          <input type="file" id="localAudioFileInput" class="hidden" accept="audio/*" multiple />
           <button type="button" class="btn btn-danger" id="btnClearOfflineOnly">Clear Offline Cache</button>
+        </div>
+        <div id="localFilesSection" class="hidden">
+          <div class="sp-section-head">
+            <h2>Local Device Audio (This Session)</h2>
+          </div>
+          <div class="sp-track-table" id="localFilesTrackList"></div>
         </div>
         <div class="sp-track-table" id="offlineTrackList"></div>
       </section>
 
-      <!-- VIEW 6: IMPORT SPOTIFY PLAYLIST VIEW (150+ & 1,500+ Songs Supported!) -->
+      <!-- VIEW 6: OFFICIAL SPOTIFY PLAYLIST IMPORT (Compliant Attribution & OAuth) -->
       <section id="viewImport" class="hidden">
         <div class="sp-section-head">
-          <h2>Import Spotify Playlist (Unlimited Songs)</h2>
+          <h2>Import Spotify Playlist</h2>
         </div>
         <div class="import-login-gate hidden" id="importLoginGate">
           <div>
@@ -395,14 +404,14 @@
           <button type="button" class="btn btn-primary" id="btnImportGateLogin">Login / Sign Up</button>
         </div>
 
-        <!-- Option 1 (BEST for 150+ / 1,500+ & Private Playlists): Connect Spotify OAuth -->
+        <!-- Option 1: Official Spotify OAuth Connect -->
         <div class="sp-spotify-connect-card">
-          <h3>Recommended for 150+ / 1,000+ &amp; Private Playlists</h3>
+          <h3>Connect via Official Spotify OAuth</h3>
           <p class="status-msg" id="spotifyConnectStatus">
-            Connect your Spotify account once to import all 150+ or 1,500+ songs directly with unique album art (no 100-song limit).
+            Import your Public or Private Spotify playlist metadata with full Spotify attribution and direct Open in Spotify links. Sandify never extracts or downloads Spotify audio. (Spotify API imports up to 500 tracks per request; Development Mode restrictions may apply.)
           </p>
           <div class="sp-apk-btns mt-10">
-            <button type="button" class="btn btn-primary" id="btnConnectSpotifyOAuth">Connect Spotify (150+ Songs)</button>
+            <button type="button" class="btn btn-primary" id="btnConnectSpotifyOAuth">Connect Spotify Account</button>
             <button type="button" class="btn btn-secondary hidden" id="btnDisconnectSpotify">Disconnect Spotify</button>
           </div>
           <div class="sp-oauth-pl-list hidden" id="spotifyMyPlaylistsList"></div>
@@ -411,28 +420,27 @@
         <!-- Option 2: Paste Public Playlist URL -->
         <div class="sp-panel-card">
           <div class="sp-steps-box">
-            <strong>Or paste a public playlist link:</strong>
+            <strong>Or paste a public Spotify playlist link:</strong>
             <ol>
-              <li>Open your <strong>Public</strong> playlist in Spotify.</li>
+              <li>Open a <strong>Public</strong> playlist in Spotify.</li>
               <li>Tap <strong>&hellip; &rarr; Share &rarr; Copy Link</strong>.</li>
-              <li>Paste the link below and click <strong>Fetch Playlist</strong>.</li>
+              <li>Paste the URL below and click <strong>Import Playlist</strong>.</li>
             </ol>
           </div>
           <form id="spotifyForm" class="stack" autocomplete="off">
             <input type="text" id="spotifyUrlInput" class="sp-input" maxlength="400" placeholder="Paste public Spotify playlist URL" required />
             <input type="text" id="customPlaylistName" class="sp-input" maxlength="60" placeholder="Playlist name (optional)" />
-            <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Playlist</button>
+            <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Import Playlist</button>
           </form>
           <div class="status-msg" id="spotifyStatusMsg"></div>
         </div>
 
-        <!-- Option 3: Upload Exportify CSV (Zero Limit — Supports 1,500+ Songs Instantly!) -->
+        <!-- Option 3: Upload CSV Export -->
         <div class="sp-panel-card">
-          <h3>Option 3: Import via CSV (150+ / 1,500+ &amp; Private Playlists)</h3>
+          <h3>Option 3: Import Playlist CSV (Processed Locally)</h3>
           <p class="status-msg">
-            Export any large or private playlist in 5 seconds from
-            <a href="https://exportify.net/" target="_blank" rel="noopener noreferrer" class="accent-link">exportify.net</a>
-            and upload the .csv file below (max 2 MB, processed locally).
+            Export any playlist via <a href="https://exportify.net/" target="_blank" rel="noopener noreferrer" class="accent-link">exportify.net</a>
+            and upload the .csv file below (max 2 MB, processed on your device).
           </p>
           <div class="sp-form-row mt-10">
             <input type="file" id="csvPlaylistInput" accept=".csv,text/csv" class="sp-input" />
@@ -869,36 +877,41 @@
   </div>
 
 
-  <!-- MODAL: ADD MISSING SONG (YouTube / Spotify / Other Platform -> Live Everywhere!) -->
-  <div class="modal-backdrop hidden" id="addSongModal" role="dialog" aria-modal="true" aria-label="Add Missing Song">
+  <!-- MODAL: SUBMIT OFFICIAL YOUTUBE LINK OR VERIFIED ARTIST UPLOAD (Moderated!) -->
+  <div class="modal-backdrop hidden" id="addSongModal" role="dialog" aria-modal="true" aria-label="Submit Music">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Add Missing Song</h2>
+        <h2>Submit Music / Artist Upload</h2>
         <button type="button" class="sp-act-btn" id="btnCloseAddSong">Close</button>
       </div>
       <p class="modal-sub">
-        Paste a <strong>YouTube, YouTube Music, Spotify, or direct music link</strong>. Once added, it goes live immediately on the Website, Android APK, and Search for all users!
+        Paste an <strong>official YouTube link</strong> or a <strong>direct HTTPS audio file (.mp3/.m4a) you legally own</strong>. All submissions go to our Admin Moderation Queue before appearing publicly.
       </p>
       <form id="addSongForm" class="stack" autocomplete="off">
-        <input type="url" id="addSongUrlInput" class="sp-input" maxlength="500" placeholder="Paste YouTube / Spotify / Music URL (https://...)" required />
-        <input type="text" id="addSongTitleInput" class="sp-input" maxlength="120" placeholder="Song Title (auto-detected for YouTube & Spotify)" />
+        <input type="url" id="addSongUrlInput" class="sp-input" maxlength="500" placeholder="Paste official YouTube URL or licensed audio URL (https://...)" required />
+        <input type="text" id="addSongTitleInput" class="sp-input" maxlength="120" placeholder="Song Title (auto-detected for YouTube)" />
         <input type="text" id="addSongArtistInput" class="sp-input" maxlength="100" placeholder="Artist Name (optional)" />
-        <button type="submit" class="btn btn-primary" id="btnSubmitMissingSong">Add Song &amp; Publish Live</button>
+        <label class="checkbox-row">
+          <input type="checkbox" id="addSongOwnershipCheck" />
+          <span>For direct audio files: I confirm I own the copyright or hold valid legal authorization to distribute this track on Sandify.</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="btnSubmitMissingSong">Submit for Moderation Review</button>
       </form>
       <div class="status-msg" id="addSongStatusMsg"></div>
     </div>
   </div>
 
-  <!-- YOUTUBE AUDIO EMBED DOCK (Plays Exact YouTube Songs Without Wrong-Song Mismatch!) -->
-  <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="YouTube Audio Player">
+  <!-- OFFICIAL VISIBLE YOUTUBE PLAYER (Compliant with YouTube Terms: Visible Viewport, Branding & Attribution Preserved) -->
+  <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="Official YouTube Player">
     <div class="sp-yt-dock-head">
-      <span class="sp-yt-dock-title" id="ytDockTitle">Playing YouTube Audio</span>
+      <span class="sp-badge-yt">YouTube</span>
+      <span class="sp-yt-dock-title" id="ytDockTitle">Official YouTube Player</span>
       <div class="sp-yt-dock-actions">
-        <button type="button" class="sp-act-btn" id="btnToggleYtMin">Hide Video</button>
-        <button type="button" class="sp-act-btn" id="btnCloseYtDock">Stop</button>
+        <a class="sp-act-btn" id="ytWatchLink" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">Watch on YouTube &#8599;</a>
+        <button type="button" class="sp-act-btn" id="btnCloseYtDock">Close</button>
       </div>
     </div>
-    <iframe id="ytEmbedFrame" title="YouTube Audio" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="ytEmbedFrame" title="Official YouTube Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
   </div>
 
   <!-- MODAL: EXIT APP CONFIRMATION (Yes / No Guard for Android APK & Mobile Back Button) -->
@@ -954,7 +967,6 @@
 
   <!-- HIDDEN AUDIO ENGINE (CORS enabled for 300% Web Audio Boost) -->
   <audio id="audioEngine" crossorigin="anonymous" preload="none"></audio>
-  <audio id="ytKeepAliveAudio" loop playsinline preload="none"></audio>
 
   <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="/security.js" defer></script>

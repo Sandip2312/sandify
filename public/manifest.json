@@ -1,7 +1,7 @@
 {
   "name": "Sandify \u2014 Your Music, Your Wave",
   "short_name": "Sandify",
-  "description": "Spotify-style free music streaming web app and Android APK with Offline mode, Taste Auto-Play, weekly Sandify Auto-Playlist, and 1000+ Spotify playlist import.",
+  "description": "Free music streaming web platform and Android app with official YouTube integration, Spotify playlist import, local audio playback, and permitted offline downloads.",
   "start_url": "/index.html",
   "scope": "/",
   "display": "standalone",
