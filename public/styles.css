@@ -2083,3 +2083,75 @@ body {
   .sp-track-num { width: 20px; font-size: 0.78rem; }
   .sp-act-btn { padding: 6px 9px; }
 }
+
+
+/* ============================================================================
+ * v4.4 Additions: Universal Search Source Chips, YT Badge, Collapsible YT Dock,
+ * 1-Tap Playlist Remove Mode & Exit Yes/No Confirmation Modal
+ * ============================================================================ */
+.sp-search-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.sp-badge-yt {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: #e52d27;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+}
+
+.sp-remove-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: rgba(255, 92, 114, 0.18);
+  color: #ff6b81;
+  border: 1px solid rgba(255, 92, 114, 0.55);
+}
+.sp-remove-pill:active {
+  background: #ff5c72;
+  color: #000000;
+}
+
+/* Upgraded Collapsible YouTube Audio Dock (Stays above Now Playing, never cuts audio!) */
+.sp-yt-dock {
+  z-index: 108;
+  width: 310px;
+}
+.sp-yt-dock.minimized iframe {
+  height: 1px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.sp-yt-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.sp-yt-dock-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Exit Confirmation Yes / No Modal */
+.exit-modal-backdrop {
+  z-index: 130;
+}
+.exit-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}

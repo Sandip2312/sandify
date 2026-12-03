@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com blob:; frame-src https://accounts.google.com https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.3.0",
+    "softwareVersion": "4.4.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -128,7 +128,7 @@
               <div class="sp-apk-stats">
                 <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
                 <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.3.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.4.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -314,7 +314,12 @@
             <input type="text" id="mobileSearchInput" class="sp-input" maxlength="100" placeholder="Search songs, artists, albums, Bhojpuri, Punjabi..." aria-label="Search music" />
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
-          <div class="status-msg" id="searchStatusMsg">Type any song or singer name — playing a song auto-queues similar songs matching your taste!</div>
+          <div class="sp-search-chips" role="tablist" aria-label="Search Source">
+            <button type="button" class="sp-chip active" data-searchsrc="all">All Songs (HD + YouTube)</button>
+            <button type="button" class="sp-chip" data-searchsrc="hd">HD Audio (Offline)</button>
+            <button type="button" class="sp-chip" data-searchsrc="youtube">YouTube (All Songs)</button>
+          </div>
+          <div class="status-msg" id="searchStatusMsg">Search any song across HD Audio &amp; YouTube — practically every song is playable!</div>
         </div>
         <div class="sp-addsong-cta">
           <div>
@@ -340,6 +345,7 @@
           <button type="button" class="sp-big-play" id="btnDetailPlayAll" title="Play All">&#9654;</button>
           <button type="button" class="btn btn-secondary" id="btnDetailShuffle">Shuffle</button>
           <button type="button" class="btn btn-secondary" id="btnDetailSaveOffline">&#8595; Save Offline</button>
+          <button type="button" class="btn btn-secondary hidden" id="btnDetailRemoveMode">Remove Songs</button>
           <button type="button" class="btn btn-danger hidden" id="btnDetailDeletePl">Delete Playlist</button>
         </div>
         <div class="status-msg" id="detailStatusMsg"></div>
@@ -882,13 +888,30 @@
     </div>
   </div>
 
-  <!-- YOUTUBE AUDIO EMBED DOCK (Plays YouTube-Exclusive Community Songs) -->
+  <!-- YOUTUBE AUDIO EMBED DOCK (Plays Exact YouTube Songs Without Wrong-Song Mismatch!) -->
   <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="YouTube Audio Player">
     <div class="sp-yt-dock-head">
-      <span id="ytDockTitle">Playing YouTube Audio</span>
-      <button type="button" class="sp-act-btn" id="btnCloseYtDock">Close</button>
+      <span class="sp-yt-dock-title" id="ytDockTitle">Playing YouTube Audio</span>
+      <div class="sp-yt-dock-actions">
+        <button type="button" class="sp-act-btn" id="btnToggleYtMin">Hide Video</button>
+        <button type="button" class="sp-act-btn" id="btnCloseYtDock">Stop</button>
+      </div>
     </div>
-    <iframe id="ytEmbedFrame" title="YouTube Audio" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="ytEmbedFrame" title="YouTube Audio" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </div>
+
+  <!-- MODAL: EXIT APP CONFIRMATION (Yes / No Guard for Android APK & Mobile Back Button) -->
+  <div class="modal-backdrop exit-modal-backdrop hidden" id="exitConfirmModal" role="dialog" aria-modal="true" aria-labelledby="exitModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="exitModalTitle">Exit Sandify?</h2>
+      </div>
+      <p class="modal-sub">Do you want to close the Sandify app?</p>
+      <div class="exit-btn-row">
+        <button type="button" class="btn btn-secondary" id="btnExitStay">No, Stay</button>
+        <button type="button" class="btn btn-danger" id="btnExitYes">Yes, Exit</button>
+      </div>
+    </div>
   </div>
 
   <!-- TOAST -->
