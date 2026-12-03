@@ -131,7 +131,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.4.0',
+    appVersion: 'v4.5.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -2086,7 +2086,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.4.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.5.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -2879,7 +2879,13 @@
     );
   }
 
-  // Bulletproof Android APK & Mobile Back-Button Guard (NEVER exits accidentally — ALWAYS asks Yes / No!)
+  // Bulletproof Android APK & Mobile Back-Button Guard:
+  //  - Closes popups / 3-dot menu / Now Playing / non-Home tab first
+  //  - On Home: 1st Back -> stays in app + toast ("Press Back again to exit Sandify")
+  //  - On Home: 2nd Back (within 3.5s) -> opens Yes/No Exit Confirmation popup!
+  let lastHomeBackTapMs = 0;
+  let gestureBackArmed = false;
+
   function armBackGuard() {
     try {
       window.history.pushState({ sandifyGuard: true, ts: Date.now() }, '');
@@ -2887,7 +2893,7 @@
   }
 
   function handleSmartBackPress() {
-    // 1. If Exit Confirmation popup is ALREADY open -> stay in app & keep modal open (user MUST choose Yes or No!)
+    // 1. If Exit Confirmation popup is ALREADY open -> keep it open (user must tap Yes or No!)
     const exitModal = $('exitConfirmModal');
     if (exitModal && !exitModal.classList.contains('hidden')) {
       armBackGuard();
@@ -2896,6 +2902,7 @@
 
     // 2. Close 3-dot Track Options bottom sheet first
     if ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) {
+      lastHomeBackTapMs = 0;
       closeTrackOptionsMenu();
       armBackGuard();
       return;
@@ -2905,6 +2912,7 @@
     const modals = ['addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
+        lastHomeBackTapMs = 0;
         $(id).classList.add('hidden');
         armBackGuard();
         return;
@@ -2913,20 +2921,32 @@
 
     // 4. Minimize Full-Screen Now Playing sheet
     if ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) {
+      lastHomeBackTapMs = 0;
       closeNowPlayingSheet();
       armBackGuard();
       return;
     }
 
-    // 5. Return to Home tab if on Search / Library / Playlist / Offline / Spotify
+    // 5. Return to Home tab if currently on Search / Library / Playlist / Offline / Spotify
     if (activeView !== 'home') {
+      lastHomeBackTapMs = 0;
       switchView('home');
       armBackGuard();
       return;
     }
 
-    // 6. Already on Home with nothing open -> re-arm history guard & show "Exit Sandify? (No / Yes)" modal!
+    // 6. Already on Home with nothing open:
+    //    1st Back press -> NEVER exit! Show toast warning.
+    //    2nd Back press (within 3.5s) -> Show Yes/No Exit Confirmation popup!
+    const now = Date.now();
     armBackGuard();
+    if (now - lastHomeBackTapMs > 3500) {
+      lastHomeBackTapMs = now;
+      showToast('Press Back again to exit Sandify');
+      return;
+    }
+
+    lastHomeBackTapMs = 0;
     if (exitModal) exitModal.classList.remove('hidden');
   }
 
@@ -2937,17 +2957,25 @@
     closeYouTubeAudioDock();
     if ($('exitConfirmModal')) $('exitConfirmModal').classList.add('hidden');
 
-    // Native Capacitor APK clean exit
+    // 1. Native Android MainActivity bridge (v4.5 APK)
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.exitApp === 'function') {
+      window.SandifyAndroid.exitApp();
+      return;
+    }
+    // 2. Capacitor App plugin fallback (if present)
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && typeof window.Capacitor.Plugins.App.exitApp === 'function') {
       window.Capacitor.Plugins.App.exitApp();
       return;
     }
-    // WebView / Browser fallback exit
+    // 3. Mobile browser fallback
     try {
       window.close();
       window.history.go(-Math.max(2, window.history.length - 1));
     } catch { /* ignore */ }
   }
+
+  // Expose globally so native Android MainActivity.java can invoke it directly!
+  window.sandifyHandleBack = handleSmartBackPress;
 
   window.addEventListener('popstate', () => {
     if (allowRealExit) return;
@@ -2955,18 +2983,17 @@
   });
 
   function setupNativeApkBackGuard() {
-    // Arm 2 sentinel history entries immediately so even double rapid back press NEVER closes WebView!
+    // Arm sentinel entries immediately + re-arm on first real user touch (fixes Chrome/WebView History Intervention!)
     armBackGuard();
     armBackGuard();
-
-    // Native Capacitor @capacitor/app hardware backButton listener (when APK rebuilt with v4.4)
-    try {
-      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && typeof window.Capacitor.Plugins.App.addListener === 'function') {
-        window.Capacitor.Plugins.App.addListener('backButton', () => {
-          handleSmartBackPress();
-        });
-      }
-    } catch { /* fallback to popstate guard */ }
+    const onFirstUserGesture = () => {
+      if (gestureBackArmed) return;
+      gestureBackArmed = true;
+      armBackGuard();
+      armBackGuard();
+    };
+    window.addEventListener('pointerdown', onFirstUserGesture, { passive: true, once: true });
+    window.addEventListener('keydown', onFirstUserGesture, { passive: true, once: true });
   }
 
   function registerSecureServiceWorker() {
@@ -3282,6 +3309,7 @@
 
     if ($('btnExitStay')) {
       $('btnExitStay').addEventListener('click', () => {
+        lastHomeBackTapMs = 0;
         $('exitConfirmModal').classList.add('hidden');
         armBackGuard();
       });

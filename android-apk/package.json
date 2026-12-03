@@ -1,6 +1,6 @@
 {
   "name": "sandify-android-app",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Sandify Music Android APK Wrapper (Capacitor + Native Back Guard)",
   "scripts": {
@@ -9,8 +9,7 @@
   },
   "dependencies": {
     "@capacitor/core": "^6.1.0",
-    "@capacitor/android": "^6.1.0",
-    "@capacitor/app": "^6.1.0"
+    "@capacitor/android": "^6.1.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.0"
