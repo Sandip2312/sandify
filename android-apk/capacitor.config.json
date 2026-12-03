@@ -1,0 +1,13 @@
+{
+  "appId": "com.sandify.music",
+  "appName": "Sandify",
+  "webDir": "../public",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b0f14"
+  }
+}

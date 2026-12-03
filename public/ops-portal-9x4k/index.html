@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restricted Operations Portal</title>
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="admin-wrap">
+    <div class="card stack" id="loginCard">
+      <h1>Restricted Admin Portal</h1>
+      <p class="status-msg">5,000-round Salted SHA-256 + 6-digit Email OTP MFA. Session token stays strictly in RAM.</p>
+
+      <form id="step1Form" class="stack" autocomplete="off">
+        <input type="password" id="adminPassword" class="input" placeholder="Admin Passphrase" required />
+        <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit Email OTP</button>
+      </form>
+
+      <form id="step2Form" class="stack hidden" autocomplete="off">
+        <input type="text" id="adminOtp" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
+        <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Session (RAM Only)</button>
+      </form>
+
+      <div class="status-msg" id="authStatus"></div>
+    </div>
+
+    <div class="card stack hidden" id="dashboardCard">
+      <div class="section-head">
+        <h2>Sandify Operations Dashboard</h2>
+        <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Wipe RAM Token</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-value" id="admDownloads">--</div>
+          <div class="stat-label">Real APK Downloads</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admUsers">--</div>
+          <div class="stat-label">Registered Lifetime Users</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="admVersion">--</div>
+          <div class="stat-label">Live APK Version</div>
+        </div>
+      </div>
+
+      <form id="configForm" class="stack" autocomplete="off">
+        <label for="cfgVersion">App Version</label>
+        <input type="text" id="cfgVersion" class="input" maxlength="20" required />
+
+        <label for="cfgSize">APK File Size Label</label>
+        <input type="text" id="cfgSize" class="input" maxlength="20" required />
+
+        <label for="cfgApkUrl">Direct HTTPS APK Download URL (GitHub Release)</label>
+        <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
+
+        <label for="cfgNotice">Public Banner Notice</label>
+        <input type="text" id="cfgNotice" class="input" maxlength="120" required />
+
+        <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
+        <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#22e58b" required />
+
+        <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save Public Config</button>
+      </form>
+
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Download Registered Users CSV</button>
+        <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Sanitized Config Backup</button>
+        <input type="file" id="restoreFileInput" accept="application/json" />
+      </div>
+
+      <div class="status-msg" id="dashStatus"></div>
+
+      <h3>Registered Lifetime Free Users (Latest 100)</h3>
+      <div class="table-wrap">
+        <table class="audit-table">
+          <thead>
+            <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method</th><th>Joined</th></tr>
+          </thead>
+          <tbody id="usersTableBody"></tbody>
+        </table>
+      </div>
+
+      <h3>Security Audit Logs (Latest 20)</h3>
+      <div class="table-wrap">
+        <table class="audit-table">
+          <thead>
+            <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
+          </thead>
+          <tbody id="auditTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/security.js" defer></script>
+  <script src="/ops-portal-9x4k/admin.js" defer></script>
+</body>
+</html>

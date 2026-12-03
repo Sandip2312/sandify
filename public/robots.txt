@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /about.html
+Allow: /privacy.html
+Allow: /terms.html
+Allow: /dmca.html
+
+Sitemap: https://sandify-sandip2312.pages.dev/sitemap.xml

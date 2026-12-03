@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sandify — Free Music Streaming App &amp; Official Android APK Download</title>
+  <meta name="description" content="Download Sandify official Android APK or stream music online for free. 30-min daily guest listening, 1-tap free lifetime account, daily new songs, and 1000+ song Spotify playlist import." />
+  <meta name="keywords" content="Sandify, Sandify APK download, Sandify music app, free music player APK, import Spotify playlist" />
+  <meta name="theme-color" content="#0b0f14" />
+  <link rel="canonical" href="https://sandify-sandip2312.pages.dev/" />
+
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Sandify — Your Music, Your Wave (Official Android APK &amp; Web App)" />
+  <meta property="og:description" content="Stream daily updated music for free, import 1000+ song Spotify playlists, and download the official Sandify Android APK." />
+  <meta property="og:url" content="https://sandify-sandip2312.pages.dev/" />
+  <meta property="og:image" content="https://sandify-sandip2312.pages.dev/assets/sandify-og-banner.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Sandify Music App — Official APK Download" />
+  <meta name="twitter:description" content="Daily auto-updated tracks, Spotify playlist import, Lifetime Free ID." />
+  <meta name="twitter:image" content="https://sandify-sandip2312.pages.dev/assets/sandify-og-banner.png" />
+
+  <link rel="icon" type="image/png" href="/icons/favicon.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Sandify",
+    "alternateName": "Sandify Music App",
+    "operatingSystem": "ANDROID",
+    "applicationCategory": "MusicApplication",
+    "softwareVersion": "2.0.0",
+    "url": "https://sandify-sandip2312.pages.dev/",
+    "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
+    "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
+    "description": "Free music streaming web app and Android APK with daily auto-updated tracks and Spotify playlist import.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "INR"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/">
+        <img src="/icons/icon-192.png" alt="Sandify Logo" width="40" height="40" />
+        <span>Sandify</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#download">Download APK</a>
+        <a href="#explore">Daily Music</a>
+        <a href="#spotify-import">Spotify Import</a>
+        <a href="#library">My Library</a>
+        <button type="button" class="trial-chip" id="btnTrialChip">Guest: 30:00 left • Unlock Free</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" id="download">
+      <div class="hero-card">
+        <div>
+          <span class="pill" id="appNoticePill">Your Music, Your Wave • Official Android APK</span>
+          <h1>Stream Daily New Music &amp; Import 1000+ Song Spotify Playlists</h1>
+          <p>
+            Listen <strong>30 minutes/day without login</strong>, or create a <strong>100% Free Sandify ID</strong> in 10 seconds to unlock <strong>Lifetime Free Unlimited Music</strong>.
+            New trending songs update automatically every day with zero app updates.
+          </p>
+          <div class="cta-row">
+            <button type="button" class="btn btn-primary" id="btnDownloadApk">
+              Download Sandify APK (<span id="apkVersionBadge">v2.0.0</span>)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">
+              Unlock Lifetime Free ID
+            </button>
+            <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">
+              Install Web App (PWA)
+            </button>
+          </div>
+
+          <div class="stats-grid" aria-live="polite">
+            <div class="stat-box">
+              <div class="stat-value" id="liveDownloadsCount">--</div>
+              <div class="stat-label">Verified APK Downloads</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-value" id="liveUsersCount">--</div>
+              <div class="stat-label">Lifetime Free Members</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-value" id="apkSizeValue">--</div>
+              <div class="stat-label">APK Package Size</div>
+            </div>
+          </div>
+          <div class="status-msg" id="downloadStatusMsg"></div>
+        </div>
+
+        <div class="hero-art">
+          <img src="/icons/icon-512.png" alt="Sandify App Icon" width="204" height="204" />
+          <div class="hero-meta">Android 8.0+ • Minimal Permissions • Zero Ad Trackers</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="explore">
+      <div class="section-head">
+        <h2>Search &amp; Daily Auto-Updated Music</h2>
+        <button type="button" class="btn btn-secondary" id="btnRefreshTrending">Refresh Daily Chart</button>
+      </div>
+      <div class="card">
+        <form id="searchForm" class="form-row" autocomplete="off">
+          <input type="text" id="searchInput" class="input" maxlength="100" placeholder="Search songs, artists, Bollywood, Punjabi, Bhojpuri..." aria-label="Search music" />
+          <button type="submit" class="btn btn-primary" id="btnSearchSubmit">Search</button>
+        </form>
+        <div class="status-msg" id="searchStatusMsg"></div>
+        <div class="track-list" id="exploreTrackList"></div>
+      </div>
+    </section>
+
+    <section class="section" id="spotify-import">
+      <div class="section-head">
+        <h2>Import Spotify Playlist (1000+ Songs Supported)</h2>
+      </div>
+      <div class="card">
+        <form id="spotifyForm" class="form-row" autocomplete="off">
+          <input type="url" id="spotifyUrlInput" class="input" maxlength="300" placeholder="Paste public Spotify playlist link (https://open.spotify.com/playlist/...)" aria-label="Spotify playlist URL" />
+          <input type="text" id="customPlaylistName" class="input" maxlength="60" placeholder="Optional local playlist name" aria-label="Local playlist name" />
+          <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Playlist</button>
+        </form>
+        <div class="status-msg" id="spotifyStatusMsg">
+          Public Spotify playlist tracks are fetched in batches (100 per page) and matched lazily on playback.
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="library">
+      <div class="section-head">
+        <h2>My Local Library (Saved on Your Device)</h2>
+      </div>
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="playlists">Imported Playlists</button>
+          <button type="button" class="tab-btn" data-tab="liked">Liked Songs</button>
+          <button type="button" class="tab-btn" data-tab="history">Recently Played</button>
+        </div>
+        <div id="libraryMetaBar" class="status-msg"></div>
+        <div class="track-list" id="libraryList"></div>
+
+        <div class="upload-box">
+          <label for="coverUploadInput">Optional local cover (PNG/JPEG/WebP, max 500 KB):</label>
+          <input type="file" id="coverUploadInput" accept="image/png,image/jpeg,image/webp" />
+          <span id="coverUploadStatus" class="status-msg"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="dpdp-bar" aria-label="Privacy and DPDP Data Control">
+      <div>
+        <strong>Privacy &amp; DPDP Notice:</strong> Playlists, liked songs, and listening history stay on your own device. If you create a Lifetime Free ID, only your Name, Mobile Number, and Verified Email are stored securely to unlock unlimited playback—zero third-party ad trackers.
+      </div>
+      <div class="cta-row">
+        <button type="button" class="btn btn-danger" id="btnClearLocalData">Clear Local Data</button>
+        <button type="button" class="btn btn-danger hidden" id="btnDeleteMyAccount">Delete My Account</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>&copy; 2026 Sandify. Official Web App &amp; Android APK Portal.</div>
+      <div class="footer-links">
+        <a href="/about.html">About</a>
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms &amp; Conditions</a>
+        <a href="/dmca.html">Copyright / DMCA</a>
+      </div>
+    </footer>
+  </main>
+
+  <!-- 30-Minute Guest Limit & Lifetime Free Account Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="authModalTitle">Unlock Lifetime Free Music</h2>
+        <button type="button" class="icon-btn" id="btnCloseAuthModal">Close</button>
+      </div>
+      <p class="modal-sub" id="authModalSub">
+        Guest listening is 30 minutes/day. Sign in once with your Gmail (no OTP needed) and mobile number to unlock Sandify 100% Free for Lifetime!
+      </p>
+
+      <div class="google-box" id="googleStepBox">
+        <strong>Step 1: Select your Gmail ID (Instant — No OTP)</strong>
+        <div class="google-btn-host" id="googleBtnContainer"></div>
+        <div class="status-msg" id="googleHintMsg">Tap the Google button above to auto-fetch your Name &amp; Gmail ID.</div>
+      </div>
+
+      <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
+        <div class="verified-badge" id="googleVerifiedBadge">Verified Gmail fetched!</div>
+        <input type="text" id="gNameInput" class="input" maxlength="80" placeholder="Your Full Name" required />
+        <input type="email" id="gEmailInput" class="input" readonly required />
+        <input type="tel" id="gMobileInput" class="input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
+        <label class="checkbox-row">
+          <input type="checkbox" id="gDpdpConsent" required />
+          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to store my Name, Mobile &amp; Email for Lifetime Free Sandify access.</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="btnGoogleActivate">Activate Lifetime Free</button>
+      </form>
+
+      <div class="divider-text">— OR use Manual Email OTP (Backup) —</div>
+
+      <button type="button" class="btn btn-secondary" id="btnToggleOtpFlow">Sign up with Email + 6-Digit OTP</button>
+
+      <form id="manualOtpRequestForm" class="stack hidden" autocomplete="off">
+        <input type="text" id="mNameInput" class="input" maxlength="80" placeholder="Your Full Name" required />
+        <input type="tel" id="mMobileInput" class="input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
+        <input type="email" id="mEmailInput" class="input" maxlength="160" placeholder="Your Email ID" required />
+        <label class="checkbox-row">
+          <input type="checkbox" id="mDpdpConsent" required />
+          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> for Lifetime Free Sandify access.</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="btnSendUserOtp">Send 6-Digit Email OTP</button>
+      </form>
+
+      <form id="manualOtpVerifyForm" class="stack hidden" autocomplete="off">
+        <input type="text" id="mOtpInput" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP from Email" required />
+        <button type="submit" class="btn btn-primary" id="btnVerifyUserOtp">Verify OTP &amp; Unlock Lifetime Free</button>
+      </form>
+
+      <div class="status-msg" id="authModalStatus"></div>
+    </div>
+  </div>
+
+  <div class="player-bar" role="region" aria-label="Music Player">
+    <div class="player-inner">
+      <div class="player-meta">
+        <img id="playerCover" src="/icons/icon-192.png" alt="Now Playing" width="44" height="44" />
+        <div class="track-info">
+          <div class="track-title" id="playerTitle">Select a song to play</div>
+          <div class="track-artist" id="playerArtist">Sandify Audio Engine</div>
+        </div>
+      </div>
+      <div class="player-controls">
+        <button type="button" class="icon-btn" id="btnPrevTrack">Prev</button>
+        <button type="button" class="icon-btn" id="btnNextTrack">Next</button>
+      </div>
+      <audio id="audioEngine" controls preload="none"></audio>
+    </div>
+  </div>
+
+  <script src="https://accounts.google.com/gsi/client" async defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="/security.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
