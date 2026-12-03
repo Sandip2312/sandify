@@ -175,7 +175,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.5.0',
+    appVersion: 'v5.6.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -1120,7 +1120,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.5.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.6.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -2676,7 +2676,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.5.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.6.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),

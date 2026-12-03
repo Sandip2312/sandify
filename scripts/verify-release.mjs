@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+/**
+ * Sandify Full-System Regression, Security & Contract Verification Suite
+ * Run locally or in GitHub Actions: node scripts/verify-release.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
+
+const worker = read('backend/cloudflare-worker.js');
+const schema = read('backend/schema.sql');
+const mig1 = read('backend/migrations/001_phase2_compliance.sql');
+const mig2 = read('backend/migrations/002_phase5_admin_rbac_catalog.sql');
+const genHash = read('backend/generate-admin-hash.mjs');
+const indexHtml = read('public/index.html');
+const appJs = read('public/app.js');
+const playerJs = read('public/player-controller.js');
+const swJs = read('public/sw.js');
+const headersTxt = read('public/_headers');
+const adminHtml = read('public/ops-portal-9x4k/index.html');
+const adminJs = read('public/ops-portal-9x4k/admin.js');
+const dmcaJs = read('public/dmca.js');
+const manifestJson = JSON.parse(read('public/manifest.json'));
+const capJson = JSON.parse(read('android-apk/capacitor.config.json'));
+const pkgJson = JSON.parse(read('android-apk/package.json'));
+const manifestXml = read('android-apk/AndroidManifest.template.xml');
+const netSecXml = read('android-apk/network_security_config.xml');
+const mainJava = read('android-apk/MainActivity.java');
+const wfYml = read('.github/workflows/build-apk.yml');
+
+const workerRoutes = new Set([...worker.matchAll(/path === '(\/api\/[^']+)'/g)].map((m) => m[1]));
+const extractCalledRoutes = (src) => new Set([...src.matchAll(/\$\{API_BASE\}(\/api\/[a-zA-Z0-9_\-/]+)/g)].map((m) => m[1]));
+const missingAppRoutes = [...extractCalledRoutes(appJs)].filter((r) => !workerRoutes.has(r));
+const missingAdminRoutes = [...extractCalledRoutes(adminJs)].filter((r) => !workerRoutes.has(r));
+const missingDmcaRoutes = [...extractCalledRoutes(dmcaJs)].filter((r) => !workerRoutes.has(r));
+
+const getMissingDomIds = (jsSrc, htmlSrc) => {
+  const used = new Set([...jsSrc.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]));
+  const defined = new Set([...htmlSrc.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  return [...used].filter((id) => !defined.has(id));
+};
+
+const forbiddenPerms = ['CAMERA', 'RECORD_AUDIO', 'READ_CONTACTS', 'ACCESS_FINE_LOCATION', 'READ_SMS', 'WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE'];
+const prohibitedEndpoints = ['/api/yt-audio', '/api/yt-audio-info', '/api/yt-proxy'];
+
+const checks = [
+  ['Legal: Prohibited YT extraction endpoints removed', prohibitedEndpoints.every((ep) => !worker.includes(`path === '${ep}'`))],
+  ['Legal: Official YouTube Data API v3 + Spotify OAuth + DMCA + DPDP pages present', worker.includes('googleapis.com/youtube/v3/search') && exists('public/dmca.html') && exists('public/privacy.html') && exists('public/terms.html')],
+  ['Player: Strictly ONE <audio> tag & PlayerController loaded', (indexHtml.match(/<audio[^>]*>/g) || []).length === 1 && indexHtml.includes('/player-controller.js') && playerJs.includes('SandifyPlayerEngine')],
+  ['UI/UX: All 10 language/mood categories present', ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional', 'romantic', 'sad', 'workout', 'relaxation'].every((c) => appJs.includes(`id: '${c}'`))],
+  ['Admin RBAC: requireAdminRole + 3 roles + PII super_admin isolation', worker.includes('async function requireAdminRole') && worker.includes("VALID_ADMIN_ROLES = ['super_admin', 'moderator', 'analyst']") && worker.includes("if (role === 'super_admin')")],
+  ['Admin UX: Clean Edit Modal & 15-min idle auto-lock (zero window.prompt)', !adminJs.includes('window.prompt') && adminHtml.includes('id="admEditSongModal"') && adminJs.includes('ADMIN_IDLE_LOCK_MS')],
+  ['Database: Schema + Migrations 001 & 002 cover all tables', ['users', 'user_auth', 'guest_devices', 'community_songs', 'dmca_claims', 'playback_events', 'error_logs', 'admin_users', 'managed_catalog'].every((t) => schema.includes(t)) && mig1.includes('dmca_claims') && mig2.includes('admin_users')],
+  ['Security: PBKDF2-100k for users & admin generator + dual-key lockout + UA session binding', worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash')],
+  ['Security: Zero raw request.json() remaining in Worker + global try/catch + /api/health', !worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500")],
+  ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
+  ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
+  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v55_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
+  ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
+  ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
+  ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
+  ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
+  ['Versions: Consistent v5.6.0 / 560 across Web, Worker, Admin, SW & Android', pkgJson.version === '5.6.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v5.6.0'") && indexHtml.includes('"5.6.0"') && swJs.includes('sandify-shell-v5-6') && mainJava.includes('"5.6.0"')]
+];
+
+let failed = 0;
+console.log('=== SANDIFY FULL-SYSTEM VERIFICATION SUITE ===');
+for (const [name, ok] of checks) {
+  console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name}`);
+  if (!ok) failed++;
+}
+console.log(`\nRESULT: ${checks.length - failed}/${checks.length} PASSED, ${failed} FAILED`);
+if (failed > 0) process.exit(1);

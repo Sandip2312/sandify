@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v5-5';
+const CACHE_NAME = 'sandify-shell-v5-6';
 const STATIC_ASSET_PREFIXES = ['/icons/', '/assets/'];
 const PUBLIC_SHELL_ASSETS = [
   '/',

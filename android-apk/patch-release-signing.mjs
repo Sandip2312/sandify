@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 
 const gradlePath = process.argv[2] || 'android/app/build.gradle';
-const versionCode = process.argv[3] || '540';
-const versionName = process.argv[4] || '5.4.0';
+const versionCode = process.argv[3] || '560';
+const versionName = process.argv[4] || '5.6.0';
 const enableReleaseSigning = process.argv[5] === 'release';
 
 let text = fs.readFileSync(gradlePath, 'utf8');
