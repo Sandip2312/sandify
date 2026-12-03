@@ -2344,3 +2344,200 @@ body {
   padding: 6px 12px;
   font-size: 0.76rem;
 }
+
+
+/* ============================================================================
+ * Phase 4: Premium Dark-Mode UI/UX — Hero, 10-Category Grid, Skeletons,
+ * Honest Empty/Error States, Profile Stats & APK Release Information
+ * ============================================================================ */
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sp-hero-card {
+  background: radial-gradient(120% 140% at 0% 0%, rgba(30, 215, 96, 0.24) 0%, rgba(16, 40, 32, 0.85) 45%, #14181a 100%);
+  border: 1px solid rgba(30, 215, 96, 0.28);
+  border-radius: 16px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+.sp-hero-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.sp-hero-title {
+  font-size: clamp(1.35rem, 3vw, 2.05rem);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin-bottom: 8px;
+}
+.sp-hero-sub {
+  color: #c5d1cc;
+  font-size: 0.88rem;
+  max-width: 640px;
+  margin-bottom: 14px;
+}
+.sp-hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 10 Language & Mood Categories Grid */
+.sp-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.sp-cat-tile {
+  position: relative;
+  border-radius: 12px;
+  padding: 14px 14px 16px;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  color: #ffffff;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.sp-cat-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.sp-cat-tile.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(30, 215, 96, 0.45);
+}
+.sp-cat-name {
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.sp-cat-sub {
+  font-size: 0.72rem;
+  opacity: 0.86;
+  margin-top: 4px;
+}
+
+.cat-hindi      { background: linear-gradient(135deg, #c7320a, #e87a1a); }
+.cat-punjabi    { background: linear-gradient(135deg, #1b3978, #3d85e8); }
+.cat-bhojpuri   { background: linear-gradient(135deg, #9a1d7c, #e53e3e); }
+.cat-gujarati   { background: linear-gradient(135deg, #0d6e54, #1bb87e); }
+.cat-english    { background: linear-gradient(135deg, #2b2968, #6b4ce6); }
+.cat-devotional { background: linear-gradient(135deg, #9c5308, #d99b1e); }
+.cat-romantic   { background: linear-gradient(135deg, #a61b4d, #e04f7b); }
+.cat-sad        { background: linear-gradient(135deg, #27374d, #526d82); }
+.cat-workout    { background: linear-gradient(135deg, #8c1414, #d9381e); }
+.cat-relaxation { background: linear-gradient(135deg, #164e63, #0e7490); }
+
+/* Shimmer Skeleton Loaders */
+@keyframes spShimmer {
+  0%   { background-position: -220px 0; }
+  100% { background-position: 220px 0; }
+}
+.sp-skel-bone {
+  background: linear-gradient(90deg, #1d1d1d 25%, #2b2b2b 50%, #1d1d1d 75%);
+  background-size: 440px 100%;
+  animation: spShimmer 1.3s infinite linear;
+  border-radius: 6px;
+}
+.sp-skel-card {
+  width: 166px;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.sp-skel-art { width: 100%; aspect-ratio: 1 / 1; margin-bottom: 10px; }
+.sp-skel-line { height: 12px; width: 82%; margin-bottom: 7px; }
+.sp-skel-line.short { width: 55%; height: 10px; }
+.sp-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.sp-skel-thumb { width: 42px; height: 42px; flex-shrink: 0; }
+.sp-skel-meta { flex: 1; }
+
+/* Honest Empty & Error State Card */
+.sp-empty-state {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed #333;
+  border-radius: 12px;
+  padding: 20px 18px;
+  text-align: center;
+  width: 100%;
+}
+.sp-empty-title { font-size: 0.96rem; font-weight: 800; margin-bottom: 5px; }
+.sp-empty-sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+
+/* Search Quick Discover */
+.sp-search-discover {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* Profile Real Stats Grid & APK Release Info Grid */
+.sp-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.sp-profile-stats .stat-box { padding: 10px 8px; text-align: center; }
+.sp-profile-stats .stat-value { font-size: 1.05rem; }
+
+.sp-release-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sp-release-text {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.sp-checksum-box {
+  margin-top: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  color: #a8f0c6;
+  background: #0b0f0d;
+  border: 1px solid #26332c;
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-all;
+}
+
+@media (max-width: 900px) {
+  .sp-hero-card { padding: 16px; margin-bottom: 16px; }
+  .sp-hero-sub { font-size: 0.82rem; }
+  .sp-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sp-cat-tile { min-height: 64px; padding: 11px 12px; }
+  .sp-skel-card { width: 142px; padding: 10px; }
+  .sp-profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-release-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-skel-bone, .sp-now-sheet, .sp-action-sheet { animation: none !important; }
+  .sp-cat-tile, .sp-card, .sp-play-fab { transition: none !important; }
+}

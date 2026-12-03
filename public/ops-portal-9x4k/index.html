@@ -115,6 +115,18 @@
           <label for="cfgApkUrl">Direct HTTPS APK Download URL (GitHub Release)</label>
           <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
 
+          <label for="cfgApkReleaseDate">APK Release Date (e.g. 2026-12-03)</label>
+          <input type="text" id="cfgApkReleaseDate" class="input" maxlength="32" placeholder="YYYY-MM-DD" />
+
+          <label for="cfgApkMinAndroid">Minimum Android Version</label>
+          <input type="text" id="cfgApkMinAndroid" class="input" maxlength="40" placeholder="Android 7.0 (API 24)+" />
+
+          <label for="cfgApkChangelog">APK Release Changelog</label>
+          <input type="text" id="cfgApkChangelog" class="input" maxlength="300" placeholder="What changed in this release..." />
+
+          <label for="cfgApkSha256">Verified Signed APK SHA-256 Checksum (64 hex chars — leave blank until signed build verified)</label>
+          <input type="text" id="cfgApkSha256" class="input" maxlength="64" placeholder="64-character lowercase SHA-256 checksum (optional)" />
+
           <label for="cfgNotice">Public APK Banner Headline</label>
           <input type="text" id="cfgNotice" class="input" maxlength="120" required />
 

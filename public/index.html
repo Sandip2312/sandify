@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "5.1.0",
+    "softwareVersion": "5.2.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -93,20 +93,48 @@
 
     <!-- MAIN SCROLLABLE STAGE -->
     <main class="sp-main" id="mainScroll">
-      <!-- VIEW 1: HOME (Exact Spotify Web & Mobile Feed) -->
+      <!-- VIEW 1: HOME (Premium Dark-Mode Music Experience) -->
       <section id="viewHome">
-        <div class="sp-filter-row" role="tablist" aria-label="Home Categories">
-          <button type="button" class="sp-chip active" data-homefilter="all">All</button>
-          <button type="button" class="sp-chip" data-homefilter="music">Music</button>
-          <button type="button" class="sp-chip" data-homefilter="hindi">Hindi</button>
-          <button type="button" class="sp-chip" data-homefilter="punjabi">Punjabi</button>
-          <button type="button" class="sp-chip" data-homefilter="bhojpuri">Bhojpuri</button>
-          <button type="button" class="sp-chip" data-homefilter="focus">Focus</button>
+        <div class="sp-filter-row" id="homeCategoryBar" role="tablist" aria-label="Music Categories">
+          <button type="button" class="sp-chip active" data-homefilter="all" role="tab" aria-selected="true">All</button>
+          <button type="button" class="sp-chip" data-homefilter="hindi" role="tab" aria-selected="false">Hindi</button>
+          <button type="button" class="sp-chip" data-homefilter="punjabi" role="tab" aria-selected="false">Punjabi</button>
+          <button type="button" class="sp-chip" data-homefilter="bhojpuri" role="tab" aria-selected="false">Bhojpuri</button>
+          <button type="button" class="sp-chip" data-homefilter="gujarati" role="tab" aria-selected="false">Gujarati</button>
+          <button type="button" class="sp-chip" data-homefilter="english" role="tab" aria-selected="false">English</button>
+          <button type="button" class="sp-chip" data-homefilter="devotional" role="tab" aria-selected="false">Devotional</button>
+          <button type="button" class="sp-chip" data-homefilter="romantic" role="tab" aria-selected="false">Romantic</button>
+          <button type="button" class="sp-chip" data-homefilter="sad" role="tab" aria-selected="false">Sad</button>
+          <button type="button" class="sp-chip" data-homefilter="workout" role="tab" aria-selected="false">Workout</button>
+          <button type="button" class="sp-chip" data-homefilter="relaxation" role="tab" aria-selected="false">Relaxation</button>
         </div>
 
         <div id="homeDynamicSections">
+          <!-- Section: Homepage Hero Section -->
+          <div class="sp-hero-card" id="homeHeroSection" data-secid="hero_banner">
+            <div class="sp-hero-content">
+              <div class="sp-hero-eyebrow" id="heroGreetingBadge">SANDIFY MUSIC PLATFORM</div>
+              <h1 class="sp-hero-title" id="heroGreetingTitle">Good evening — Your Music, Your Wave</h1>
+              <p class="sp-hero-sub" id="heroGreetingSub">Explore Hindi, Punjabi, Bhojpuri, Gujarati, English, Devotional &amp; mood mixes with 5-Band Equalizer and Local Audio support.</p>
+              <div class="sp-hero-actions">
+                <button type="button" class="btn btn-primary" id="btnHeroPlayTrending">&#9654; Play Trending</button>
+                <button type="button" class="btn btn-secondary" id="btnHeroOpenSearch">Explore Search</button>
+                <button type="button" class="btn btn-secondary" id="btnHeroLocalMusic">Local &amp; Offline</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Section: Quick Access Grid -->
           <div class="sp-quick-grid" id="homeQuickGrid" data-secid="quick_grid"></div>
+
+          <!-- Section: Browse All 10 Language & Mood Categories -->
+          <div class="sp-section" id="sectionBrowseCategories" data-secid="categories_grid">
+            <div class="sp-section-head">
+              <h2>Browse by Language &amp; Mood</h2>
+              <span class="sp-shelf-tag" id="activeCategoryPill">All Categories</span>
+            </div>
+            <div class="sp-cat-grid" id="browseCategoriesGrid"></div>
+          </div>
 
           <!-- Section: Admin Custom Promo Banner -->
           <div class="sp-promo-banner hidden" id="homePromoBanner" data-secid="promo_banner">
@@ -128,13 +156,14 @@
               <div class="sp-apk-stats hidden" id="apkStatsRow">
                 <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
                 <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.1.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.2.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
             <div class="sp-apk-btns">
               <button type="button" class="btn btn-primary" id="btnDownloadApk">Download APK</button>
               <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
+              <button type="button" class="btn btn-secondary" id="btnOpenApkInfoStrip">Release Info</button>
               <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">Install App</button>
             </div>
           </div>
@@ -264,6 +293,7 @@
               <h4>Useful links</h4>
               <ul>
                 <li><button type="button" data-footeraction="apk">Free Android App</button></li>
+                <li><button type="button" data-footeraction="apkinfo">APK Release Info &amp; Checksum</button></li>
                 <li><button type="button" data-footeraction="import">Import Your Music</button></li>
                 <li><button type="button" data-footeraction="offline">Offline Downloads</button></li>
                 <li><button type="button" data-footeraction="boost">300% Bluetooth Boost</button></li>
@@ -326,6 +356,10 @@
             <strong>Can't find a song?</strong> Paste its YouTube, Spotify, or music link to add it instantly to Sandify for everyone!
           </div>
           <button type="button" class="btn btn-primary" id="btnOpenAddSongSearch">+ Add Missing Song</button>
+        </div>
+        <div class="sp-search-discover" id="searchDiscoverBox">
+          <div class="sp-queue-section-label">Quick Discover Categories</div>
+          <div class="sp-boost-presets" id="searchQuickChips"></div>
         </div>
         <div class="sp-track-table" id="searchResultsList"></div>
       </section>
@@ -827,9 +861,29 @@
         <span id="deviceBadgeTime">Guest: 30:00 left</span>
       </div>
 
+      <!-- Real Library & Profile Activity Summary (Computed from Device Data) -->
+      <div class="sp-profile-stats" id="profileStatsGrid">
+        <div class="stat-box">
+          <div class="stat-value" id="profLikedCount">0</div>
+          <div class="stat-label">Favourites</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="profPlCount">0</div>
+          <div class="stat-label">Playlists</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="profOffCount">0</div>
+          <div class="stat-label">Offline Saved</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="profHistCount">0</div>
+          <div class="stat-label">Recently Played</div>
+        </div>
+      </div>
+
       <!-- Shown when ALREADY LOGGED IN -->
       <div id="accountLoggedInBox" class="stack hidden">
-        <div class="verified-badge" id="accountProfileSummary">Lifetime Free Member Active</div>
+        <div class="verified-badge" id="accountProfileSummary">Free Member Active</div>
         <button type="button" class="btn btn-secondary" id="btnLogoutAccount">Logout from this Device</button>
         <button type="button" class="btn btn-danger" id="btnDeleteAccountModal">Delete My Account (DPDP)</button>
       </div>
@@ -940,6 +994,51 @@
       <div class="exit-btn-row">
         <button type="button" class="btn btn-secondary" id="btnExitStay">No, Stay</button>
         <button type="button" class="btn btn-danger" id="btnExitYes">Yes, Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: OFFICIAL ANDROID APK RELEASE INFORMATION (Honest Version, Permissions & Checksum) -->
+  <div class="modal-backdrop hidden" id="apkReleaseModal" role="dialog" aria-modal="true" aria-labelledby="apkRelModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h2 id="apkRelModalTitle">Android APK Release Information</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseApkRelease">Close</button>
+      </div>
+      <p class="modal-sub">Transparent build specifications for the Sandify Android application. We only display checksums and signing status that have been published by the administrator.</p>
+      <div class="sp-release-grid">
+        <div class="stat-box">
+          <div class="stat-label">Current Version</div>
+          <div class="sp-track-title" id="relVersionVal">v5.2.0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Release Date</div>
+          <div class="sp-track-title" id="relDateVal">Not published</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">APK File Size</div>
+          <div class="sp-track-title" id="relSizeVal">12 MB</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Minimum Android Version</div>
+          <div class="sp-track-title" id="relMinAndroidVal">Android 7.0 (API 24)+</div>
+        </div>
+      </div>
+      <div class="sp-audio-block mt-10">
+        <div class="stat-label">Required Permissions (Minimal Only)</div>
+        <div class="sp-release-text" id="relPermsVal">INTERNET, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK. Zero access to Camera, Microphone, Contacts, Location, or Contacts Storage.</div>
+      </div>
+      <div class="sp-audio-block">
+        <div class="stat-label">Changelog</div>
+        <div class="sp-release-text" id="relChangelogVal">Loading release notes...</div>
+      </div>
+      <div class="sp-audio-block">
+        <div class="stat-label">SHA-256 Checksum</div>
+        <div class="sp-checksum-box" id="relSha256Val">Pending signed release checksum (not yet published in Admin Panel).</div>
+      </div>
+      <div class="sp-apk-btns mt-10">
+        <button type="button" class="btn btn-primary" id="btnApkRelDownload">Download APK</button>
+        <a class="btn btn-secondary" href="/privacy.html">Privacy &amp; Permissions</a>
       </div>
     </div>
   </div>

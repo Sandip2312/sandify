@@ -135,6 +135,10 @@
     $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v4.2.0', 20);
     $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
     $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
+    if ($('cfgApkReleaseDate')) $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
+    if ($('cfgApkMinAndroid')) $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
+    if ($('cfgApkChangelog')) $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
+    if ($('cfgApkSha256')) $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
     $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
     $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
     $('cfgManualDownloads').value = '';
@@ -618,6 +622,10 @@
       appVersion: Sec.cleanUserInputText($('cfgVersion').value, 20),
       apkSize: Sec.cleanUserInputText($('cfgSize').value, 20),
       apkDownloadUrl: Sec.safeUrl($('cfgApkUrl').value),
+      apkReleaseDate: $('cfgApkReleaseDate') ? Sec.cleanUserInputText($('cfgApkReleaseDate').value, 32) : '',
+      apkMinAndroid: $('cfgApkMinAndroid') ? Sec.cleanUserInputText($('cfgApkMinAndroid').value, 40) : 'Android 7.0 (API 24)+',
+      apkChangelog: $('cfgApkChangelog') ? Sec.cleanUserInputText($('cfgApkChangelog').value, 300) : '',
+      apkSha256: $('cfgApkSha256') ? $('cfgApkSha256').value.trim() : '',
       noticeText: Sec.cleanUserInputText($('cfgNotice').value, 120),
       accentColor: Sec.safeHexColor($('cfgAccent').value, '#1ed760'),
       showApkStrip: $('cfgShowApkStrip').checked,
@@ -732,6 +740,10 @@
       $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v4.2.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
+    if ($('cfgApkReleaseDate')) $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
+    if ($('cfgApkMinAndroid')) $('cfgApkMinAndroid').value = Sec.cleanUserInputText(cfg.apkMinAndroid || 'Android 7.0 (API 24)+', 40);
+    if ($('cfgApkChangelog')) $('cfgApkChangelog').value = Sec.cleanUserInputText(cfg.apkChangelog || '', 300);
+    if ($('cfgApkSha256')) $('cfgApkSha256').value = Sec.cleanUserInputText(cfg.apkSha256 || '', 64);
       $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
       $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
       if (Array.isArray(cfg.sectionOrder)) { sectionOrderState = cfg.sectionOrder; renderSectionOrderList(); }
