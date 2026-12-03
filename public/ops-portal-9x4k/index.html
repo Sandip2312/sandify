@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Restricted Operations Portal</title>
+  <title>Sandify Operations Portal</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
@@ -12,44 +12,45 @@
 <body>
   <main class="admin-wrap">
     <div class="card stack" id="loginCard">
-      <h1>Restricted Admin Portal</h1>
-      <p class="status-msg">5,000-round Salted SHA-256 + 6-digit Email OTP MFA. Session token stays strictly in RAM.</p>
+      <h1>Sandify Admin Portal</h1>
+      <p class="status-msg">Protected with 5,000-round salted SHA-256 + 6-digit Email OTP MFA. Session tokens stay strictly in RAM.</p>
 
       <form id="step1Form" class="stack" autocomplete="off">
         <input type="password" id="adminPassword" class="input" placeholder="Admin Passphrase" required />
-        <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit Email OTP</button>
+        <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit OTP</button>
       </form>
 
       <form id="step2Form" class="stack hidden" autocomplete="off">
         <input type="text" id="adminOtp" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
-        <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Session (RAM Only)</button>
+        <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Admin Session</button>
       </form>
 
       <div class="status-msg" id="authStatus"></div>
     </div>
 
     <div class="card stack hidden" id="dashboardCard">
-      <div class="section-head">
-        <h2>Sandify Operations Dashboard</h2>
-        <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Wipe RAM Token</button>
+      <div class="sp-section-head">
+        <h2>Sandify Admin Dashboard</h2>
+        <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Logout</button>
       </div>
 
       <div class="stats-grid">
         <div class="stat-box">
           <div class="stat-value" id="admDownloads">--</div>
-          <div class="stat-label">Real APK Downloads</div>
+          <div class="stat-label">Verified APK Downloads</div>
         </div>
         <div class="stat-box">
           <div class="stat-value" id="admUsers">--</div>
-          <div class="stat-label">Registered Lifetime Users</div>
+          <div class="stat-label">Lifetime Free Members</div>
         </div>
         <div class="stat-box">
-          <div class="stat-value" id="admVersion">--</div>
-          <div class="stat-label">Live APK Version</div>
+          <div class="stat-value" id="admGuestsToday">--</div>
+          <div class="stat-label">Guest Devices Today (IST)</div>
         </div>
       </div>
 
       <form id="configForm" class="stack" autocomplete="off">
+        <h3>App &amp; Banner Settings (Live Auto-Update)</h3>
         <label for="cfgVersion">App Version</label>
         <input type="text" id="cfgVersion" class="input" maxlength="20" required />
 
@@ -63,26 +64,36 @@
         <input type="text" id="cfgNotice" class="input" maxlength="120" required />
 
         <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
-        <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#22e58b" required />
+        <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
 
-        <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save Public Config</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save Live Config</button>
       </form>
 
-      <div class="cta-row">
-        <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Download Registered Users CSV</button>
-        <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Sanitized Config Backup</button>
+      <div class="sp-apk-btns">
+        <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export Users CSV</button>
+        <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Backup</button>
         <input type="file" id="restoreFileInput" accept="application/json" />
       </div>
 
       <div class="status-msg" id="dashStatus"></div>
 
-      <h3>Registered Lifetime Free Users (Latest 100)</h3>
+      <h3>Registered Lifetime Free Members (Latest 100)</h3>
       <div class="table-wrap">
         <table class="audit-table">
           <thead>
-            <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method</th><th>Joined</th></tr>
+            <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method / Device</th><th>Joined</th></tr>
           </thead>
           <tbody id="usersTableBody"></tbody>
+        </table>
+      </div>
+
+      <h3>Tracked Guest Devices (30-Min Device Lock — Latest 30)</h3>
+      <div class="table-wrap">
+        <table class="audit-table">
+          <thead>
+            <tr><th>Device</th><th>Used Time</th><th>Date (IST)</th><th>Last Active</th></tr>
+          </thead>
+          <tbody id="guestDevicesBody"></tbody>
         </table>
       </div>
 

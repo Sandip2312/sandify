@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "4.0.0",
+    "softwareVersion": "4.1.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -110,11 +110,11 @@
         <div class="sp-apk-strip" id="apkBannerStrip">
           <div class="sp-apk-info">
             <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
-            <p>30 min/day free guest listening &bull; Create Free ID once for Lifetime Unlimited + Offline Songs</p>
+            <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
             <div class="sp-apk-stats">
               <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
               <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.0.0</span>)</span>
+              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v4.1.0</span>)</span>
             </div>
             <div class="status-msg" id="downloadStatusMsg"></div>
           </div>
@@ -206,13 +206,69 @@
           </div>
         </section>
 
-        <footer class="sp-footer">
-          <div>&copy; 2026 Sandify. Official Web App &amp; Android APK.</div>
-          <div class="sp-footer-links">
-            <a href="/about.html">About</a>
-            <a href="/privacy.html">Privacy Policy</a>
-            <a href="/terms.html">Terms</a>
-            <a href="/dmca.html">DMCA</a>
+        <footer class="sp-mega-footer" aria-label="Footer">
+          <div class="sp-footer-grid">
+            <div class="sp-footer-col">
+              <h4>Company</h4>
+              <ul>
+                <li><a href="/about.html">About</a></li>
+                <li><a href="/privacy.html">Privacy Policy</a></li>
+                <li><a href="/terms.html">Terms of Service</a></li>
+                <li><a href="/dmca.html">Copyright &amp; DMCA</a></li>
+              </ul>
+            </div>
+
+            <div class="sp-footer-col">
+              <h4>Ecosystem</h4>
+              <ul>
+                <li><a href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer">Label Cropper Tool</a></li>
+                <li><a href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer">YouTube (@E-COMSANDIP)</a></li>
+                <li><a href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer">Instagram (@ecommsandip)</a></li>
+              </ul>
+            </div>
+
+            <div class="sp-footer-col">
+              <h4>Useful links</h4>
+              <ul>
+                <li><button type="button" data-footeraction="apk">Free Android App</button></li>
+                <li><button type="button" data-footeraction="import">Import Your Music</button></li>
+                <li><button type="button" data-footeraction="offline">Offline Downloads</button></li>
+                <li><button type="button" data-footeraction="boost">300% Bluetooth Boost</button></li>
+              </ul>
+            </div>
+
+            <div class="sp-footer-col">
+              <h4>Sandify Plans</h4>
+              <ul>
+                <li><button type="button" data-footeraction="signup">Sandify Lifetime Free</button></li>
+                <li><button type="button" data-footeraction="sandify">Weekly Sandify Mix</button></li>
+                <li><button type="button" data-footeraction="liked">Liked Songs</button></li>
+                <li><button type="button" data-footeraction="home">Daily Top Charts</button></li>
+              </ul>
+            </div>
+
+            <div class="sp-social-row" aria-label="Social Links">
+              <a class="sp-social-circle" href="https://www.instagram.com/ecommsandip?knvt=cHkzdWYwamY0am44" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram (@ecommsandip)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.9.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1.1.4 2.2.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.9c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1.1.4-2.2.4-1.3.1-1.6.1-4.9.1s-3.6 0-4.9-.1c-1.2-.1-1.8-.2-2.2-.4a3.9 3.9 0 0 1-1.4-.9c-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1.1-.4-2.2-.1-1.3-.1-1.6-.1-4.9s0-3.6.1-4.9c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1.1-.4 2.2-.4 1.3-.1 1.6-.1 4.9-.1M12 0C8.7 0 8.3 0 7.1.1 5.8.1 4.9.3 4.1.6c-.8.3-1.5.7-2.2 1.4C1.2 2.7.8 3.4.5 4.2.2 5 .1 5.9 0 7.1 0 8.3 0 8.7 0 12s0 3.7.1 4.9c.1 1.2.2 2.1.5 2.9.3.8.7 1.5 1.4 2.2.7.7 1.4 1.1 2.2 1.4.8.3 1.7.5 2.9.5 1.2.1 1.6.1 4.9.1s3.7 0 4.9-.1c1.2-.1 2.1-.2 2.9-.5.8-.3 1.5-.7 2.2-1.4.7-.7 1.1-1.4 1.4-2.2.3-.8.5-1.7.5-2.9.1-1.2.1-1.6.1-4.9s0-3.7-.1-4.9c-.1-1.2-.2-2.1-.5-2.9-.3-.8-.7-1.5-1.4-2.2-.7-.7-1.4-1.1-2.2-1.4-.8-.3-1.7-.5-2.9-.5C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.8a1.4 1.4 0 1 0 0 2.9 1.4 1.4 0 0 0 0-2.9z"/></svg>
+              </a>
+              <a class="sp-social-circle" href="https://www.youtube.com/@E-COMSANDIP" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube (@E-COMSANDIP)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.4-1.9.5-3.8.5-5.8s-.1-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
+              </a>
+              <a class="sp-social-circle" href="https://sandip2312.github.io/flipkart-amazon-meesho-label-cropper" target="_blank" rel="noopener noreferrer" aria-label="Label Cropper Website" title="Label Cropper Tool">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 9h-3.1a15.7 15.7 0 0 0-1.4-5.2A8 8 0 0 1 19.9 11zM12 4.1c.9 1.3 1.7 3.6 2 6.9h-4c.3-3.3 1.1-5.6 2-6.9zM4.1 13h3.1c.2 1.9.7 3.7 1.4 5.2A8 8 0 0 1 4.1 13zm3.1-2H4.1a8 8 0 0 1 4.5-5.2A15.7 15.7 0 0 0 7.2 11zM12 19.9c-.9-1.3-1.7-3.6-2-6.9h4c-.3 3.3-1.1 5.6-2 6.9zm3.4-1.7c.7-1.5 1.2-3.3 1.4-5.2h3.1a8 8 0 0 1-4.5 5.2z"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <div class="sp-footer-bottom">
+            <div class="sp-footer-legal">
+              <a href="/terms.html">Legal</a>
+              <a href="/privacy.html">Safety &amp; Privacy Center</a>
+              <a href="/privacy.html">Privacy Policy</a>
+              <a href="/dmca.html">DMCA</a>
+              <a href="/about.html">About Sandify</a>
+            </div>
+            <div>&copy; 2026 Sandify</div>
           </div>
         </footer>
       </section>
@@ -283,34 +339,34 @@
       <!-- VIEW 6: IMPORT SPOTIFY PLAYLIST VIEW (Link + CSV) -->
       <section id="viewImport" class="hidden">
         <div class="sp-section-head">
-          <h2>Import Spotify Playlist (1000+ Songs)</h2>
+          <h2>Import Spotify Playlist</h2>
         </div>
         <div class="import-login-gate hidden" id="importLoginGate">
           <div>
-            <strong>Free Sandify ID Zaroori Hai:</strong> Spotify playlist fetch karne ke liye pehle Login ya Sign Up karein (bina ID ke playlist fetch nahi hogi).
+            <strong>Free Account Required:</strong> Sign in or create a free Sandify account to import Spotify playlists.
           </div>
-          <button type="button" class="btn btn-primary" id="btnImportGateLogin">Login / Create Free ID</button>
+          <button type="button" class="btn btn-primary" id="btnImportGateLogin">Login / Sign Up</button>
         </div>
         <div class="sp-panel-card">
           <div class="sp-steps-box">
-            <strong>Customer apni Spotify playlist 3 steps mein kaise upload kare:</strong>
+            <strong>Import a public playlist in 3 quick steps:</strong>
             <ol>
-              <li>Spotify app kholein aur apni playlist open karein (playlist <strong>Public</strong> honi chahiye).</li>
-              <li>Playlist ke <strong>3 dots (&hellip;) &rarr; Share &rarr; Copy Link</strong> par tap karein.</li>
-              <li>Link ko neeche paste karein aur <strong>Fetch Playlist</strong> daba dein &mdash; 1000+ gaane 3 second mein Sandify mein add ho jayenge!</li>
+              <li>Open your <strong>Public</strong> playlist in Spotify.</li>
+              <li>Tap <strong>&hellip; &rarr; Share &rarr; Copy Link</strong>.</li>
+              <li>Paste the link below and click <strong>Fetch Playlist</strong>.</li>
             </ol>
           </div>
           <form id="spotifyForm" class="stack" autocomplete="off">
-            <input type="text" id="spotifyUrlInput" class="sp-input" maxlength="400" placeholder="Paste public Spotify playlist link (open.spotify.com or spotify.link)" required />
-            <input type="text" id="customPlaylistName" class="sp-input" maxlength="60" placeholder="Optional playlist name (e.g. My Driving Mix)" />
-            <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Spotify Playlist</button>
+            <input type="text" id="spotifyUrlInput" class="sp-input" maxlength="400" placeholder="Paste public Spotify playlist URL" required />
+            <input type="text" id="customPlaylistName" class="sp-input" maxlength="60" placeholder="Playlist name (optional)" />
+            <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Playlist</button>
           </form>
           <div class="status-msg" id="spotifyStatusMsg"></div>
         </div>
 
         <div class="sp-panel-card">
-          <h3>Option 2: Private Spotify Playlist CSV Upload (Unlimited Songs)</h3>
-          <p class="status-msg">Agar playlist Private hai, toh Exportify CSV file upload karein (max 2 MB, sirf local device par parse hota hai).</p>
+          <h3>Import via CSV (Private or 1000+ Song Playlists)</h3>
+          <p class="status-msg">Upload an Exportify .csv file (max 2 MB). Processed locally on your device.</p>
           <div class="sp-form-row">
             <input type="file" id="csvPlaylistInput" accept=".csv,text/csv" class="sp-input" />
           </div>
@@ -469,7 +525,7 @@
       <!-- Shown when GUEST (Not logged in) -->
       <div id="authGuestContainer">
         <p class="modal-sub" id="authModalSub">
-          Bina login ke is device par roz sirf <strong>30 minute</strong> sun sakte hain. Free Sandify ID banayein aur <strong>Lifetime Free Unlimited Music + Spotify Playlist Import</strong> unlock karein!
+          Guest listening is limited to <strong>30 minutes/day</strong> per device. Sign in or create a free account for <strong>Lifetime Unlimited Music &amp; Spotify Imports</strong>.
         </p>
 
         <div class="auth-tabs" role="tablist">
@@ -482,7 +538,7 @@
           <div class="google-box" id="googleStepBox">
             <strong>Quick Gmail Fetch (Website Only)</strong>
             <div class="google-btn-host" id="googleBtnContainer"></div>
-            <div class="status-msg" id="googleHintMsg">Tap Google button for instant Gmail fill, ya neeche form bharein.</div>
+            <div class="status-msg" id="googleHintMsg">Continue with Google for instant sign-up, or use the form below.</div>
           </div>
 
           <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
@@ -513,7 +569,7 @@
         <!-- TAB 2: EXISTING USER LOGIN (Works in APK & Website) -->
         <div id="authTabLogin" class="stack hidden">
           <form id="directLoginForm" class="stack" autocomplete="off">
-            <input type="text" id="lIdentifierInput" class="sp-input" maxlength="160" placeholder="Registered Mobile Number ya Email ID" required />
+            <input type="text" id="lIdentifierInput" class="sp-input" maxlength="160" placeholder="Registered Mobile Number or Email" required />
             <input type="password" id="lPasswordInput" class="sp-input" minlength="6" maxlength="64" placeholder="Your Password / PIN" required />
             <button type="submit" class="btn btn-primary" id="btnDirectLogin">Login &amp; Unlock Lifetime Free</button>
           </form>
@@ -536,7 +592,7 @@
         <button type="button" class="sp-act-btn" id="btnCloseBoostModal">Close</button>
       </div>
       <p class="modal-sub">
-        Bluetooth speaker, neckband ya earbuds connect hone par sound ko <strong>300%</strong> tak boost karein (built-in anti-distortion limiter ke saath).
+        Amplify volume up to <strong>300%</strong> on Bluetooth speakers, earbuds, or neckbands with built-in anti-distortion protection.
       </p>
       <div class="sp-sheet-boost-head">
         <span>Output Boost Level</span>

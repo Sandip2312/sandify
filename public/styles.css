@@ -1294,3 +1294,128 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   border-radius: 999px;
   white-space: nowrap;
 }
+
+
+/* ============================================================================
+ * v4.1 Additions: Spotify-Style Multi-Column Footer + Circular Social Buttons
+ * ============================================================================ */
+.sp-mega-footer {
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid #262626;
+}
+
+.sp-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr)) auto;
+  gap: 24px 20px;
+  align-items: start;
+  padding-bottom: 26px;
+}
+
+.sp-footer-col h4 {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 12px;
+}
+
+.sp-footer-col ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sp-footer-col a,
+.sp-footer-col button {
+  color: #a7a7a7;
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-align: left;
+  padding: 0;
+  transition: color 0.14s ease;
+}
+
+.sp-footer-col a:hover,
+.sp-footer-col button:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.sp-social-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.sp-social-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #292929;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.sp-social-circle:hover {
+  background: #3e3e3e;
+  color: var(--accent);
+  transform: scale(1.06);
+  text-decoration: none;
+}
+
+.sp-social-circle svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.sp-footer-bottom {
+  padding-top: 18px;
+  border-top: 1px solid #262626;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: #a7a7a7;
+}
+
+.sp-footer-legal {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sp-footer-legal a {
+  color: #a7a7a7;
+  font-size: 0.8rem;
+}
+
+.sp-footer-legal a:hover {
+  color: #ffffff;
+}
+
+.sp-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 6px;
+}
+
+@media (max-width: 900px) {
+  .sp-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 16px;
+  }
+  .sp-social-row {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    padding-top: 4px;
+  }
+}

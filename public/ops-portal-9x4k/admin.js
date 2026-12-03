@@ -1,10 +1,3 @@
-/* ============================================================================
- * Sandify v2 Isolated Admin Portal Script (admin.js)
- *  - ZERO hardcoded secrets, passwords, or keys
- *  - RAM-ONLY session token (never localStorage or cookies)
- *  - View Registered Lifetime Free Users + Formula-Safe CSV Export
- *  - Sanitized JSON Backup/Restore (strips sensitive keys automatically)
- * ============================================================================ */
 'use strict';
 
 (function () {
@@ -42,7 +35,7 @@
 
     await Sec.locks.run('admin-step1', async () => {
       $('btnRequestOtp').disabled = true;
-      $('authStatus').textContent = 'Verifying passphrase (5,000-round salted SHA-256)...';
+      $('authStatus').textContent = 'Verifying passphrase...';
       try {
         const res = await fetch(`${API_BASE}/api/admin/request-otp`, {
           method: 'POST',
@@ -84,7 +77,7 @@
         });
         const data = await res.json();
         $('adminOtp').value = '';
-        if (!res.ok || !data.sessionToken) throw new Error(data.error || 'OTP failed.');
+        if (!res.ok || !data.sessionToken) throw new Error(data.error || 'Invalid OTP.');
 
         adminSessionToken = data.sessionToken;
         pendingChallengeId = null;
@@ -106,19 +99,19 @@
     });
     const data = await res.json();
     if (!res.ok) {
-      $('dashStatus').textContent = 'Session expired. Please login again.';
+      $('dashStatus').textContent = 'Session expired. Please sign in again.';
       return;
     }
 
     $('admDownloads').textContent = Number(data.config.totalDownloads || 0).toLocaleString('en-IN');
     $('admUsers').textContent = Number(data.config.totalUsers || 0).toLocaleString('en-IN');
-    $('admVersion').textContent = Sec.cleanUserInputText(data.config.appVersion || 'v2.0.0', 20);
+    $('admGuestsToday').textContent = Number(data.guestCountToday || 0).toLocaleString('en-IN');
 
-    $('cfgVersion').value = Sec.cleanUserInputText(data.config.appVersion || 'v2.0.0', 20);
+    $('cfgVersion').value = Sec.cleanUserInputText(data.config.appVersion || 'v4.1.0', 20);
     $('cfgSize').value = Sec.cleanUserInputText(data.config.apkSize || '12 MB', 20);
     $('cfgApkUrl').value = Sec.safeUrl(data.config.apkDownloadUrl || '');
     $('cfgNotice').value = Sec.cleanUserInputText(data.config.noticeText || '', 120);
-    $('cfgAccent').value = Sec.safeHexColor(data.config.accentColor, '#22e58b');
+    $('cfgAccent').value = Sec.safeHexColor(data.config.accentColor, '#1ed760');
 
     cachedUsers = Array.isArray(data.users) ? data.users : [];
     const uBody = $('usersTableBody');
@@ -131,6 +124,20 @@
         tr.appendChild(td);
       });
       uBody.appendChild(tr);
+    });
+
+    const gBody = $('guestDevicesBody');
+    gBody.textContent = '';
+    (data.guestDevices || []).forEach((g) => {
+      const mins = Math.floor((Number(g.used_seconds) || 0) / 60);
+      const secs = (Number(g.used_seconds) || 0) % 60;
+      const tr = document.createElement('tr');
+      [g.device_type, `${mins}m ${secs}s / 30m`, g.usage_date, g.updated_at].forEach((val) => {
+        const td = document.createElement('td');
+        td.textContent = Sec.cleanUserInputText(val || '', 120);
+        tr.appendChild(td);
+      });
+      gBody.appendChild(tr);
     });
 
     const aBody = $('auditTableBody');
@@ -154,7 +161,7 @@
       apkSize: Sec.cleanUserInputText($('cfgSize').value, 20),
       apkDownloadUrl: Sec.safeUrl($('cfgApkUrl').value),
       noticeText: Sec.cleanUserInputText($('cfgNotice').value, 120),
-      accentColor: Sec.safeHexColor($('cfgAccent').value, '#22e58b')
+      accentColor: Sec.safeHexColor($('cfgAccent').value, '#1ed760')
     };
     if (!payload.apkDownloadUrl) {
       $('dashStatus').textContent = 'APK Download URL must be a valid HTTPS link.';
@@ -164,15 +171,12 @@
     await Sec.locks.run('admin-save', async () => {
       const res = await fetch(`${API_BASE}/api/admin/update-config`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Admin-Token': adminSessionToken
-        },
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
       $('dashStatus').textContent = res.ok
-        ? 'Public config updated successfully.'
+        ? 'Live config updated successfully.'
         : Sec.cleanUserInputText(data.error || 'Update failed.', 120);
       if (res.ok) await loadAdminData();
     });
@@ -205,7 +209,7 @@
     a.download = `sandify-users-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-    $('dashStatus').textContent = `Exported ${rows.length} users to formula-safe CSV.`;
+    $('dashStatus').textContent = `Exported ${rows.length} members to CSV.`;
   }
 
   async function exportSanitizedBackup() {
@@ -224,7 +228,7 @@
     a.download = `sandify-safe-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    $('dashStatus').textContent = 'Sanitized JSON config backup exported (secrets stripped).';
+    $('dashStatus').textContent = 'Sanitized config backup exported.';
   }
 
   async function restoreSanitizedBackup(e) {
@@ -237,12 +241,12 @@
     try {
       const parsed = stripSensitiveFields(JSON.parse(await file.text()));
       const cfg = parsed.config || parsed;
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v2.0.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v4.1.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgNotice').value = Sec.cleanUserInputText(cfg.noticeText || '', 120);
-      $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#22e58b');
-      $('dashStatus').textContent = 'Backup loaded into form (sensitive fields stripped). Click Save.';
+      $('cfgAccent').value = Sec.safeHexColor(cfg.accentColor, '#1ed760');
+      $('dashStatus').textContent = 'Backup loaded into form. Click Save Live Config.';
     } catch {
       $('dashStatus').textContent = 'Invalid JSON backup file.';
     }

@@ -107,7 +107,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v4.0.0',
+    appVersion: 'v4.1.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     noticeText: 'Sandify Official Android APK & Offline Music Player',
@@ -898,7 +898,7 @@
 
         await OffDB.saveTrackOffline(track, audioBlob, null);
         await refreshOfflineCacheState();
-        showToast(`Saved Offline! "${track.title}" ab bina internet ke chalega.`);
+        showToast(`Saved Offline! "${track.title}" is now ready for offline playback.`);
       } catch (err) {
         showToast(Sec.cleanUserInputText(err.message || 'Could not save offline.', 100));
       }
@@ -981,7 +981,7 @@
       if (audio && !audio.paused) audio.pause();
       if (openModalIfBlocked) {
         openAuthModal(
-          `Is device (${deviceType}) par aaj ka 30-minute guest limit poora ho gaya hai! Apni Free Sandify ID banayein ya Login karein aur Lifetime Free Unlimited suniye.`,
+          `Your 30-minute daily guest limit on this device (${deviceType}) has ended. Sign in or create a free account for unlimited listening.`,
           'signup'
         );
       }
@@ -1003,7 +1003,7 @@
       serverDeviceLocked = true;
       audio.pause();
       openAuthModal(
-        `Is device (${deviceType}) par aaj ka 30-minute guest limit poora ho gaya hai! Apni Free Sandify ID banayein ya Login karein aur Lifetime Free Unlimited suniye.`,
+        `Your 30-minute daily guest limit on this device (${deviceType}) has ended. Sign in or create a free account for unlimited listening.`,
         'signup'
       );
     }
@@ -1054,11 +1054,11 @@
     const email = Sec.isValidEmail($('sEmailInput').value);
     const password = $('sPasswordInput').value || '';
 
-    if (name.length < 2) { setAuthStatus('Apna poora naam dalein.', 'error'); return; }
-    if (!mobile) { setAuthStatus('10-digit valid Indian mobile number dalein (6-9 se start).', 'error'); return; }
-    if (!email) { setAuthStatus('Sahi Email ID dalein.', 'error'); return; }
-    if (password.length < 6) { setAuthStatus('Kam se kam 6 akshar ka Password / PIN dalein.', 'error'); return; }
-    if (!$('sDpdpConsent').checked) { setAuthStatus('Privacy Policy checkbox tick karein.', 'error'); return; }
+    if (name.length < 2) { setAuthStatus('Please enter your full name.', 'error'); return; }
+    if (!mobile) { setAuthStatus('Please enter a valid 10-digit Indian mobile number.', 'error'); return; }
+    if (!email) { setAuthStatus('Please enter a valid email address.', 'error'); return; }
+    if (password.length < 6) { setAuthStatus('Password must be at least 6 characters.', 'error'); return; }
+    if (!$('sDpdpConsent').checked) { setAuthStatus('Please accept the Privacy Policy to continue.', 'error'); return; }
 
     await Sec.locks.run('direct-signup', async () => {
       $('btnDirectSignup').disabled = true;
@@ -1074,7 +1074,7 @@
         completeLocalUnlock(data.user, data.userToken);
         if (Number.isFinite(Number(data.totalUsers))) $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
         $('sPasswordInput').value = '';
-        setAuthStatus('Success! Lifetime Free Sandify ID ban gayi hai!', 'success');
+        setAuthStatus('Account created! Lifetime Free access unlocked.', 'success');
         showToast('Welcome! Sandify Lifetime Free & Spotify Import Unlocked!');
         setTimeout(closeAuthModal, 800);
       } catch (err) {
@@ -1089,7 +1089,7 @@
     e.preventDefault();
     const identifier = Sec.cleanUserInputText($('lIdentifierInput').value, 160);
     const password = $('lPasswordInput').value || '';
-    if (!identifier || password.length < 6) { setAuthStatus('Apna registered Mobile/Email aur Password dalein.', 'error'); return; }
+    if (!identifier || password.length < 6) { setAuthStatus('Please enter your registered mobile/email and password.', 'error'); return; }
 
     await Sec.locks.run('direct-login', async () => {
       $('btnDirectLogin').disabled = true;
@@ -1120,7 +1120,7 @@
     const clientId = publicConfig.googleClientId;
     const host = $('googleBtnContainer');
     const hint = $('googleHintMsg');
-    if (!clientId) { hint.textContent = 'Neeche direct form se 10 second mein Free ID banayein.'; return; }
+    if (!clientId) { hint.textContent = 'Create your free account using the form below.'; return; }
     if (!window.google || !window.google.accounts || !window.google.accounts.id) { setTimeout(initGoogleSignInButton, 700); return; }
     if (!googleInitDone) {
       window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredentialResponse, auto_select: false, cancel_on_tap_outside: true });
@@ -1154,7 +1154,7 @@
         $('googleStepBox').classList.add('hidden');
         $('directSignupForm').classList.add('hidden');
         $('googleCompleteForm').classList.remove('hidden');
-        setAuthStatus('Step 2: Apna 10-digit mobile number daalkar Lifetime Free activate karein.', 'success');
+        setAuthStatus('Step 2: Enter your 10-digit mobile number to activate Lifetime Free.', 'success');
       } catch (err) {
         setAuthStatus(err.message || 'Google verify error.', 'error');
       }
@@ -1264,7 +1264,7 @@
     if (!playableSrc) {
       if (!navigator.onLine) {
         $('playerArtist').textContent = `${track.artist} • Not saved offline`;
-        showToast('Internet off! Sirf Offline saved gaane chal sakte hain.');
+        showToast('You are offline. Only downloaded offline tracks can play.');
         return;
       }
       let streamUrl = track.audioUrl;
@@ -1419,11 +1419,11 @@
     const tracks = getAutoSandifyTracks();
     openStaticPlaylistView({
       id: 'auto_sandify', type: 'AUTO PLAYLIST • UPDATED WEEKLY', title: 'Sandify',
-      desc: 'Jo gaane aap week mein 4–5 baar sunte hain woh yahan apne-aap add ho jate hain',
+      desc: 'Songs you play 4+ times in a week are automatically added here',
       gradClass: 'thumb-sandify', glyph: 'S', coverUrl: tracks[0] ? tracks[0].cover : '', tracks, canDelete: false
     });
     if (!tracks.length) {
-      $('detailStatusMsg').textContent = 'Abhi yeh playlist khali hai — jaise hi aap koi song week mein 4 baar sunenge, woh automatic "Sandify" playlist mein add ho jayega!';
+      $('detailStatusMsg').textContent = 'This playlist is empty. Play any song 4+ times in a week and it will automatically appear here.';
     }
   }
 
@@ -1436,17 +1436,89 @@
     });
   }
 
-  function renderTrackRowsInto(container, tracks, isPlaylistMode, isOfflineList) {
+  let hydrationRunId = 0;
+
+  // Detect if a playlist has duplicate/missing covers and hydrate real unique song thumbnails in background!
+  async function hydrateMissingOrDuplicateCovers(playlistId, tracks, container, isPlaylistMode) {
+    if (!navigator.onLine || !Array.isArray(tracks) || !tracks.length) return;
+    const myRun = ++hydrationRunId;
+
+    // Count cover frequency to detect playlists where all tracks got the exact same single playlist cover
+    const freq = new Map();
+    tracks.forEach((t) => {
+      if (t.cover) freq.set(t.cover, (freq.get(t.cover) || 0) + 1);
+    });
+
+    const needsHydration = tracks.filter((t) => {
+      if (!t.cover || t.cover === '/icons/icon-192.png') return true;
+      if (t.source === 'spotify' && (freq.get(t.cover) || 0) >= 4) return true;
+      return false;
+    });
+
+    if (!needsHydration.length) return;
+
+    // Resolve in fast parallel batches of 6 (up to first 120 tracks per view so UI stays snappy)
+    const batchSize = 6;
+    let updatedAny = false;
+    for (let i = 0; i < Math.min(needsHydration.length, 120); i += batchSize) {
+      if (hydrationRunId !== myRun || activeView !== 'playlist') break;
+      const chunk = needsHydration.slice(i, i + batchSize);
+      try {
+        const res = await fetch(`${API_BASE}/api/hydrate-tracks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tracks: chunk.map((t) => ({ id: t.id, title: t.title, artist: t.artist }))
+          })
+        });
+        if (!res.ok) break;
+        const data = await res.json();
+        const resolved = Array.isArray(data.resolved) ? data.resolved : [];
+        resolved.forEach((hit) => {
+          const safeCover = getSafeVisualUrl(hit.cover);
+          const safeAudio = Sec.safeUrl(hit.audioUrl || '', ALLOWED_AUDIO_HOSTS);
+          const target = tracks.find((tr) => tr.id === hit.id);
+          if (target) {
+            if (safeCover) {
+              target.cover = safeCover;
+              const imgEl = container.querySelector(`img[data-trackid="${CSS.escape(hit.id)}"]`);
+              if (imgEl) imgEl.src = safeCover;
+              updatedAny = true;
+            }
+            if (safeAudio && !target.audioUrl) target.audioUrl = safeAudio;
+          }
+        });
+      } catch {
+        break;
+      }
+    }
+
+    // Persist hydrated covers back to localStorage so next open is instant!
+    if (updatedAny && playlistId) {
+      const pls = readLocalJson(LS_PLAYLISTS, []);
+      const idx = pls.findIndex((p) => p.id === playlistId);
+      if (idx >= 0) {
+        pls[idx].tracks = tracks;
+        writeLocalJson(LS_PLAYLISTS, pls);
+      }
+    }
+  }
+
+  function renderTrackRowsInto(container, tracks, isPlaylistMode, isOfflineList, maxVisible = 100) {
     container.textContent = '';
     if (!tracks.length) {
       const p = document.createElement('p');
       p.className = 'status-msg';
-      p.textContent = isOfflineList ? 'No songs saved offline yet. Tap ↓ on any song to save it offline!' : 'No songs here yet.';
+      p.textContent = isOfflineList
+        ? 'No offline songs saved yet. Tap the download icon on any track to save it for offline playback.'
+        : 'No tracks available yet.';
       container.appendChild(p);
       return;
     }
     const frag = document.createDocumentFragment();
-    tracks.slice(0, 250).forEach((track, idx) => {
+    const visibleTracks = tracks.slice(0, maxVisible);
+
+    visibleTracks.forEach((track, idx) => {
       const isPlaying = currentTrack && currentTrack.id === track.id;
       const isSavedOff = offlineIds.has(track.id);
       const row = document.createElement('div');
@@ -1458,7 +1530,8 @@
 
       const img = document.createElement('img');
       img.className = 'sp-track-thumb';
-      img.src = track.cover || '/icons/icon-192.png';
+      img.dataset.trackid = track.id;
+      img.src = getSafeVisualUrl(track.cover) || '/icons/icon-192.png';
       img.alt = track.title;
       img.loading = 'lazy';
 
@@ -1519,10 +1592,34 @@
       row.append(num, img, info, btns);
       frag.appendChild(row);
     });
+
+    // Support viewing ALL 1,000+ imported songs via smooth Load More button!
+    if (tracks.length > maxVisible) {
+      const wrap = document.createElement('div');
+      wrap.className = 'sp-load-more-wrap';
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'btn btn-secondary';
+      moreBtn.textContent = `Load More (${tracks.length - maxVisible} more songs)`;
+      moreBtn.addEventListener('click', () => {
+        renderTrackRowsInto(container, tracks, isPlaylistMode, isOfflineList, maxVisible + 150);
+        if (currentDetailState) {
+          hydrateMissingOrDuplicateCovers(currentDetailState.id, tracks, container, isPlaylistMode);
+        }
+      });
+      wrap.appendChild(moreBtn);
+      frag.appendChild(wrap);
+    }
+
     container.appendChild(frag);
   }
 
-  function renderDetailTrackList(tracks) { renderTrackRowsInto($('detailTrackList'), tracks, true, false); }
+  function renderDetailTrackList(tracks) {
+    renderTrackRowsInto($('detailTrackList'), tracks, true, false, 100);
+    if (currentDetailState) {
+      hydrateMissingOrDuplicateCovers(currentDetailState.id, tracks, $('detailTrackList'), true);
+    }
+  }
 
   function renderOfflineView() {
     const mb = (offlineRecords.reduce((acc, r) => acc + (r.sizeBytes || 0), 0) / (1024 * 1024)).toFixed(1);
@@ -1668,9 +1765,9 @@
 
     if (!member) {
       statusEl.className = 'status-msg error';
-      statusEl.textContent = 'Error: Spotify playlist fetch karne ke liye pehle apni Free Sandify ID banayein ya Login karein!';
-      showToast('Pehle apni Free Sandify ID banayein!');
-      openAuthModal('Spotify playlist import karne ke liye pehle 10 second mein apni Free Sandify ID banayein ya Login karein!', 'signup');
+      statusEl.textContent = 'Please sign in or create a free Sandify account to import Spotify playlists.';
+      showToast('Please sign in to import playlists.');
+      openAuthModal('Sign in or create a free Sandify account to import your Spotify playlists.', 'signup');
       return;
     }
 
@@ -1682,7 +1779,7 @@
 
     if (!safeSpotify) {
       statusEl.className = 'status-msg error';
-      statusEl.textContent = 'Valid public Spotify link paste karein (open.spotify.com/playlist/... ya spotify.link/...).';
+      statusEl.textContent = 'Please paste a valid public Spotify playlist URL.';
       return;
     }
 
@@ -1699,12 +1796,12 @@
         const data = await res.json();
         if (res.status === 401 || data.requireLogin) {
           statusEl.className = 'status-msg error';
-          statusEl.textContent = data.error || 'Pehle Login / Create Free ID karein!';
-          openAuthModal('Spotify playlist fetch karne ke liye apni Free Sandify ID se Login karein!', 'login');
+          statusEl.textContent = data.error || 'Please sign in to continue.';
+          openAuthModal('Please sign in to your Sandify account to fetch Spotify playlists.', 'login');
           return;
         }
         if (!res.ok || !Array.isArray(data.tracks) || !data.tracks.length) {
-          throw new Error(data.error || 'Playlist fetch nahi ho payi. Ensure playlist Public ho.');
+          throw new Error(data.error || 'Unable to fetch playlist. Make sure it is set to Public on Spotify.');
         }
 
         const sanitized = data.tracks.map((t) => sanitizeTrack({ ...t, source: 'spotify', audioUrl: '' }));
@@ -1721,7 +1818,9 @@
 
         renderLibraryAll();
         statusEl.className = 'status-msg success';
-        statusEl.textContent = `Success! "${plObj.name}" (${sanitized.length} songs) import ho gayi!`;
+        statusEl.textContent = data.partialLimit
+          ? `Imported ${sanitized.length} tracks from "${plObj.name}". For 100+ songs when Spotify restricts API access, upload an Exportify CSV below.`
+          : `Imported "${plObj.name}" (${sanitized.length} tracks)!`;
         showToast(`Imported "${plObj.name}" (${sanitized.length} songs)!`);
         openStaticPlaylistView({
           id: plObj.id, type: 'SPOTIFY IMPORTED PLAYLIST', title: plObj.name,
@@ -1744,8 +1843,8 @@
     if (!file) return;
     if (!isLifetimeUnlocked()) {
       statusEl.className = 'status-msg error';
-      statusEl.textContent = 'CSV playlist import ke liye pehle apni Free Sandify ID banayein!';
-      openAuthModal('Playlist upload karne ke liye pehle apni Free Sandify ID banayein!', 'signup');
+      statusEl.textContent = 'Please sign in or create a free account to upload CSV playlists.';
+      openAuthModal('Sign in or create a free Sandify account to import playlists.', 'signup');
       e.target.value = '';
       return;
     }
@@ -1821,7 +1920,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.0.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v4.1.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         noticeText: Sec.cleanUserInputText(data.noticeText || 'Sandify Official Android APK & Offline Music Player', 120),
@@ -2056,7 +2155,7 @@
     $('btnLoginSignupTop').addEventListener('click', () => openAuthModal('', 'signup'));
     $('btnLoginMobLib').addEventListener('click', () => openAuthModal('', 'signup'));
     $('btnOpenSignupHero').addEventListener('click', () => openAuthModal('', 'signup'));
-    $('btnImportGateLogin').addEventListener('click', () => openAuthModal('Spotify playlist import karne ke liye apni Free Sandify ID banayein ya Login karein!', 'signup'));
+    $('btnImportGateLogin').addEventListener('click', () => openAuthModal('Sign in or create a free Sandify account to import your Spotify playlists.', 'signup'));
     $('btnCloseAuthModal').addEventListener('click', closeAuthModal);
 
     document.querySelectorAll('[data-authtab]').forEach((btn) => btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab)));
@@ -2080,6 +2179,21 @@
     };
     $('btnInstallPwa').addEventListener('click', installPwa);
     $('btnInstallPwaTop').addEventListener('click', installPwa);
+
+
+    document.querySelectorAll('[data-footeraction]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.footeraction;
+        if (act === 'apk') handleApkDownload();
+        else if (act === 'import') switchView('import');
+        else if (act === 'offline') switchView('offline');
+        else if (act === 'boost') $('boostModal').classList.remove('hidden');
+        else if (act === 'signup') openAuthModal('', 'signup');
+        else if (act === 'sandify') openAutoSandifyPlaylist();
+        else if (act === 'liked') openLikedPlaylist();
+        else if (act === 'home') switchView('home');
+      });
+    });
 
     // Boot sequence
     registerSecureServiceWorker();
