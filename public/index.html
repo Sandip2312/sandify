@@ -34,7 +34,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "3.1.0",
+    "softwareVersion": "3.2.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -67,6 +67,7 @@
       <button type="button" class="sp-pill-white" id="btnDownloadApkTop">Download APK</button>
       <button type="button" class="sp-install-link hidden" id="btnInstallPwaTop">&#8595; Install App</button>
       <button type="button" class="sp-trial-pill" id="btnTrialChip">30:00 left</button>
+      <button type="button" class="sp-login-btn" id="btnLoginSignupTop">Login / Sign Up</button>
     </div>
   </header>
 
@@ -106,14 +107,14 @@
         <div class="sp-quick-grid" id="homeQuickGrid"></div>
 
         <!-- Sleek Official APK & Live Real-Time Counter Strip -->
-        <div class="sp-apk-strip">
+        <div class="sp-apk-strip" id="apkBannerStrip">
           <div class="sp-apk-info">
             <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
             <p>30 min/day free guest listening &bull; Create Free ID once for Lifetime Unlimited + Offline Songs</p>
             <div class="sp-apk-stats">
               <span>APK Downloads: <strong id="liveDownloadsCount">--</strong></span>
               <span>Lifetime Members: <strong id="liveUsersCount">--</strong></span>
-              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.1.0</span>)</span>
+              <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v3.2.0</span>)</span>
             </div>
             <div class="status-msg" id="downloadStatusMsg"></div>
           </div>
@@ -251,8 +252,9 @@
         <div class="sp-section-head">
           <h2>Your Library</h2>
           <div class="sp-apk-btns">
-            <button type="button" class="btn btn-primary" id="btnCreatePlMob">+ Create</button>
-            <button type="button" class="btn btn-secondary" id="btnImportPlMob">Import Spotify</button>
+            <button type="button" class="btn btn-primary" id="btnLoginMobLib">Login / Sign Up</button>
+            <button type="button" class="btn btn-secondary" id="btnCreatePlMob">+ Playlist</button>
+            <button type="button" class="btn btn-secondary" id="btnImportPlMob">Spotify</button>
           </div>
         </div>
         <div class="sp-track-table" id="mobileLibraryList"></div>
@@ -280,6 +282,12 @@
         <div class="sp-section-head">
           <h2>Import Spotify Playlist (1000+ Songs)</h2>
         </div>
+        <div class="import-login-gate hidden" id="importLoginGate">
+          <div>
+            <strong>Free Sandify ID Zaroori Hai:</strong> Spotify playlist fetch karne ke liye pehle Login ya Sign Up karein (bina ID ke playlist fetch nahi hogi).
+          </div>
+          <button type="button" class="btn btn-primary" id="btnImportGateLogin">Login / Create Free ID</button>
+        </div>
         <div class="sp-panel-card">
           <div class="sp-steps-box">
             <strong>Customer apni Spotify playlist 3 steps mein kaise upload kare:</strong>
@@ -290,7 +298,7 @@
             </ol>
           </div>
           <form id="spotifyForm" class="stack" autocomplete="off">
-            <input type="url" id="spotifyUrlInput" class="sp-input" maxlength="300" placeholder="Paste Spotify link (https://open.spotify.com/playlist/...)" required />
+            <input type="text" id="spotifyUrlInput" class="sp-input" maxlength="400" placeholder="Paste public Spotify playlist link (open.spotify.com or spotify.link)" required />
             <input type="text" id="customPlaylistName" class="sp-input" maxlength="60" placeholder="Optional playlist name (e.g. My Driving Mix)" />
             <button type="submit" class="btn btn-primary" id="btnSpotifyImport">Fetch Spotify Playlist</button>
           </form>
@@ -435,53 +443,79 @@
     </div>
   </div>
 
-  <!-- MODAL: 30-MIN TRIAL & LIFETIME FREE ACCOUNT -->
+  <!-- MODAL: 30-MIN DEVICE-LOCKED TRIAL, SIGNUP, LOGIN & ACCOUNT -->
   <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="authModalTitle">Unlock Lifetime Free Music</h2>
+        <h2 id="authModalTitle">Sandify Account (Lifetime Free)</h2>
         <button type="button" class="sp-act-btn" id="btnCloseAuthModal">Close</button>
       </div>
-      <p class="modal-sub" id="authModalSub">
-        Guest listening is 30 minutes/day. Sign in once with your Gmail (no OTP needed) + mobile number to unlock Sandify 100% Free for Lifetime!
-      </p>
 
-      <div class="google-box" id="googleStepBox">
-        <strong>Step 1: Select your Gmail ID (Instant &mdash; No OTP)</strong>
-        <div class="google-btn-host" id="googleBtnContainer"></div>
-        <div class="status-msg" id="googleHintMsg">Tap the Google button above to auto-fetch your Name &amp; Gmail ID.</div>
+      <div class="device-lock-badge" id="deviceLockBadge">
+        <span id="deviceBadgeType">Device: Detecting...</span>
+        <span id="deviceBadgeTime">Guest: 30:00 left</span>
       </div>
 
-      <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
-        <div class="verified-badge" id="googleVerifiedBadge">Verified Gmail fetched!</div>
-        <input type="text" id="gNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
-        <input type="email" id="gEmailInput" class="sp-input" readonly required />
-        <input type="tel" id="gMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
-        <label class="checkbox-row">
-          <input type="checkbox" id="gDpdpConsent" required />
-          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to save my Name, Mobile &amp; Email for Lifetime Free Sandify access.</span>
-        </label>
-        <button type="submit" class="btn btn-primary" id="btnGoogleActivate">Activate Lifetime Free</button>
-      </form>
+      <!-- Shown when ALREADY LOGGED IN -->
+      <div id="accountLoggedInBox" class="stack hidden">
+        <div class="verified-badge" id="accountProfileSummary">Lifetime Free Member Active</div>
+        <button type="button" class="btn btn-secondary" id="btnLogoutAccount">Logout from this Device</button>
+        <button type="button" class="btn btn-danger" id="btnDeleteAccountModal">Delete My Account (DPDP)</button>
+      </div>
 
-      <div class="divider-text">&mdash; OR Manual Email OTP (Backup) &mdash;</div>
-      <button type="button" class="btn btn-secondary" id="btnToggleOtpFlow">Sign up with Email + 6-Digit OTP</button>
+      <!-- Shown when GUEST (Not logged in) -->
+      <div id="authGuestContainer">
+        <p class="modal-sub" id="authModalSub">
+          Bina login ke is device par roz sirf <strong>30 minute</strong> sun sakte hain. Free Sandify ID banayein aur <strong>Lifetime Free Unlimited Music + Spotify Playlist Import</strong> unlock karein!
+        </p>
 
-      <form id="manualOtpRequestForm" class="stack hidden" autocomplete="off">
-        <input type="text" id="mNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
-        <input type="tel" id="mMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
-        <input type="email" id="mEmailInput" class="sp-input" maxlength="160" placeholder="Your Email ID" required />
-        <label class="checkbox-row">
-          <input type="checkbox" id="mDpdpConsent" required />
-          <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a>.</span>
-        </label>
-        <button type="submit" class="btn btn-primary" id="btnSendUserOtp">Send 6-Digit Email OTP</button>
-      </form>
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab-btn active" id="tabSignupBtn" data-authtab="signup">Create Free ID</button>
+          <button type="button" class="auth-tab-btn" id="tabLoginBtn" data-authtab="login">Login</button>
+        </div>
 
-      <form id="manualOtpVerifyForm" class="stack hidden" autocomplete="off">
-        <input type="text" id="mOtpInput" class="sp-input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP from Email" required />
-        <button type="submit" class="btn btn-primary" id="btnVerifyUserOtp">Verify OTP &amp; Unlock Lifetime Free</button>
-      </form>
+        <!-- TAB 1: CREATE FREE ID (Works 100% in Android APK & Website) -->
+        <div id="authTabSignup" class="stack">
+          <div class="google-box" id="googleStepBox">
+            <strong>Quick Gmail Fetch (Website Only)</strong>
+            <div class="google-btn-host" id="googleBtnContainer"></div>
+            <div class="status-msg" id="googleHintMsg">Tap Google button for instant Gmail fill, ya neeche form bharein.</div>
+          </div>
+
+          <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
+            <div class="verified-badge" id="googleVerifiedBadge">Verified Gmail fetched!</div>
+            <input type="text" id="gNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
+            <input type="email" id="gEmailInput" class="sp-input" readonly required />
+            <input type="tel" id="gMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
+            <label class="checkbox-row">
+              <input type="checkbox" id="gDpdpConsent" required />
+              <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to save my Name, Mobile &amp; Email.</span>
+            </label>
+            <button type="submit" class="btn btn-primary" id="btnGoogleActivate">Activate Lifetime Free</button>
+          </form>
+
+          <form id="directSignupForm" class="stack" autocomplete="off">
+            <input type="text" id="sNameInput" class="sp-input" maxlength="80" placeholder="Full Name (e.g. Sandip Rajput)" required />
+            <input type="tel" id="sMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
+            <input type="email" id="sEmailInput" class="sp-input" maxlength="160" placeholder="Your Email ID (Gmail)" required />
+            <input type="password" id="sPasswordInput" class="sp-input" minlength="6" maxlength="64" placeholder="Create Password / PIN (min 6 characters)" required />
+            <label class="checkbox-row">
+              <input type="checkbox" id="sDpdpConsent" required />
+              <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> for Lifetime Free Sandify access.</span>
+            </label>
+            <button type="submit" class="btn btn-primary" id="btnDirectSignup">Create Lifetime Free ID</button>
+          </form>
+        </div>
+
+        <!-- TAB 2: EXISTING USER LOGIN (Works in APK & Website) -->
+        <div id="authTabLogin" class="stack hidden">
+          <form id="directLoginForm" class="stack" autocomplete="off">
+            <input type="text" id="lIdentifierInput" class="sp-input" maxlength="160" placeholder="Registered Mobile Number ya Email ID" required />
+            <input type="password" id="lPasswordInput" class="sp-input" minlength="6" maxlength="64" placeholder="Your Password / PIN" required />
+            <button type="submit" class="btn btn-primary" id="btnDirectLogin">Login &amp; Unlock Lifetime Free</button>
+          </form>
+        </div>
+      </div>
 
       <div class="status-msg" id="authModalStatus"></div>
     </div>

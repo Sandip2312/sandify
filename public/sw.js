@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v3-1';
+const CACHE_NAME = 'sandify-shell-v3-2';
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -48,6 +48,7 @@ function isForbiddenToCache(request, url) {
     p.includes('login') ||
     p.includes('auth') ||
     p.includes('otp') ||
+    p.includes('guest') ||
     p.includes('user') ||
     p.endsWith('.apk')
   ) {
