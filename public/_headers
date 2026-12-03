@@ -1,15 +1,17 @@
 # ==============================================================================
-# SANDIFY v5.0 HTTP SECURITY HEADERS (Cloudflare Pages)
-# Strict CSP: Locked connect-src & media-src allowlists, NO unsafe-inline.
+# SANDIFY v5.5 HTTP SECURITY & PERFORMANCE HEADERS (Cloudflare Pages)
+# Phase 7 Hardening: Strict default-src 'self' CSP, strict non-inline script/style rules,
+# hardened Permissions-Policy, immutable caching for icons/assets, no-store shell.
 # ==============================================================================
 
 /*
-  Content-Security-Policy: default-src 'self' https:; script-src 'self' https://accounts.google.com https://www.youtube.com; style-src 'self' https://accounts.google.com; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://creatornode.audius.co https://*.audius.co https://usercontent.jamendo.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com https://discoveryprovider.audius.co https://*.audius.co https://prod-1.storage.jamendo.com blob:; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com https://www.youtube.com; style-src 'self' https://accounts.google.com; font-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://creatornode.audius.co https://*.audius.co https://usercontent.jamendo.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com https://discoveryprovider.audius.co https://*.audius.co https://prod-1.storage.jamendo.com blob:; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
+  X-Permitted-Cross-Domain-Policies: none
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin-allow-popups
 
 /about.html
@@ -21,15 +23,24 @@
 /terms.html
   Content-Security-Policy: default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;
 
+/offline-fallback.html
+  Content-Security-Policy: default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests;
+
 /dmca.html
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://sandify-api.sandip2312.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
 
 /ops-portal-9x4k/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://*.audius.co data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://*.audius.co data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
   Cache-Control: no-store, no-cache, must-revalidate, private
+
+/icons/*
+  Cache-Control: public, max-age=604800, immutable
+
+/assets/*
+  Cache-Control: public, max-age=604800, immutable
 
 /index.html
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0

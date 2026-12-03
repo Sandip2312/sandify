@@ -1,6 +1,7 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v5-4';
+const CACHE_NAME = 'sandify-shell-v5-5';
+const STATIC_ASSET_PREFIXES = ['/icons/', '/assets/'];
 const PUBLIC_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -62,7 +63,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (isForbiddenToCache(event.request, url)) return;
 
-  // Network-First with cache: 'no-store' guarantees EVERY future edit auto-updates
+  // Phase 7 Performance: Cache-First for immutable icons & static image assets
+  if (STATIC_ASSET_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-First with cache: 'no-store' guarantees EVERY code/UI update auto-updates
   // immediately on all already-installed APKs with ZERO reinstall!
   event.respondWith(
     fetch(event.request, { cache: 'no-store' })

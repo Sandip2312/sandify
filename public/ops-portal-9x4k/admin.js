@@ -15,6 +15,19 @@
   let adminUsersState = [];
   let activeModFilter = 'all';
   let activeCatFilter = 'all';
+  let idleLockTimer = null;
+  const ADMIN_IDLE_LOCK_MS = 15 * 60 * 1000;
+
+  function resetAdminIdleLock() {
+    if (idleLockTimer) clearTimeout(idleLockTimer);
+    if (!adminSessionToken) return;
+    idleLockTimer = setTimeout(() => {
+      if (adminSessionToken) {
+        logout();
+        $('authStatus').textContent = 'Admin session auto-locked after 15 minutes of inactivity.';
+      }
+    }, ADMIN_IDLE_LOCK_MS);
+  }
 
   const SENSITIVE_KEYS = new Set([
     'password', 'passwordhash', 'salt', 'pin', 'token', 'sessiontoken',
@@ -145,6 +158,7 @@
         $('dashboardCard').classList.remove('hidden');
         applyRolePermissionsToUi();
         switchAdminTab('dashboard');
+        resetAdminIdleLock();
         await loadAdminData();
       } catch (err) {
         $('authStatus').textContent = Sec.cleanUserInputText(err.message || 'Invalid OTP.', 140);
@@ -314,7 +328,7 @@
 
     // Super Admin Modules: Settings, Users, Guest Devices, RBAC Roles
     if (hasRole('super_admin')) {
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.4.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.5.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
@@ -1227,7 +1241,7 @@
     try {
       const parsed = stripSensitiveFields(JSON.parse(await file.text()));
       const cfg = parsed.config || parsed;
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.4.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.5.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
@@ -1245,6 +1259,7 @@
   }
 
   function logout() {
+    if (idleLockTimer) { clearTimeout(idleLockTimer); idleLockTimer = null; }
     if (adminSessionToken) {
       fetch(`${API_BASE}/api/admin/logout`, { method: 'POST', headers: { 'X-Admin-Token': adminSessionToken } }).catch(() => {});
     }
@@ -1304,6 +1319,8 @@
         renderSongsManagerList();
       });
     });
+
+    ['click', 'keydown', 'mousemove'].forEach((evName) => document.addEventListener(evName, resetAdminIdleLock, { passive: true }));
 
     document.querySelectorAll('[data-catfilter]').forEach((chip) => {
       chip.addEventListener('click', () => {

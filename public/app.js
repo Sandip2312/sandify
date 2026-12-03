@@ -131,6 +131,32 @@
     { id: 'relaxation', label: 'Relaxation', sub: 'Calm, Lofi & Study',   query: 'relaxing lofi acoustic chill', cls: 'cat-relaxation' }
   ];
   const autoThumbMemo = new Map();
+  const searchLruCache = new Map(); // Phase 7: Client-side 5-min LRU cache (30 queries)
+  let activeSearchAbortCtrl = null;
+  let runtimeErrorReportCount = 0;
+
+  function reportFrontendError(code, message) {
+    if (runtimeErrorReportCount >= 3 || !navigator.onLine) return;
+    const cleanMsg = Sec.cleanUserInputText(message || '', 200);
+    if (!cleanMsg) return;
+    runtimeErrorReportCount += 1;
+    try {
+      fetch(`${API_BASE}/api/telemetry/error`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: inAndroidApk ? 'android_apk' : 'web_app', code: String(code || 'js').slice(0, 24), message: cleanMsg }),
+        keepalive: true
+      }).catch(() => {});
+    } catch { /* ignore */ }
+  }
+
+  window.addEventListener('error', (ev) => {
+    if (ev && ev.message) reportFrontendError('js_error', `${ev.message} (${ev.lineno || 0})`);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : '';
+    if (reason) reportFrontendError('promise_rej', reason);
+  });
 
   // Device Fingerprint & Server-Synced 30-Min Trial State
   let deviceId = '';
@@ -149,7 +175,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.4.0',
+    appVersion: 'v5.5.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -608,6 +634,7 @@
     img.className = 'sp-card-art';
     img.alt = altText;
     img.loading = 'lazy';
+    img.decoding = 'async';
 
     const safe = getSafeVisualUrl(imageUrl);
     if (safe) {
@@ -859,6 +886,7 @@
         img.src = safeImg;
         img.alt = it.title;
         img.loading = 'lazy';
+    img.decoding = 'async';
         btn.appendChild(img);
       } else {
         const th = document.createElement('div');
@@ -1092,7 +1120,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.4.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.5.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -2043,6 +2071,7 @@
       img.src = getSafeVisualUrl(track.cover) || '/icons/icon-192.png';
       img.alt = track.title;
       img.loading = 'lazy';
+    img.decoding = 'async';
 
       const info = document.createElement('div');
       info.className = 'sp-track-info';
@@ -2233,6 +2262,7 @@
       img.src = getSafeVisualUrl(tr.cover) || '/icons/icon-192.png';
       img.alt = tr.title;
       img.loading = 'lazy';
+    img.decoding = 'async';
 
       const info = document.createElement('div');
       info.className = 'sp-track-info';
@@ -2317,6 +2347,7 @@
         img.src = safe;
         img.alt = name;
         img.loading = 'lazy';
+    img.decoding = 'async';
         btn.appendChild(img);
       } else {
         const th = document.createElement('div');
@@ -2410,42 +2441,66 @@
     }
 
     lastSearchQuery = q;
-    await Sec.locks.run('search-music', async () => {
+    const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
+    const lruKey = `${srcParam}|${q.toLowerCase()}`;
+    const cachedHit = searchLruCache.get(lruKey);
+    if (cachedHit && (Date.now() - cachedHit.ts) < 300000) {
       if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
-      statusEl.classList.remove('hidden');
-      statusEl.textContent = `Searching "${q}"...`;
-      renderRowSkeletons($('searchResultsList'), 6);
-      try {
-        const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
-        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=25&source=${encodeURIComponent(srcParam)}`);
-        if (!res.ok) throw new Error('Search HTTP error');
-        const data = await res.json();
-        const tracks = (data.tracks || []).map(sanitizeTrack);
-        if (tracks.length) {
-          renderTrackRowsInto($('searchResultsList'), tracks, false, false);
-          statusEl.textContent = `Found ${tracks.length} songs for "${q}".`;
-          statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
-        } else {
-          $('searchResultsList').textContent = '';
-          $('searchResultsList').appendChild(createEmptyStateCard(
-            `No songs found for "${q}"`,
-            data.notice || 'Try another artist, song title, or category keyword.',
-            'Browse Categories',
-            () => { if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.remove('hidden'); }
-          ));
-          statusEl.classList.add('hidden');
+      renderTrackRowsInto($('searchResultsList'), cachedHit.tracks, false, false);
+      statusEl.textContent = `Found ${cachedHit.tracks.length} songs for "${q}".`;
+      statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
+      return;
+    }
+
+    if (activeSearchAbortCtrl) {
+      try { activeSearchAbortCtrl.abort(); } catch { /* ignore */ }
+    }
+    const ctrl = new AbortController();
+    activeSearchAbortCtrl = ctrl;
+
+    if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = `Searching "${q}"...`;
+    renderRowSkeletons($('searchResultsList'), 6);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=25&source=${encodeURIComponent(srcParam)}`,
+        { signal: ctrl.signal }
+      );
+      if (!res.ok) throw new Error('Search HTTP error');
+      const data = await res.json();
+      if (activeSearchAbortCtrl !== ctrl) return;
+      const tracks = (data.tracks || []).map(sanitizeTrack);
+      if (tracks.length) {
+        if (searchLruCache.size >= 30) {
+          const oldestKey = searchLruCache.keys().next().value;
+          if (oldestKey) searchLruCache.delete(oldestKey);
         }
-      } catch {
+        searchLruCache.set(lruKey, { ts: Date.now(), tracks });
+        renderTrackRowsInto($('searchResultsList'), tracks, false, false);
+        statusEl.textContent = `Found ${tracks.length} songs for "${q}".`;
+        statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
+      } else {
         $('searchResultsList').textContent = '';
         $('searchResultsList').appendChild(createEmptyStateCard(
-          'Search could not complete',
-          'Please check your internet connection and try again.',
-          'Retry Search',
-          () => executeSearch(q)
+          `No songs found for "${q}"`,
+          data.notice || 'Try another artist, song title, or category keyword.',
+          'Browse Categories',
+          () => { if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.remove('hidden'); }
         ));
         statusEl.classList.add('hidden');
       }
-    });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      $('searchResultsList').textContent = '';
+      $('searchResultsList').appendChild(createEmptyStateCard(
+        'Search could not complete',
+        'Please check your internet connection and try again.',
+        'Retry Search',
+        () => executeSearch(q)
+      ));
+      statusEl.classList.add('hidden');
+    }
   }
 
   async function handleSpotifyImport(e) {
@@ -2621,7 +2676,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.4.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.5.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
