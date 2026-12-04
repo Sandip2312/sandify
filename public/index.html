@@ -68,6 +68,7 @@
     <div class="sp-top-right">
       <button type="button" class="sp-pill-white" id="btnDownloadApkTop">Download APK</button>
       <button type="button" class="sp-install-link hidden" id="btnInstallPwaTop">&#8595; Install App</button>
+      <button type="button" class="sp-notif-bell" id="btnOpenNotifSettings" title="Daily Music Notifications" aria-label="Daily Music Notifications">&#128276;</button>
       <button type="button" class="sp-trial-pill" id="btnTrialChip">30:00 left</button>
       <button type="button" class="sp-login-btn" id="btnLoginSignupTop">Login / Sign Up</button>
     </div>
@@ -140,6 +141,19 @@
                 <button type="button" class="btn btn-secondary" id="btnHeroOpenSearch">Explore Search</button>
                 <button type="button" class="btn btn-secondary" id="btnHeroLocalMusic">Local &amp; Offline</button>
               </div>
+            </div>
+          </div>
+
+          <!-- Phase 11: Opt-In Daily Personalized Music Reminder Card (Max 1/day, Zero Spam) -->
+          <div class="sp-daily-pick hidden" id="dailyPickBanner" role="region" aria-label="Daily Music Pick">
+            <div class="sp-daily-pick-body">
+              <div class="sp-daily-pick-tag" id="dailyPickTag">DAILY MUSIC PICK</div>
+              <div class="sp-daily-pick-title" id="dailyPickTitle">SANDIFY – Your Daily Music</div>
+              <div class="sp-daily-pick-msg" id="dailyPickBody">Discover something new today.</div>
+            </div>
+            <div class="sp-apk-btns">
+              <button type="button" class="btn btn-primary" id="btnDailyPickPlay">Open Pick</button>
+              <button type="button" class="sp-act-btn" id="btnDailyPickDismiss" aria-label="Dismiss">Dismiss</button>
             </div>
           </div>
 
@@ -321,6 +335,7 @@
                 <li><button type="button" data-footeraction="offline">Offline Downloads</button></li>
                 <li><button type="button" data-footeraction="boost">300% Bluetooth Boost</button></li>
                 <li><button type="button" data-footeraction="addsong">Add Missing Song</button></li>
+                <li><button type="button" data-footeraction="notifs">Daily Music Notifications</button></li>
               </ul>
             </div>
 
@@ -921,6 +936,7 @@
       <!-- Shown when ALREADY LOGGED IN -->
       <div id="accountLoggedInBox" class="stack hidden">
         <div class="verified-badge" id="accountProfileSummary">Free Member Active</div>
+        <button type="button" class="btn btn-secondary" id="btnOpenNotifFromAccount">&#128276; Daily Music Notifications</button>
         <button type="button" class="btn btn-secondary" id="btnLogoutAccount">Logout from this Device</button>
         <button type="button" class="btn btn-danger" id="btnDeleteAccountModal">Delete My Account (DPDP)</button>
       </div>
@@ -1033,6 +1049,58 @@
         <button type="button" class="btn btn-secondary" id="btnExitStay">No, Stay</button>
         <button type="button" class="btn btn-danger" id="btnExitYes">Yes, Exit</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FREE DAILY AUTOMATIC MUSIC NOTIFICATIONS SETTINGS (Consent-First, Zero Spam) -->
+  <div class="modal-backdrop hidden" id="dailyNotifModal" role="dialog" aria-modal="true" aria-labelledby="dailyNotifTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h2 id="dailyNotifTitle">Daily Music Notifications</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseNotifModal">Close</button>
+      </div>
+      <p class="modal-sub">Allow SANDIFY notifications to receive daily music recommendations tailored to your listening taste &amp; mood (max 1/day, never at night).</p>
+
+      <div class="sp-notif-cap-note" id="notifCapabilityNote">Checking device notification support...</div>
+
+      <div class="sp-audio-block stack">
+        <div class="sp-sheet-boost-head">
+          <span>Daily Music Alerts</span>
+          <span class="sp-shelf-tag" id="notifStateBadge">OFF</span>
+        </div>
+        <div class="sp-apk-btns">
+          <button type="button" class="btn btn-primary" id="btnNotifEnable">Enable Daily Notifications</button>
+          <button type="button" class="btn btn-danger hidden" id="btnNotifDisable">Turn Off Daily Notifications</button>
+          <button type="button" class="btn btn-secondary" id="btnSendTestNotif">Send Test Notification</button>
+        </div>
+      </div>
+
+      <div class="sp-audio-block stack" id="notifTimingSection">
+        <div class="sp-sheet-boost-head">
+          <span>Preferred Daily Time (Quiet Hours: 10 PM – 7 AM)</span>
+          <span class="sp-vol-pct boosted" id="notifSelectedTimeLbl">07:00 PM</span>
+        </div>
+        <div class="sp-boost-presets" role="radiogroup" aria-label="Notification Time Slot">
+          <button type="button" class="sp-preset-btn" data-notifslot="morning">Morning (9:00 AM)</button>
+          <button type="button" class="sp-preset-btn" data-notifslot="afternoon">Afternoon (2:00 PM)</button>
+          <button type="button" class="sp-preset-btn active" data-notifslot="evening">Evening (7:00 PM)</button>
+          <button type="button" class="sp-preset-btn" data-notifslot="custom">Custom Time</button>
+        </div>
+        <div class="sp-form-row hidden" id="notifCustomTimeRow">
+          <input type="time" id="notifCustomTimeInput" class="sp-input" min="07:00" max="21:59" value="19:00" aria-label="Custom daily notification time" />
+          <button type="button" class="btn btn-primary" id="btnApplyCustomNotifTime">Save Time</button>
+        </div>
+      </div>
+
+      <div class="sp-audio-block stack">
+        <div class="sp-sheet-boost-head">
+          <span>Upcoming 7-Day Personalized Schedule (No Repeats)</span>
+          <span class="stat-label" id="notifTasteSummary">Based on your taste</span>
+        </div>
+        <div class="sp-notif-preview-list" id="notifPreviewList"></div>
+      </div>
+
+      <div class="status-msg" id="notifSettingsStatus" role="status" aria-live="polite"></div>
     </div>
   </div>
 

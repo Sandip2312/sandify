@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v6-2';
+const CACHE_NAME = 'sandify-shell-v6-3';
 const STATIC_ASSET_PREFIXES = ['/icons/', '/assets/'];
 const PUBLIC_SHELL_ASSETS = [
   '/',
@@ -94,5 +94,23 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches.match(event.request, { ignoreSearch: true }).then((c) => c || caches.match('/index.html'))
       )
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification && event.notification.data && event.notification.data.target) || 'home';
+  const destUrl = '/?notif=' + encodeURIComponent(String(target));
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      for (const client of clientsList) {
+        if (client.url && client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.postMessage({ type: 'SANDIFY_NOTIF_CLICK', target: String(target) });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(destUrl);
+      return undefined;
+    })
   );
 });

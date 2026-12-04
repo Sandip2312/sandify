@@ -2665,3 +2665,84 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   flex-shrink: 0;
   text-transform: uppercase;
 }
+
+/* ============================================================================
+ * Phase 11: Free Daily Music Notification UI (Zero Inline Styles)
+ * ============================================================================ */
+.sp-notif-bell {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #1f1f1f;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  border: 1px solid #303030;
+  position: relative;
+  flex-shrink: 0;
+}
+.sp-notif-bell:hover { background: #2a2a2a; color: #ffffff; }
+.sp-notif-bell.active {
+  color: var(--accent);
+  border-color: rgba(30, 215, 96, 0.55);
+  background: rgba(30, 215, 96, 0.14);
+}
+.sp-daily-pick {
+  background: linear-gradient(135deg, #132c20 0%, #162133 100%);
+  border: 1px solid rgba(30, 215, 96, 0.4);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.sp-daily-pick-body { flex: 1; min-width: 220px; }
+.sp-daily-pick-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.sp-daily-pick-title { font-size: 1rem; font-weight: 800; margin-bottom: 2px; }
+.sp-daily-pick-msg { font-size: 0.84rem; color: #d1ddd7; }
+.sp-notif-cap-note {
+  background: rgba(30, 200, 255, 0.1);
+  border: 1px solid rgba(30, 200, 255, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: #bceeff;
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+.sp-notif-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.sp-notif-day-row {
+  background: #181818;
+  border: 1px solid #2b2b2b;
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+.sp-notif-day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.sp-notif-day-title { font-size: 0.85rem; font-weight: 700; }
+.sp-notif-day-body { font-size: 0.78rem; color: var(--muted); }

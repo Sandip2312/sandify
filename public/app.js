@@ -60,6 +60,7 @@
   const LS_IS_APK = 'sandify_is_apk_v4';
   const LS_EXCLUDED_TASTE = 'sandify_excluded_taste_v43';
   const LS_SPOTIFY_OAUTH = 'sandify_sp_oauth_v43';
+  const LS_DAILY_NOTIF_PREF = 'sandify_daily_notif_v63';
 
   // Runtime state
   let currentQueue = [];
@@ -367,6 +368,7 @@
     showSearchChips: false,
     showAddSongInSearch: false,
     showSearchCount: false,
+    dailyNotifications: { enabled: true, paused: false, defaultTime: '19:00', templates: [] },
     promoBanner: { enabled: false, title: '', subtitle: '', buttonText: 'Open', linkUrl: '', imageUrl: '' },
     sectionOrder: [],
     socialLinks: {},
@@ -2354,7 +2356,7 @@
       const hasOverlay = Boolean(
         ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
         ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
-        ['apkUpdatePopupModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+        ['apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
       );
       try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
     }
@@ -3375,6 +3377,7 @@
         showSearchChips: Boolean(data.showSearchChips),
         showAddSongInSearch: Boolean(data.showAddSongInSearch),
         showSearchCount: Boolean(data.showSearchCount),
+        dailyNotifications: (data.dailyNotifications && typeof data.dailyNotifications === 'object') ? data.dailyNotifications : { enabled: true, paused: false, defaultTime: '19:00', templates: [] },
         promoBanner: data.promoBanner || { enabled: false },
         sectionOrder: Array.isArray(data.sectionOrder) ? data.sectionOrder : [],
         socialLinks: data.socialLinks || {},
@@ -3389,6 +3392,7 @@
       $('appNoticePill').textContent = publicConfig.noticeText;
       applyAdminLayoutAndBanners();
       checkAndPromptApkUpdateIfNeeded();
+      refreshDailyNotificationSchedule(false);
     } catch { /* offline */ }
   }
 
@@ -4396,7 +4400,7 @@
       }
       return 'CONSUMED';
     }
-    const modals = ['apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
+    const modals = ['dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
         lastHomeBackTapMs = 0;
@@ -4602,6 +4606,524 @@
         }
       } catch { /* ignore non-JSON */ }
     });
+  }
+
+  // ==========================================================================
+  // PHASE 11: FREE DAILY AUTOMATIC MUSIC NOTIFICATION ENGINE (100% Free)
+  //  - Taste, Mood, Funny & Professional 7-Day Non-Repeating Rotation
+  //  - Consent-first (never auto-enables existing users without explicit opt-in)
+  //  - Quiet-hours guard (blocks 10:00 PM - 06:59 AM), max 1/day
+  //  - Native Android AlarmManager/BootReceiver on v6.3+ APK + Auto-Update OTA
+  //    In-App & Browser/PWA Notification fallback on existing older APKs & Web!
+  // ==========================================================================
+  const FALLBACK_DAILY_TEMPLATES = [
+    { id: 'nt_discovery',  category: 'discovery',  tone: 'funny',        enabled: true, title: 'SANDIFY – Mood Upgrade Time',        body: 'Kaam aur tension ko thoda mute karo — aaj {lang} & {artist} vibes play karo!', target: 'home' },
+    { id: 'nt_hindi',      category: 'hindi',      tone: 'professional', enabled: true, title: 'SANDIFY – Today\'s Hindi Pick',      body: 'Explore today\'s fresh Hindi music collection curated for your evening.',       target: 'category:hindi' },
+    { id: 'nt_punjabi',    category: 'punjabi',    tone: 'funny',        enabled: true, title: 'SANDIFY – Punjabi Beat Alert',       body: 'Volume thoda upar karo! Punjabi beats ka full mood ready hai SANDIFY par.',    target: 'category:punjabi' },
+    { id: 'nt_gujarati',   category: 'gujarati',   tone: 'mood',         enabled: true, title: 'SANDIFY – Gujarati & Garba Vibes',   body: 'Garba, Lokgeet ya Gujarati hits sunne ka mood hai? Tap karke shuru karein!',   target: 'category:gujarati' },
+    { id: 'nt_bhojpuri',   category: 'bhojpuri',   tone: 'funny',        enabled: true, title: 'SANDIFY – Full Energy Regional Mix', body: 'Bhojpuri & Marwadi dhamaka ready hai — boring shaam ko superhit banao!',       target: 'category:bhojpuri' },
+    { id: 'nt_marwadi',    category: 'marwadi',    tone: 'mood',         enabled: true, title: 'SANDIFY – Marwadi & Rajasthani Hits',body: 'Apne favourite Marwadi & Rajasthani folk aur DJ songs ab SANDIFY par sunein.', target: 'category:marwadi' },
+    { id: 'nt_trending',   category: 'trending',   tone: 'professional', enabled: true, title: 'SANDIFY – Trending Right Now',       body: 'Your daily music pick is ready! Discover what India is streaming today.',      target: 'trending' },
+    { id: 'nt_playlists',  category: 'playlists',  tone: 'professional', enabled: true, title: 'SANDIFY – Curated Playlists',        body: 'Handpicked playlists for work, drive & chill — open SANDIFY and press play.',  target: 'home' },
+    { id: 'nt_favourites', category: 'favourites', tone: 'funny',        enabled: true, title: 'SANDIFY – Your Favourites Miss You', body: 'Aapki Liked Songs playlist wait kar rahi hai — aaj "{song}" fir se play ho jaye?', target: 'liked' },
+    { id: 'nt_recent',     category: 'recent',     tone: 'mood',         enabled: true, title: 'SANDIFY – Pick Up Where You Left',   body: '{artist} ke vibes abhi bhi fresh hain — apni recently played queue continue karein.', target: 'recents' },
+    { id: 'nt_newmusic',   category: 'new_music',  tone: 'professional', enabled: true, title: 'SANDIFY – Fresh Releases Ready',     body: 'Naye {lang} gaane catalogue mein aa gaye hain — sabse pehle SANDIFY par sunein!', target: 'new_releases' }
+  ];
+
+  const NOTIF_SLOT_TIMES = { morning: '09:00', afternoon: '14:00', evening: '19:00' };
+  let activeDailyPickTarget = 'home';
+
+  function hasNativeDailyNotifications() {
+    return Boolean(
+      inAndroidApk &&
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeDailyNotifications === 'function' &&
+      window.SandifyAndroid.hasNativeDailyNotifications() === true
+    );
+  }
+
+  function getDailyNotifPref() {
+    const def = { enabled: false, consented: false, slot: 'evening', customTime: '19:00', lastShownDate: '', dismissedDate: '' };
+    const saved = readLocalJson(LS_DAILY_NOTIF_PREF, null);
+    if (!saved || typeof saved !== 'object') return def;
+    return {
+      enabled: Boolean(saved.enabled),
+      consented: Boolean(saved.consented),
+      slot: ['morning', 'afternoon', 'evening', 'custom'].includes(saved.slot) ? saved.slot : 'evening',
+      customTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(saved.customTime || '')) ? String(saved.customTime) : '19:00',
+      lastShownDate: String(saved.lastShownDate || ''),
+      dismissedDate: String(saved.dismissedDate || '')
+    };
+  }
+
+  function saveDailyNotifPref(pref) {
+    writeLocalJson(LS_DAILY_NOTIF_PREF, pref);
+    updateNotifBellUi();
+  }
+
+  function getEffectiveNotifHHMM(pref) {
+    if (pref.slot === 'custom') return pref.customTime || '19:00';
+    return NOTIF_SLOT_TIMES[pref.slot] || '19:00';
+  }
+
+  function formatHHMM12h(hhmm) {
+    const parts = String(hhmm || '19:00').split(':');
+    const h = Number(parts[0]) || 19;
+    const m = Number(parts[1]) || 0;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  function isQuietHoursTime(hhmm) {
+    const h = Number(String(hhmm || '19:00').split(':')[0]);
+    return !Number.isFinite(h) || h < 7 || h >= 22;
+  }
+
+  function build7DayNotificationPlan(pref) {
+    const adminNotif = publicConfig.dailyNotifications || {};
+    const poolRaw = (Array.isArray(adminNotif.templates) && adminNotif.templates.length)
+      ? adminNotif.templates
+      : FALLBACK_DAILY_TEMPLATES;
+
+    const liked = readLocalJson(LS_LIKED, []);
+    const hist = readLocalJson(LS_HISTORY, []);
+    const hasNewReleases = Array.isArray(homeFeed.newReleases) && homeFeed.newReleases.length > 0;
+    const topLangKey = getTopTasteLanguage();
+    const topLangCat = SANDIFY_CATEGORIES.find((c) => c.id === topLangKey);
+    const topLangLabel = (topLangCat && topLangCat.label) || (homeFeed.langLabel || 'Hindi');
+    const topArtist = getTopTasteArtistsList(1)[0] || (hist[0] && hist[0].artist) || 'your favourite artist';
+    const favSong = (liked[0] && liked[0].title) || (hist[0] && hist[0].title) || 'your top track';
+
+    // Filter strictly to valid, enabled templates backed by real user/catalogue data!
+    const eligible = poolRaw.filter((t) => {
+      if (!t || t.enabled === false || !t.title || !t.body) return false;
+      if (t.category === 'favourites' && !liked.length) return false;
+      if (t.category === 'recent' && !hist.length) return false;
+      if (t.category === 'new_music' && !hasNewReleases) return false;
+      return true;
+    });
+
+    const usable = eligible.length ? eligible : FALLBACK_DAILY_TEMPLATES.filter((t) => !['favourites', 'recent', 'new_music'].includes(t.category));
+
+    // Prioritize customer's actual top language & mood without repeating consecutive categories!
+    const prioritized = usable.slice().sort((a, b) => {
+      const score = (item) => {
+        if (item.category === topLangKey) return 5;
+        if (item.category === 'favourites' && liked.length >= 2) return 4;
+        if (item.category === 'recent' && hist.length >= 2) return 3;
+        if (item.category === 'discovery') return 2;
+        return 1;
+      };
+      return score(b) - score(a);
+    });
+
+    // Deterministic day-of-year rotation so messages vary cleanly day by day & never duplicate back-to-back
+    const now = new Date();
+    const daySeed = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    const hhmm = getEffectiveNotifHHMM(pref);
+    const [hh, mm] = hhmm.split(':').map((n) => Number(n) || 0);
+
+    const plan = [];
+    let lastCategory = '';
+    const usedIds = new Set();
+
+    for (let d = 0; d < 7; d++) {
+      const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, hh, mm, 0, 0);
+      if (targetDate.getTime() <= Date.now() + 30000) {
+        targetDate.setDate(targetDate.getDate() + 7);
+      }
+
+      // Pick next template that hasn't been used in this 7-day window and differs from previous day's category
+      let pick = null;
+      for (let step = 0; step < prioritized.length; step++) {
+        const cand = prioritized[(daySeed + d + step) % prioritized.length];
+        if (!usedIds.has(cand.id) && cand.category !== lastCategory) {
+          pick = cand;
+          break;
+        }
+      }
+      if (!pick) pick = prioritized[(daySeed + d) % prioritized.length];
+      usedIds.add(pick.id);
+      lastCategory = pick.category;
+
+      const fillTokens = (str) => String(str || '')
+        .replace(/\{artist\}/gi, Sec.cleanUserInputText(topArtist, 32))
+        .replace(/\{lang\}/gi, Sec.cleanUserInputText(topLangLabel, 24))
+        .replace(/\{song\}/gi, Sec.cleanUserInputText(favSong, 36));
+
+      let target = pick.target || 'home';
+      if (pick.category === 'discovery' && topLangKey && topLangKey !== 'hindi') {
+        target = `category:${topLangKey}`;
+      }
+
+      plan.push({
+        dayOffset: d,
+        dayLabel: targetDate.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+        timeLabel: formatHHMM12h(hhmm),
+        triggerAtMs: targetDate.getTime(),
+        category: pick.category,
+        tone: pick.tone || 'mood',
+        title: fillTokens(pick.title),
+        body: fillTokens(pick.body),
+        target
+      });
+    }
+
+    plan.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
+    return plan;
+  }
+
+  async function syncDailyNotifPrefToServer(pref) {
+    if (!navigator.onLine || !deviceId) return;
+    const mode = hasNativeDailyNotifications() ? 'native_apk' : (inAndroidApk ? 'legacy_apk' : 'web');
+    try {
+      await fetch(`${API_BASE}/api/notifications/prefs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId,
+          enabled: Boolean(pref.enabled),
+          timeSlot: pref.enabled ? pref.slot : 'off',
+          customTime: getEffectiveNotifHHMM(pref),
+          topLang: getTopTasteLanguage(),
+          clientMode: mode
+        })
+      });
+    } catch { /* non-blocking */ }
+  }
+
+  function updateNotifBellUi() {
+    const pref = getDailyNotifPref();
+    const adminNotif = publicConfig.dailyNotifications || {};
+    const active = Boolean(pref.enabled && adminNotif.enabled !== false && !adminNotif.paused);
+    if ($('btnOpenNotifSettings')) {
+      $('btnOpenNotifSettings').classList.toggle('active', active);
+      $('btnOpenNotifSettings').title = active ? `Daily Music Alerts ON (${formatHHMM12h(getEffectiveNotifHHMM(pref))})` : 'Daily Music Notifications (OFF)';
+    }
+  }
+
+  function maybeShowInAppDailyPick(pref, plan) {
+    const banner = $('dailyPickBanner');
+    if (!banner || !pref.enabled || !plan.length) {
+      if (banner) banner.classList.add('hidden');
+      return;
+    }
+    const today = todayKeyIST();
+    if (pref.dismissedDate === today) {
+      banner.classList.add('hidden');
+      return;
+    }
+    // Pick today's unique message (max 1/day)
+    const todayPick = plan[0];
+    activeDailyPickTarget = todayPick.target || 'home';
+    if ($('dailyPickTag')) $('dailyPickTag').textContent = `DAILY MUSIC PICK • ${String(todayPick.tone || 'MOOD').toUpperCase()}`;
+    if ($('dailyPickTitle')) $('dailyPickTitle').textContent = todayPick.title;
+    if ($('dailyPickBody')) $('dailyPickBody').textContent = todayPick.body;
+    banner.classList.remove('hidden');
+
+    // On Web / Chrome PWA (where Notification permission is already granted), also deliver 1 daily browser notification at/after chosen time!
+    if (!hasNativeDailyNotifications() && pref.lastShownDate !== today && 'Notification' in window && Notification.permission === 'granted') {
+      const hhmm = getEffectiveNotifHHMM(pref);
+      const [h, m] = hhmm.split(':').map((n) => Number(n) || 0);
+      const now = new Date();
+      if (now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m)) {
+        pref.lastShownDate = today;
+        saveDailyNotifPref(pref);
+        fireWebLocalNotification(todayPick.title, todayPick.body, todayPick.target);
+      }
+    }
+  }
+
+  async function fireWebLocalNotification(title, body, target) {
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, {
+            body,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/favicon.png',
+            tag: 'sandify-daily-music',
+            renotify: true,
+            data: { target: target || 'home' }
+          });
+          return true;
+        }
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification(title, { body, icon: '/icons/icon-192.png', tag: 'sandify-daily-music' });
+        n.onclick = () => { window.focus(); handleNotifDeepLinkTarget(target || 'home'); };
+        return true;
+      }
+    } catch { /* fallback */ }
+    return false;
+  }
+
+  function refreshDailyNotificationSchedule(syncServer = false) {
+    const pref = getDailyNotifPref();
+    const adminNotif = publicConfig.dailyNotifications || {};
+    updateNotifBellUi();
+
+    // Respect Admin Pause / Global Disable or User Opt-Out immediately!
+    if (!pref.enabled || adminNotif.enabled === false || adminNotif.paused) {
+      if (hasNativeDailyNotifications()) {
+        try { window.SandifyAndroid.cancelDailyNotifications(); } catch { /* ignore */ }
+      }
+      if ($('dailyPickBanner')) $('dailyPickBanner').classList.add('hidden');
+      if (syncServer) syncDailyNotifPrefToServer(pref);
+      return [];
+    }
+
+    const plan = build7DayNotificationPlan(pref);
+    if (hasNativeDailyNotifications()) {
+      try {
+        window.SandifyAndroid.scheduleDailyNotifications(JSON.stringify(plan));
+      } catch { /* ignore */ }
+    }
+    maybeShowInAppDailyPick(pref, plan);
+    if (syncServer) syncDailyNotifPrefToServer(pref);
+    return plan;
+  }
+
+  function renderDailyNotifModalUi() {
+    const pref = getDailyNotifPref();
+    const adminNotif = publicConfig.dailyNotifications || {};
+    const hhmm = getEffectiveNotifHHMM(pref);
+    const plan = build7DayNotificationPlan(pref);
+
+    if ($('notifCapabilityNote')) {
+      if (adminNotif.enabled === false || adminNotif.paused) {
+        $('notifCapabilityNote').textContent = 'Daily notification campaigns are currently paused by the SANDIFY Administrator.';
+      } else if (hasNativeDailyNotifications()) {
+        $('notifCapabilityNote').textContent = 'Native Android On-Device Scheduler Active: Upcoming 7 days of notifications are scheduled locally on your phone (works even when app is closed & recovers after restart).';
+      } else if (inAndroidApk) {
+        $('notifCapabilityNote').textContent = 'Auto-Update Mode (Existing APK): Personalized daily music picks & reminders activate immediately when you open SANDIFY. For background notifications while the app is completely closed, an optional APK update is required.';
+      } else {
+        $('notifCapabilityNote').textContent = 'Web / PWA Mode: Allow browser notifications to receive daily personalized music alerts & reminders (max 1/day, never during quiet hours 10 PM – 7 AM).';
+      }
+    }
+
+    if ($('notifStateBadge')) {
+      $('notifStateBadge').textContent = (adminNotif.paused || adminNotif.enabled === false)
+        ? 'PAUSED BY ADMIN'
+        : (pref.enabled ? `ON • ${formatHHMM12h(hhmm)}` : 'OFF');
+    }
+    if ($('btnNotifEnable')) $('btnNotifEnable').textContent = pref.enabled ? 'Refresh 7-Day Schedule' : 'Enable Daily Notifications';
+    if ($('btnNotifDisable')) $('btnNotifDisable').classList.toggle('hidden', !pref.enabled);
+    if ($('notifSelectedTimeLbl')) $('notifSelectedTimeLbl').textContent = formatHHMM12h(hhmm);
+    if ($('notifCustomTimeRow')) $('notifCustomTimeRow').classList.toggle('hidden', pref.slot !== 'custom');
+    if ($('notifCustomTimeInput')) $('notifCustomTimeInput').value = pref.customTime || '19:00';
+    document.querySelectorAll('[data-notifslot]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.notifslot === pref.slot);
+    });
+
+    const topLang = getTopTasteLanguage();
+    const topArt = getTopTasteArtistsList(1)[0];
+    if ($('notifTasteSummary')) {
+      $('notifTasteSummary').textContent = topArt ? `Taste: ${topLang.toUpperCase()} • ${topArt}` : `Taste: ${topLang.toUpperCase()}`;
+    }
+
+    const list = $('notifPreviewList');
+    if (list) {
+      list.textContent = '';
+      plan.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'sp-notif-day-row';
+        const head = document.createElement('div');
+        head.className = 'sp-notif-day-head';
+        const left = document.createElement('span');
+        left.textContent = `Day ${idx + 1} (${item.dayLabel}) • ${item.timeLabel}`;
+        const right = document.createElement('span');
+        right.textContent = `${item.category.toUpperCase()} • ${item.tone.toUpperCase()}`;
+        head.append(left, right);
+        const t = document.createElement('div');
+        t.className = 'sp-notif-day-title';
+        t.textContent = item.title;
+        const b = document.createElement('div');
+        b.className = 'sp-notif-day-body';
+        b.textContent = item.body;
+        row.append(head, t, b);
+        list.appendChild(row);
+      });
+    }
+  }
+
+  function openDailyNotifModal() {
+    if ($('notifSettingsStatus')) $('notifSettingsStatus').textContent = '';
+    renderDailyNotifModalUi();
+    if ($('dailyNotifModal')) {
+      $('dailyNotifModal').classList.remove('hidden');
+      pushBrowserNavEntry('modal-dailynotif');
+      syncNativeBackAvailability();
+    }
+  }
+
+  async function enableDailyNotificationsWithConsent() {
+    const st = $('notifSettingsStatus');
+    const pref = getDailyNotifPref();
+
+    // Android 13+ Native Permission Flow (Consent-First, Non-Forced!)
+    if (hasNativeDailyNotifications()) {
+      if (typeof window.SandifyAndroid.hasNotificationPermission === 'function' && !window.SandifyAndroid.hasNotificationPermission()) {
+        if (st) st.textContent = 'Allow SANDIFY notifications in the Android permission prompt to receive daily music recommendations.';
+        window.SandifyAndroid.requestNotificationPermission();
+        return;
+      }
+      pref.enabled = true;
+      pref.consented = true;
+      saveDailyNotifPref(pref);
+      const plan = refreshDailyNotificationSchedule(true);
+      renderDailyNotifModalUi();
+      if (st) st.textContent = `Scheduled ${plan.length} unique daily notifications (at ${formatHHMM12h(getEffectiveNotifHHMM(pref))}).`;
+      showToast('Daily Music Notifications Enabled!');
+      return;
+    }
+
+    // Web / PWA / Existing Old APK Flow (Auto-Update OTA Safe!)
+    if ('Notification' in window && Notification.permission === 'default') {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'denied') {
+          pref.enabled = true;
+          pref.consented = true;
+          saveDailyNotifPref(pref);
+          refreshDailyNotificationSchedule(true);
+          renderDailyNotifModalUi();
+          if (st) st.textContent = 'Browser notifications were denied — app continues working normally with In-App Daily Music Picks!';
+          return;
+        }
+      } catch { /* continue gracefully */ }
+    }
+    pref.enabled = true;
+    pref.consented = true;
+    saveDailyNotifPref(pref);
+    refreshDailyNotificationSchedule(true);
+    renderDailyNotifModalUi();
+    if (st) st.textContent = `Daily Music Recommendations active (${formatHHMM12h(getEffectiveNotifHHMM(pref))})!`;
+    showToast('Daily Music Recommendations Enabled!');
+  }
+
+  window.sandifyOnNotifPermissionResult = (granted) => {
+    const st = $('notifSettingsStatus');
+    if (granted) {
+      const pref = getDailyNotifPref();
+      pref.enabled = true;
+      pref.consented = true;
+      saveDailyNotifPref(pref);
+      const plan = refreshDailyNotificationSchedule(true);
+      renderDailyNotifModalUi();
+      if (st) st.textContent = `Permission granted! Scheduled ${plan.length} daily notifications.`;
+      showToast('Daily Music Notifications Enabled!');
+    } else {
+      if (st) st.textContent = 'Notification permission denied — SANDIFY continues working normally. You can enable it anytime in Settings.';
+    }
+  };
+
+  function disableDailyNotifications() {
+    const pref = getDailyNotifPref();
+    pref.enabled = false;
+    saveDailyNotifPref(pref);
+    refreshDailyNotificationSchedule(true);
+    renderDailyNotifModalUi();
+    if ($('notifSettingsStatus')) $('notifSettingsStatus').textContent = 'Daily notifications turned off. All scheduled alerts cancelled.';
+    showToast('Daily notifications turned off.');
+  }
+
+  async function sendTestDailyNotificationNow() {
+    const pref = getDailyNotifPref();
+    const plan = build7DayNotificationPlan(pref);
+    const sample = plan[0] || FALLBACK_DAILY_TEMPLATES[0];
+    const st = $('notifSettingsStatus');
+
+    if (hasNativeDailyNotifications() && typeof window.SandifyAndroid.sendTestDailyNotification === 'function') {
+      if (typeof window.SandifyAndroid.hasNotificationPermission === 'function' && !window.SandifyAndroid.hasNotificationPermission()) {
+        if (st) st.textContent = 'Please allow notification permission first to preview a native Android notification.';
+        window.SandifyAndroid.requestNotificationPermission();
+        return;
+      }
+      window.SandifyAndroid.sendTestDailyNotification(sample.title, sample.body, sample.target);
+      if (st) st.textContent = 'Native Android test notification sent! Check your notification shade.';
+      showToast('Test notification sent!');
+      return;
+    }
+
+    if ('Notification' in window) {
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch { /* ignore */ }
+      }
+      if (Notification.permission === 'granted') {
+        const ok = await fireWebLocalNotification(sample.title, sample.body, sample.target);
+        if (ok) {
+          if (st) st.textContent = 'Browser test notification sent!';
+          showToast('Test notification sent!');
+          return;
+        }
+      }
+    }
+    // Honest fallback preview inside app for older WebViews where Notification API is unavailable
+    if ($('dailyPickBanner')) {
+      activeDailyPickTarget = sample.target || 'home';
+      if ($('dailyPickTitle')) $('dailyPickTitle').textContent = sample.title;
+      if ($('dailyPickBody')) $('dailyPickBody').textContent = sample.body;
+      $('dailyPickBanner').classList.remove('hidden');
+    }
+    if (st) st.textContent = `Preview shown on Home (${sample.title}). System status-bar test requires browser notification permission or v6.3 APK.`;
+    showToast(sample.title);
+  }
+
+  function handleNotifDeepLinkTarget(rawTarget) {
+    const target = Sec.cleanUserInputText(String(rawTarget || 'home'), 80);
+    if (!target || target === 'home') { switchView('home'); return; }
+    if (target === 'liked') { openLikedPlaylist(); return; }
+    if (target === 'recents') {
+      switchView('home');
+      const sec = $('sectionRecents');
+      if (sec && !sec.classList.contains('hidden')) sec.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (target === 'trending') {
+      openDynamicCollection('Trending on SANDIFY', 'DAILY PICK', 'Most played tracks today', 'trending hindi songs', 'grad-bollywood', false, '');
+      return;
+    }
+    if (target === 'new_releases') {
+      const lang = getTopTasteLanguage();
+      openDynamicCollection('Fresh Releases for You', 'NEW MUSIC', 'Latest verified releases', `latest ${lang} songs`, 'grad-bollywood', false, '');
+      return;
+    }
+    if (target.startsWith('category:')) {
+      const catId = target.slice('category:'.length).toLowerCase();
+      const meta = SANDIFY_CATEGORIES.find((c) => c.id === catId);
+      if (meta) {
+        selectHomeCategory(meta.id);
+        openDynamicCollection(meta.label, 'DAILY MUSIC PICK', `${meta.sub} on SANDIFY`, meta.query, 'grad-bollywood', false, '');
+        return;
+      }
+    }
+    if (target.startsWith('play:')) {
+      executeSearch(target.slice('play:'.length));
+      return;
+    }
+    switchView('home');
+  }
+
+  window.sandifyHandleNotifTarget = (target) => handleNotifDeepLinkTarget(target);
+
+  function checkNotifQueryParamOnBoot() {
+    const params = new URLSearchParams(window.location.search);
+    const notifTarget = params.get('notif');
+    if (notifTarget) {
+      const cleanUrl = window.location.pathname + (inAndroidApk ? '?source=apk' : '');
+      window.history.replaceState({}, document.title, cleanUrl);
+      setTimeout(() => handleNotifDeepLinkTarget(notifTarget), 400);
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (ev) => {
+        if (ev.data && ev.data.type === 'SANDIFY_NOTIF_CLICK' && ev.data.target) {
+          handleNotifDeepLinkTarget(ev.data.target);
+        }
+      });
+    }
   }
 
   function registerSecureServiceWorker() {
@@ -4962,6 +5484,7 @@
         else if (act === 'liked') openLikedPlaylist();
         else if (act === 'home') switchView('home');
         else if (act === 'addsong') openAddSongModal();
+        else if (act === 'notifs') openDailyNotifModal();
       });
     });
 
@@ -5243,6 +5766,50 @@
     restoreSpotifyOAuthSession();
     checkSpotifyOAuthCallback();
     checkDirectPlayShareParam();
+    // Phase 11 Bindings: Daily Automatic Music Notification Settings & In-App Pick Card
+    if ($('btnOpenNotifSettings')) $('btnOpenNotifSettings').addEventListener('click', openDailyNotifModal);
+    if ($('btnOpenNotifFromAccount')) $('btnOpenNotifFromAccount').addEventListener('click', () => { closeAuthModal(); openDailyNotifModal(); });
+    if ($('btnCloseNotifModal')) $('btnCloseNotifModal').addEventListener('click', () => $('dailyNotifModal').classList.add('hidden'));
+    if ($('btnNotifEnable')) $('btnNotifEnable').addEventListener('click', enableDailyNotificationsWithConsent);
+    if ($('btnNotifDisable')) $('btnNotifDisable').addEventListener('click', disableDailyNotifications);
+    if ($('btnSendTestNotif')) $('btnSendTestNotif').addEventListener('click', sendTestDailyNotificationNow);
+    document.querySelectorAll('[data-notifslot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pref = getDailyNotifPref();
+        pref.slot = btn.dataset.notifslot || 'evening';
+        saveDailyNotifPref(pref);
+        if (pref.enabled) refreshDailyNotificationSchedule(true);
+        renderDailyNotifModalUi();
+      });
+    });
+    if ($('btnApplyCustomNotifTime')) {
+      $('btnApplyCustomNotifTime').addEventListener('click', () => {
+        const val = ($('notifCustomTimeInput') && $('notifCustomTimeInput').value) || '19:00';
+        if (isQuietHoursTime(val)) {
+          if ($('notifSettingsStatus')) $('notifSettingsStatus').textContent = 'Please choose a daytime/evening time between 07:00 AM and 09:59 PM (quiet hours protect your sleep).';
+          return;
+        }
+        const pref = getDailyNotifPref();
+        pref.slot = 'custom';
+        pref.customTime = val;
+        saveDailyNotifPref(pref);
+        if (pref.enabled) refreshDailyNotificationSchedule(true);
+        renderDailyNotifModalUi();
+        if ($('notifSettingsStatus')) $('notifSettingsStatus').textContent = `Custom daily time saved: ${formatHHMM12h(val)}.`;
+      });
+    }
+    if ($('btnDailyPickPlay')) $('btnDailyPickPlay').addEventListener('click', () => handleNotifDeepLinkTarget(activeDailyPickTarget));
+    if ($('btnDailyPickDismiss')) {
+      $('btnDailyPickDismiss').addEventListener('click', () => {
+        const pref = getDailyNotifPref();
+        pref.dismissedDate = todayKeyIST();
+        saveDailyNotifPref(pref);
+        if ($('dailyPickBanner')) $('dailyPickBanner').classList.add('hidden');
+      });
+    }
+    updateNotifBellUi();
+    checkNotifQueryParamOnBoot();
+
     if (window.SandifyAndroid && typeof window.SandifyAndroid.notifyAppReady === 'function') {
       try { window.SandifyAndroid.notifyAppReady(); } catch { /* ignore */ }
     }
