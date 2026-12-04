@@ -1,7 +1,26 @@
-name: Build Sandify APK
+name: Build Sandify Android APK (v6.0.0)
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build mode: release (keystore secrets needed) or debug (no secrets needed)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - release
+          - debug
+      version_name:
+        description: 'App versionName (e.g. 6.0.0)'
+        required: true
+        default: '6.0.0'
+        type: string
+      version_code:
+        description: 'Monotonic integer versionCode (e.g. 600)'
+        required: true
+        default: '600'
+        type: string
 
 permissions:
   contents: write
@@ -12,6 +31,29 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Validate Inputs & Keystore Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if ! [[ "${{ inputs.version_name }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ERROR: version_name must match X.Y.Z (e.g. 6.0.0)"
+            exit 1
+          fi
+          if ! [[ "${{ inputs.version_code }}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: version_code must be a positive integer (e.g. 600)"
+            exit 1
+          fi
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+              echo "ERROR: Release build requires 4 GitHub Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+              echo "Select build_type=debug if keystore secrets are not configured yet."
+              exit 1
+            fi
+          fi
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -31,7 +73,7 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      - name: Apply Sandify Logo Icons & Minimal Permissions Manifest
+      - name: Apply Sandify v6.0 Icons, Manifest, Media3 Service & Updater Resources
         run: |
           rm -rf android-apk/android/app/src/main/res/mipmap-anydpi-v26
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
@@ -39,29 +81,89 @@ jobs:
             cp public/icons/icon-512.png "android-apk/android/app/src/main/res/$d/ic_launcher.png"
             cp public/icons/icon-512.png "android-apk/android/app/src/main/res/$d/ic_launcher_round.png"
           done
+          mkdir -p android-apk/android/app/src/main/res/xml
+          cp android-apk/network_security_config.xml android-apk/android/app/src/main/res/xml/network_security_config.xml
+          cp android-apk/file_paths.xml android-apk/android/app/src/main/res/xml/file_paths.xml
           cp android-apk/AndroidManifest.template.xml android-apk/android/app/src/main/AndroidManifest.xml
+          mkdir -p android-apk/android/app/src/main/java/com/sandify/music
+          cp android-apk/MainActivity.java android-apk/android/app/src/main/java/com/sandify/music/MainActivity.java
+          cp android-apk/SandifyPlaybackService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyPlaybackService.java
+          mkdir -p android-apk/android/app/src/main/res/drawable android-apk/android/app/src/main/res/values
+          cp android-apk/ic_stat_sandify.xml android-apk/android/app/src/main/res/drawable/ic_stat_sandify.xml
+          cp android-apk/sandify_strings.xml android-apk/android/app/src/main/res/values/sandify_strings.xml
 
-      - name: Build Sandify APK
+      - name: Configure Version, Media3 Dependencies & Signing in build.gradle
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android-apk/android/app/sandify-release.keystore
+            printf "storeFile=sandify-release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+              "$STORE_PASS" "$KEY_ALIAS" "$KEY_PASS" > android-apk/android/keystore.properties
+          fi
+          node android-apk/patch-release-signing.mjs \
+            android-apk/android/app/build.gradle \
+            "${{ inputs.version_code }}" \
+            "${{ inputs.version_name }}" \
+            "${{ inputs.build_type }}"
+
+      - name: Build APK & Compute SHA-256 Checksum
         working-directory: android-apk/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Sandify.apk
+          mkdir -p dist
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            ./gradlew assembleRelease
+            cp "app/build/outputs/apk/release/app-release.apk" "dist/Sandify.apk"
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+            "$APKSIGNER" verify --verbose "dist/Sandify.apk"
+          else
+            ./gradlew assembleDebug
+            cp "app/build/outputs/apk/debug/app-debug.apk" "dist/Sandify.apk"
+          fi
 
-      - name: Upload Sandify.apk Artifact
+          SHA256=$(sha256sum "dist/Sandify.apk" | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s "dist/Sandify.apk")
+          SIZE_MB=$(awk "BEGIN {printf \"%.2f MB\", $SIZE_BYTES/1048576}")
+          echo "$SHA256  Sandify.apk" > "dist/Sandify.apk.sha256"
+
+          echo "APK_PATH=android-apk/android/dist/Sandify.apk" >> "$GITHUB_ENV"
+          echo "SHA_PATH=android-apk/android/dist/Sandify.apk.sha256" >> "$GITHUB_ENV"
+          echo "APK_SHA256=${SHA256}" >> "$GITHUB_ENV"
+          echo "APK_SIZE_MB=${SIZE_MB}" >> "$GITHUB_ENV"
+
+          {
+            echo "## Sandify Android Build Summary"
+            echo "- **Build Type:** ${{ inputs.build_type }}"
+            echo "- **Version:** v${{ inputs.version_name }} (versionCode ${{ inputs.version_code }})"
+            echo "- **File Size:** ${SIZE_MB}"
+            echo "- **SHA-256 Checksum:** \`${SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wipe Ephemeral Keystore Files from Runner
+        if: always()
+        run: |
+          rm -f android-apk/android/app/sandify-release.keystore android-apk/android/keystore.properties
+
+      - name: Upload Build Artifact & SHA-256
         uses: actions/upload-artifact@v4
         with:
-          name: Sandify-APK
-          path: android-apk/android/app/build/outputs/apk/debug/Sandify.apk
+          name: Sandify-${{ inputs.build_type }}-v${{ inputs.version_name }}
+          path: |
+            ${{ env.APK_PATH }}
+            ${{ env.SHA_PATH }}
 
-      - name: Auto-Publish Sandify.apk to GitHub Releases
+      - name: Auto-Publish APK to GitHub Releases (For 1-Tap In-App Update)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v3.1.0"
-          APK="android-apk/android/app/build/outputs/apk/debug/Sandify.apk"
+          TAG="v${{ inputs.version_name }}"
+          NOTES="Sandify Android APK ($TAG / versionCode ${{ inputs.version_code }}) - Size: ${{ env.APK_SIZE_MB }} - SHA-256: \`${{ env.APK_SHA256 }}\`"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$APK_PATH" "$SHA_PATH" --clobber
           else
-            gh release create "$TAG" "$APK" --title "Sandify Official Android APK ($TAG)" --notes "Official Sandify Android APK with Offline Mode, 300% Bluetooth Volume Booster, Taste Auto-Play, and Spotify Playlist Import." --latest
+            gh release create "$TAG" "$APK_PATH" "$SHA_PATH" --title "Sandify Android APK ($TAG)" --notes "$NOTES" --latest
           fi
