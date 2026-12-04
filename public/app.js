@@ -158,12 +158,36 @@
       }
       if (ev.type === 'error') {
         nativeMedia3Playing = false;
+        if (consecutiveAutoErrors < 3 && currentQueue.length > 1) {
+          consecutiveAutoErrors += 1;
+          showToast('Skipping unavailable track...');
+          playStep(1, true);
+          return;
+        }
         showPlaybackError(ev.error || 'Native audio stream interrupted.');
         updatePlayerButtons();
         return;
       }
+      if (ev.type === 'track_changed' || ev.type === 'sync') {
+        if (ev.mediaId) {
+          const matchedIdx = currentQueue.findIndex((t) => t && t.id === ev.mediaId);
+          if (matchedIdx >= 0 && matchedIdx !== currentIndex) {
+            currentIndex = matchedIdx;
+            currentTrack = currentQueue[matchedIdx];
+            updateNowPlayingVisuals(currentTrack);
+            saveToHistory(currentTrack);
+            recordPlayForTasteAndAutoPlaylist(currentTrack);
+          }
+        }
+        nativeMedia3Playing = Boolean(ev.playing);
+        nativeMedia3PosSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
+        nativeMedia3DurSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000);
+        if (ev.playing) clearPlaybackError();
+        updatePlayerButtons();
+        return;
+      }
       if (ev.type === 'play' || ev.type === 'pause' || ev.type === 'progress') {
-        if (ev.type === 'play') { nativeMedia3Playing = true; userPausedAudio = false; clearPlaybackError(); }
+        if (ev.type === 'play') { nativeMedia3Playing = true; userPausedAudio = false; consecutiveAutoErrors = 0; clearPlaybackError(); }
         if (ev.type === 'pause') { nativeMedia3Playing = false; }
         nativeMedia3PosSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
         nativeMedia3DurSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000);
@@ -244,7 +268,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.7.0',
+    appVersion: 'v5.8.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -308,6 +332,7 @@
       id: Sec.cleanUserInputText(raw.id || `${raw.title}-${raw.artist}`, 80),
       title: Sec.cleanUserInputText(raw.title || 'Unknown Track', 120),
       artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
+      album: Sec.cleanUserInputText(raw.album || '', 100),
       cover: getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png',
       audioUrl: raw.source === 'local' ? String(raw.audioUrl || '') : Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
       youtubeId: Sec.cleanUserInputText(raw.youtubeId || '', 20),
@@ -1192,7 +1217,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.7.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.8.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -1204,7 +1229,7 @@
         ? publicConfig.apkSha256
         : 'Pending signed release checksum (not yet published by administrator).';
     }
-    if ($('apkReleaseModal')) $('apkReleaseModal').classList.remove('hidden');
+    if ($('apkReleaseModal')) { $('apkReleaseModal').classList.remove('hidden'); pushBrowserNavEntry('modal-apkrel'); syncNativeBackAvailability(); }
   }
 
   function renderTrackCarousel(container, tracks) {
@@ -1436,7 +1461,7 @@
       $('accountLoggedInBox').classList.remove('hidden');
       $('authGuestContainer').classList.add('hidden');
       $('accountProfileSummary').textContent = `${member.name} (${member.email}) • Lifetime Free Active`;
-      $('authModal').classList.remove('hidden');
+      $('authModal').classList.remove('hidden'); pushBrowserNavEntry('modal-auth'); syncNativeBackAvailability();
       return;
     }
     $('authModalTitle').textContent = 'Login / Create Free Sandify ID';
@@ -1444,7 +1469,7 @@
     $('authGuestContainer').classList.remove('hidden');
     if (customSub) $('authModalSub').textContent = customSub;
     switchAuthTab(defaultTab);
-    $('authModal').classList.remove('hidden');
+    $('authModal').classList.remove('hidden'); pushBrowserNavEntry('modal-auth'); syncNativeBackAvailability();
     if (!inAndroidApk) initGoogleSignInButton();
   }
 
@@ -1694,7 +1719,49 @@
     }
   }
 
-  async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '') {
+  let playRequestSeq = 0;
+  let consecutiveAutoErrors = 0;
+  let lastAutoAdvanceMs = 0;
+
+  function setSafeCoverImg(imgEl, rawUrl, fallbackUrl = '/icons/icon-512.png') {
+    if (!imgEl) return;
+    imgEl.dataset.fallbackStep = '0';
+    imgEl.src = getSafeVisualUrl(rawUrl) || fallbackUrl;
+  }
+
+  function attachCoverErrorFallback(imgEl, fallbackUrl = '/icons/icon-512.png') {
+    if (!imgEl || imgEl.dataset.errWired) return;
+    imgEl.dataset.errWired = '1';
+    imgEl.addEventListener('error', () => {
+      const step = Number(imgEl.dataset.fallbackStep || 0);
+      if (step === 0 && imgEl.src && imgEl.src.includes('500x500')) {
+        imgEl.dataset.fallbackStep = '1';
+        imgEl.src = imgEl.src.replace('500x500', '150x150');
+        return;
+      }
+      if (step < 2) {
+        imgEl.dataset.fallbackStep = '2';
+        imgEl.src = fallbackUrl;
+      }
+    });
+  }
+
+  function updateNowPlayingVisuals(track) {
+    if (!track) return;
+    $('playerTitle').textContent = track.title;
+    $('playerArtist').textContent = track.artist;
+    setSafeCoverImg($('playerCover'), track.cover, '/icons/icon-192.png');
+    $('sheetTitle').textContent = track.title;
+    $('sheetArtist').textContent = track.artist;
+    setSafeCoverImg($('sheetCover'), track.cover, '/icons/icon-512.png');
+    if ($('sheetContextLabel')) $('sheetContextLabel').textContent = playingContextLabel;
+    $('sheetQueueLabel').textContent = playingContextName;
+    applyNowPlayingTheme(track);
+    loadAboutArtistCard(track);
+  }
+
+  async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '', fromAutoAdvance = false) {
+    const mySeq = ++playRequestSeq;
     if (!tracks[index]) return;
     if (!isLifetimeUnlocked()) {
       await syncGuestDeviceWithServer(0);
@@ -1710,9 +1777,6 @@
     const track = currentQueue[index];
     currentTrack = track;
 
-    $('playerTitle').textContent = track.title;
-    $('playerArtist').textContent = track.artist;
-    $('playerCover').src = track.cover;
     if (contextTitle) {
       playingContextLabel = isQueuePlaylistMode ? 'Playing from Playlist' : 'Playing from Sandify';
       playingContextName = contextTitle;
@@ -1720,13 +1784,7 @@
       playingContextLabel = 'Playing from Smart Radio';
       playingContextName = track.artist || 'Sandify Radio';
     }
-    $('sheetTitle').textContent = track.title;
-    $('sheetArtist').textContent = track.artist;
-    $('sheetCover').src = track.cover;
-    if ($('sheetContextLabel')) $('sheetContextLabel').textContent = playingContextLabel;
-    $('sheetQueueLabel').textContent = playingContextName;
-    applyNowPlayingTheme(track);
-    loadAboutArtistCard(track);
+    updateNowPlayingVisuals(track);
     if (autoOpenSheet && (window.innerWidth <= 900 || inAndroidApk)) {
       openNowPlayingSheet();
     }
@@ -1775,6 +1833,7 @@
             saveToHistory(track);
             recordPlayForTasteAndAutoPlaylist(track);
             updatePlayerButtons();
+            if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
             return;
           }
           $('playerArtist').textContent = track.spotifyUrl ? `${track.artist} • Open in Spotify` : `${track.artist} • Stream unavailable`;
@@ -1812,7 +1871,26 @@
       nativeMedia3DurSec = 0;
       try {
         window.SandifyAndroid.setNativeVolume(Math.max(0, Math.min(1, boostVolumePct / 100)));
-        window.SandifyAndroid.playNativeTrack(playableSrc, track.title, track.artist, track.cover);
+        if (typeof window.SandifyAndroid.playNativeQueue === 'function') {
+          const nativeQueueItems = [];
+          let nativeStartIdx = 0;
+          const maxAhead = Math.min(currentQueue.length, currentIndex + 25);
+          for (let qi = Math.max(0, currentIndex - 5); qi < maxAhead; qi++) {
+            const qt = currentQueue[qi];
+            if (!qt) continue;
+            const safeAud = qt.id === track.id
+              ? playableSrc
+              : (qt.audioUrl && Sec.safeUrl(qt.audioUrl, ALLOWED_AUDIO_HOSTS)
+                ? `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(Sec.safeUrl(qt.audioUrl, ALLOWED_AUDIO_HOSTS))}`
+                : '');
+            if (!safeAud || !safeAud.startsWith('https://')) continue;
+            if (qi === currentIndex) nativeStartIdx = nativeQueueItems.length;
+            nativeQueueItems.push({ id: qt.id, url: safeAud, title: qt.title, artist: qt.artist, cover: qt.cover || '' });
+          }
+          window.SandifyAndroid.playNativeQueue(JSON.stringify(nativeQueueItems), nativeStartIdx, repeatMode, isShuffle);
+        } else {
+          window.SandifyAndroid.playNativeTrack(playableSrc, track.title, track.artist, track.cover);
+        }
       } catch {
         activeNativeMedia3 = false;
         nativeMedia3Playing = false;
@@ -1827,18 +1905,48 @@
       }
     }
 
+    if (mySeq !== playRequestSeq) return;
     stopNativeMedia3IfActive();
     audio.src = playableSrc;
+    audio.load();
     try {
       if (eng) await eng.resumeContextIfNeeded();
       await audio.play();
+      if (mySeq !== playRequestSeq) return;
+      consecutiveAutoErrors = 0;
       if (eng) {
         eng.triggerFadeInIfEnabled();
         eng.setPlaybackState('playing');
       }
     } catch (playErr) {
-      if (playErr && playErr.name !== 'AbortError') {
-        const msg = playErr.name === 'NotAllowedError'
+      if (mySeq !== playRequestSeq) return;
+      if (playErr && playErr.name === 'AbortError') return;
+      // Attempt 1 automatic recovery with a freshly resolved direct stream URL (handles expired CDN links)
+      let recovered = false;
+      if (navigator.onLine && track.source !== 'local' && !activeBlobUrl) {
+        try {
+          track.audioUrl = '';
+          const freshUrl = await resolveTrackAudioIfNeeded(track);
+          const safeFresh = Sec.safeUrl(freshUrl, ALLOWED_AUDIO_HOSTS);
+          if (mySeq === playRequestSeq && safeFresh) {
+            audio.src = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(safeFresh)}`;
+            audio.load();
+            if (eng) await eng.resumeContextIfNeeded();
+            await audio.play();
+            recovered = true;
+            consecutiveAutoErrors = 0;
+            clearPlaybackError();
+          }
+        } catch { /* fall through */ }
+      }
+      if (!recovered && mySeq === playRequestSeq) {
+        if (fromAutoAdvance && consecutiveAutoErrors < 3 && currentQueue.length > 1) {
+          consecutiveAutoErrors += 1;
+          showToast('Skipping unavailable track...');
+          setTimeout(() => playStep(1, true), 450);
+          return;
+        }
+        const msg = playErr && playErr.name === 'NotAllowedError'
           ? 'Tap Play to start audio (browser autoplay paused).'
           : 'Audio playback interrupted. Tap Retry or skip to next track.';
         showPlaybackError(msg);
@@ -1859,6 +1967,12 @@
 
   function playStep(delta, fromAutoEnd = false) {
     if (!currentQueue.length) return;
+    // Debounce double-advance if crossfade timeout & native audio ended fire back-to-back
+    if (fromAutoEnd) {
+      const nowMs = Date.now();
+      if (nowMs - lastAutoAdvanceMs < 900) return;
+      lastAutoAdvanceMs = nowMs;
+    }
     const audio = $('audioEngine');
     // Repeat ONE on natural track end
     if (fromAutoEnd && repeatMode === 'one') {
@@ -1873,6 +1987,20 @@
       }
       return;
     }
+
+    // Smart Radio Auto-Next: If user tapped a single song (!isQueuePlaylistMode) and queue has no next track yet,
+    // ALWAYS fetch next recommended songs first (even if Repeat: ALL is active!) so next song starts automatically!
+    if (delta > 0 && !isQueuePlaylistMode && currentIndex + 1 >= currentQueue.length && currentTrack && navigator.onLine) {
+      refillTasteBasedAutoQueue(currentTrack).then(() => {
+        if (currentIndex + 1 < currentQueue.length) {
+          playFromQueue(currentQueue, currentIndex + 1, false, '', false, '', fromAutoEnd);
+        } else if (repeatMode === 'all') {
+          playFromQueue(currentQueue, 0, false, '', false, '', fromAutoEnd);
+        }
+      });
+      return;
+    }
+
     let nextIdx;
     if (isShuffle && currentQueue.length > 1) {
       let tries = 0;
@@ -1883,11 +2011,6 @@
       if (nextIdx >= currentQueue.length) {
         if (repeatMode === 'all') {
           nextIdx = 0;
-        } else if (!isQueuePlaylistMode && currentTrack && navigator.onLine) {
-          refillTasteBasedAutoQueue(currentTrack).then(() => {
-            if (currentIndex + 1 < currentQueue.length) playFromQueue(currentQueue, currentIndex + 1, false);
-          });
-          return;
         } else if (fromAutoEnd) {
           showToast('End of queue reached.');
           updatePlayerButtons();
@@ -1898,7 +2021,7 @@
       }
       if (nextIdx < 0) nextIdx = currentQueue.length - 1;
     }
-    playFromQueue(currentQueue, nextIdx, isQueuePlaylistMode);
+    playFromQueue(currentQueue, nextIdx, isQueuePlaylistMode, '', false, '', fromAutoEnd);
   }
 
   function updatePlayerButtons() {
@@ -1980,7 +2103,44 @@
     } catch { /* ignore */ }
   }
 
-  function switchView(viewName) {
+  function updateMediaSessionPosition(cur, dur) {
+    if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') return;
+    if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(cur) || cur < 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: dur,
+        playbackRate: 1.0,
+        position: Math.min(cur, dur)
+      });
+    } catch { /* ignore */ }
+  }
+
+  // ==========================================================================
+  // UNIFIED MULTI-LEVEL SPA NAVIGATION STACK (Synchronized with History & Android)
+  // ==========================================================================
+  const navStack = [{ view: 'home', detailState: null, scrollTop: 0, key: 'home' }];
+  let suppressHistoryPush = false;
+
+  function syncNativeBackAvailability() {
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.setCanGoBack === 'function') {
+      const hasOverlay = Boolean(
+        ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
+        ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
+        ['apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+      );
+      try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
+    }
+  }
+
+  function pushBrowserNavEntry(tag) {
+    if (suppressHistoryPush || allowRealExit) return;
+    try {
+      guardSeq += 1;
+      window.history.pushState({ sf: guardSeq, navTag: tag }, '', `${getGuardBaseUrl()}#sf=${guardSeq}`);
+    } catch { /* ignore */ }
+  }
+
+  function applyViewVisibility(viewName, restoreScrollTop = 0) {
     activeView = viewName;
     ['Home', 'Search', 'Playlist', 'Library', 'Offline', 'Import'].forEach((v) => {
       const el = $('view' + v);
@@ -1988,18 +2148,43 @@
     });
     $('btnTopHome').classList.toggle('active', viewName === 'home');
     document.querySelectorAll('.sp-mnav-btn').forEach((b) => b.classList.toggle('active', b.dataset.nav === viewName));
-    $('mainScroll').scrollTop = 0;
+    $('mainScroll').scrollTop = restoreScrollTop;
     if (viewName === 'library') renderLibraryAll();
     if (viewName === 'offline') renderOfflineView();
     if (viewName === 'import') updateMemberUi();
+    syncNativeBackAvailability();
+  }
+
+  function switchView(viewName, opts = {}) {
+    const targetKey = viewName === 'playlist' && opts.detailKey ? `playlist:${opts.detailKey}` : viewName;
+    if (!opts.skipHistory) {
+      const curTop = navStack[navStack.length - 1];
+      if (curTop) curTop.scrollTop = $('mainScroll') ? $('mainScroll').scrollTop : 0;
+
+      if (viewName === 'home') {
+        // Navigating directly to Home resets stack cleanly to root (no duplicate Home entries!)
+        navStack.length = 0;
+        navStack.push({ view: 'home', detailState: null, scrollTop: 0, key: 'home' });
+      } else if (!curTop || curTop.key !== targetKey) {
+        navStack.push({
+          view: viewName,
+          detailState: viewName === 'playlist' && currentDetailState ? { ...currentDetailState } : null,
+          scrollTop: 0,
+          key: targetKey
+        });
+        if (navStack.length > 30) navStack.splice(1, navStack.length - 30);
+        pushBrowserNavEntry(targetKey);
+      }
+    }
+    applyViewVisibility(viewName, opts.restoreScrollTop || 0);
   }
 
   // --------------------------------------------------------------------------
   // 5. DETAIL VIEW, LIBRARY, SEARCH & SPOTIFY IMPORT
   // --------------------------------------------------------------------------
-  function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl = '' }) {
+  function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl = '' }, navOpts = {}) {
     currentDetailState = { id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl };
-    switchView('playlist');
+    switchView('playlist', { skipHistory: Boolean(navOpts.skipHistory), detailKey: id || title, restoreScrollTop: navOpts.restoreScrollTop || 0 });
 
     const coverBox = $('detailCoverBox');
     coverBox.className = `sp-detail-cover ${gradClass || 'thumb-sandify'}${isCircle ? ' circle' : ''}`;
@@ -2047,6 +2232,11 @@
       const tracks = (data.tracks || []).map(sanitizeTrack);
       if (currentDetailState && currentDetailState.title === title) {
         currentDetailState.tracks = tracks;
+        const topEntry = navStack[navStack.length - 1];
+        if (topEntry && topEntry.view === 'playlist' && topEntry.detailState && topEntry.detailState.title === title) {
+          topEntry.detailState.tracks = tracks;
+          if (!getSafeVisualUrl(coverUrl) && tracks[0] && tracks[0].cover) topEntry.detailState.coverUrl = tracks[0].cover;
+        }
         if (!getSafeVisualUrl(coverUrl) && tracks[0] && tracks[0].cover) {
           const coverBox = $('detailCoverBox');
           coverBox.textContent = '';
@@ -2193,7 +2383,7 @@
       title.textContent = track.title;
       const artist = document.createElement('div');
       artist.className = 'sp-track-artist';
-      artist.textContent = track.artist;
+      artist.textContent = (track.album && track.album.toLowerCase() !== track.title.toLowerCase()) ? `${track.artist} • ${track.album}` : track.artist;
       info.append(title, artist);
       info.addEventListener('click', () => {
         const ctxName = (isPlaylistMode && currentDetailState && currentDetailState.title) ? currentDetailState.title : (isOfflineList ? 'Offline Downloads' : 'Search Results');
@@ -2779,7 +2969,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.7.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.8.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
@@ -2963,6 +3153,12 @@
     if ($('ytWatchLink')) $('ytWatchLink').href = ytUrl;
     const originParam = encodeURIComponent(window.location.origin);
     frame.src = `https://www.youtube.com/embed/${encodeURIComponent(track.youtubeId)}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${originParam}`;
+    frame.onload = () => {
+      try {
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
+      } catch { /* ignore */ }
+    };
     dock.classList.remove('hidden');
     $('playerArtist').textContent = `${track.artist} • Official YouTube`;
   }
@@ -2983,7 +3179,7 @@
     }
     $('addSongStatusMsg').textContent = '';
     $('addSongStatusMsg').className = 'status-msg';
-    $('addSongModal').classList.remove('hidden');
+    $('addSongModal').classList.remove('hidden'); pushBrowserNavEntry('modal-addsong'); syncNativeBackAvailability();
   }
 
   async function handleAddMissingSongSubmit(e) {
@@ -3369,7 +3565,7 @@
       });
     });
 
-    $('addToPlModal').classList.remove('hidden');
+    $('addToPlModal').classList.remove('hidden'); pushBrowserNavEntry('modal-addtopl'); syncNativeBackAvailability();
   }
 
   function removeTrackFromActivePlaylist(track, plId) {
@@ -3512,7 +3708,7 @@
       box.append(lbl, val);
       body.appendChild(box);
     });
-    $('creditsModal').classList.remove('hidden');
+    $('creditsModal').classList.remove('hidden'); pushBrowserNavEntry('modal-credits'); syncNativeBackAvailability();
   }
 
   function openSandifyCodeModal(track) {
@@ -3532,7 +3728,7 @@
       bar.style.height = `${h}px`;
       barsHost.appendChild(bar);
     }
-    $('codeModal').classList.remove('hidden');
+    $('codeModal').classList.remove('hidden'); pushBrowserNavEntry('modal-code'); syncNativeBackAvailability();
   }
 
   async function handleTrackMenuAction(action) {
@@ -3573,7 +3769,7 @@
       toggleExcludeTrackFromTaste(track);
     } else if (action === 'sleep_timer') {
       updateSleepTimerBadges();
-      $('sleepTimerModal').classList.remove('hidden');
+      $('sleepTimerModal').classList.remove('hidden'); pushBrowserNavEntry('modal-sleep'); syncNativeBackAvailability();
     } else if (action === 'song_radio') {
       showToast(`Starting Song Radio for "${track.title}"...`);
       await playFromQueue([track], 0, false, `${track.title} Radio`, false);
@@ -3617,8 +3813,6 @@
   //                Home 2nd Back (Yes / No Exit Confirmation Popup!)
   let lastHomeBackTapMs = 0;
   let guardSeq = 0;
-  let realGestureDepth = 0;
-  let lastGesturePushMs = 0;
   let guardBaseUrl = '';
 
   function getGuardBaseUrl() {
@@ -3629,97 +3823,121 @@
   }
 
   function pushRealGestureGuard() {
-    if (allowRealExit) return;
-    const now = Date.now();
-    // Respect Chromium User Activation v2 so EVERY buffered entry is 100% non-skippable!
-    if (navigator.userActivation && !navigator.userActivation.isActive) return;
-    if (realGestureDepth >= 12 || now - lastGesturePushMs < 260) return;
-    lastGesturePushMs = now;
-    try {
-      guardSeq += 1;
-      window.history.pushState({ sf: guardSeq }, '', `${getGuardBaseUrl()}#sf=${guardSeq}`);
-      realGestureDepth += 1;
-    } catch { /* ignore */ }
+    pushBrowserNavEntry('overlay');
+    syncNativeBackAvailability();
   }
 
-  function armEmergencyGuardOnlyIfEmpty() {
-    if (realGestureDepth > 0) return;
-    try {
-      guardSeq += 1;
-      window.history.pushState({ sf: guardSeq, emergency: true }, '', `${getGuardBaseUrl()}#sf=${guardSeq}`);
-    } catch { /* ignore */ }
+  function isPermittedAudioPlayingNow() {
+    const audio = $('audioEngine');
+    return Boolean((audio && !audio.paused && !audio.ended && audio.currentSrc) || (activeNativeMedia3 && nativeMedia3Playing));
   }
 
   function handleSmartBackPress(fromPopState = false) {
-    if (fromPopState && realGestureDepth > 0) {
-      realGestureDepth -= 1;
-    }
-
-    // 1. If Exit Confirmation popup is ALREADY open -> keep it open (user MUST tap Yes or No!)
+    // 1. If Exit Confirmation popup is open -> close it cleanly (never trap user)
     const exitModal = $('exitConfirmModal');
     if (exitModal && !exitModal.classList.contains('hidden')) {
-      armEmergencyGuardOnlyIfEmpty();
-      return;
+      exitModal.classList.add('hidden');
+      syncNativeBackAvailability();
+      return 'CONSUMED';
     }
 
-    // 2. Close 3-dot Track Options bottom sheet first
+    // 2. Close 3-dot Track Options bottom sheet first (music keeps playing!)
     if ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) {
       lastHomeBackTapMs = 0;
       closeTrackOptionsMenu();
-      armEmergencyGuardOnlyIfEmpty();
-      return;
+      syncNativeBackAvailability();
+      return 'CONSUMED';
     }
 
-    // 3. Close any open modal
+    // 3. Close any open modal (Settings, Account, Queue, Equalizer, Sleep Timer, etc.)
     const modals = ['apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
         lastHomeBackTapMs = 0;
         $(id).classList.add('hidden');
-        armEmergencyGuardOnlyIfEmpty();
-        return;
+        syncNativeBackAvailability();
+        return 'CONSUMED';
       }
     }
 
-    // 4. Minimize Full-Screen Now Playing sheet
+    // 4. Minimize Full-Screen Now Playing sheet -> return to previous screen with mini-player & music continuing!
     if ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) {
       lastHomeBackTapMs = 0;
       closeNowPlayingSheet();
-      armEmergencyGuardOnlyIfEmpty();
-      return;
+      syncNativeBackAvailability();
+      return 'CONSUMED';
     }
 
-    // 5. Return to Home tab if currently on Search / Library / Playlist / Offline / Spotify
+    // 5. Pop ONE level back in the internal multi-level SPA Navigation Stack (Album -> Artist -> Search -> Home, Library -> Playlist -> Library -> Home, etc.)
+    if (navStack.length > 1) {
+      lastHomeBackTapMs = 0;
+      navStack.pop();
+      const prev = navStack[navStack.length - 1];
+      suppressHistoryPush = true;
+      try {
+        if (prev.view === 'playlist' && prev.detailState) {
+          openStaticPlaylistView(prev.detailState, { skipHistory: true, restoreScrollTop: prev.scrollTop || 0 });
+        } else {
+          applyViewVisibility(prev.view || 'home', prev.scrollTop || 0);
+        }
+      } finally {
+        suppressHistoryPush = false;
+      }
+      return 'CONSUMED';
+    }
+
+    // Fallback safety if activeView somehow drifted without navStack
     if (activeView !== 'home') {
       lastHomeBackTapMs = 0;
-      switchView('home');
-      armEmergencyGuardOnlyIfEmpty();
-      return;
+      applyViewVisibility('home', 0);
+      return 'CONSUMED';
     }
 
-    // 6. Already on Home with nothing open:
-    //    - 1st Back press -> NEVER exit! Show toast warning.
-    //    - 2nd Back press (within 4s) -> Show "Exit Sandify?" Yes / No confirmation popup!
+    // 6. Genuinely on Root Home screen with zero internal screens/overlays remaining:
+    //    - 1st Back press: show clear warning toast (protects accidental exit)
+    //    - 2nd Back press (within 3.5s):
+    //        * If permitted music is playing -> MINIMIZE_BG (app moves to background, music keeps playing!)
+    //        * If idle -> EXIT_SYSTEM (clean native Android back exit, NO System.exit!)
     const now = Date.now();
-    armEmergencyGuardOnlyIfEmpty();
-    if (now - lastHomeBackTapMs > 4000) {
+    if (now - lastHomeBackTapMs > 3500) {
       lastHomeBackTapMs = now;
-      showToast('Press Back again to exit Sandify');
-      return;
+      if (fromPopState) pushBrowserNavEntry('root-guard');
+      showToast(isPermittedAudioPlayingNow()
+        ? 'Press Back again to minimize (music keeps playing)'
+        : 'Press Back again to exit Sandify');
+      return 'CONSUMED';
     }
 
     lastHomeBackTapMs = 0;
-    if (exitModal) exitModal.classList.remove('hidden');
+    const hasModernNativeBack = Boolean(window.SandifyAndroid && typeof window.SandifyAndroid.minimizeApp === 'function');
+    if (isPermittedAudioPlayingNow()) {
+      if (hasModernNativeBack) {
+        if (fromPopState) window.SandifyAndroid.minimizeApp();
+        return 'MINIMIZE_BG';
+      }
+      // Existing installed APKs (v4.6 - v5.6): show Yes/No modal so user doesn't accidentally kill music!
+      if (exitModal) {
+        exitModal.classList.remove('hidden');
+        pushBrowserNavEntry('modal-exit');
+      }
+      return 'CONSUMED';
+    }
+    // Existing installed APKs (v4.6 - v5.6) ignore JS return string — trigger clean exit directly!
+    if (!hasModernNativeBack && window.SandifyAndroid && typeof window.SandifyAndroid.exitApp === 'function') {
+      confirmExitApp();
+      return 'EXIT_SYSTEM';
+    }
+    return 'EXIT_SYSTEM';
   }
 
   function confirmExitApp() {
     allowRealExit = true;
-    userPausedAudio = true;
-    const audio = $('audioEngine');
-    if (audio && !audio.paused) audio.pause();
-    closeYouTubeAudioDock();
     if ($('exitConfirmModal')) $('exitConfirmModal').classList.add('hidden');
-
+    if (isPermittedAudioPlayingNow() && window.SandifyAndroid && typeof window.SandifyAndroid.minimizeApp === 'function') {
+      window.SandifyAndroid.minimizeApp();
+      return;
+    }
+    closeYouTubeAudioDock();
     if (window.SandifyAndroid && typeof window.SandifyAndroid.exitApp === 'function') {
       window.SandifyAndroid.exitApp();
       return;
@@ -3728,10 +3946,7 @@
       window.Capacitor.Plugins.App.exitApp();
       return;
     }
-    try {
-      window.close();
-      window.history.go(-Math.max(2, guardSeq + 2));
-    } catch { /* ignore */ }
+    try { window.close(); } catch { /* ignore */ }
   }
 
   window.sandifyHandleBack = () => handleSmartBackPress(false);
@@ -3793,17 +4008,46 @@
     handleSmartBackPress(true);
   });
 
+  let rootUserGestureArmed = false;
+
   function setupNativeApkBackGuard() {
     try {
-      window.history.replaceState({ sf: 0 }, '', `${getGuardBaseUrl()}#sf=0`);
+      window.history.replaceState({ sf: 0, navTag: 'home' }, '', `${getGuardBaseUrl()}#sf=0`);
       guardSeq = 1;
-      window.history.pushState({ sf: 1 }, '', `${getGuardBaseUrl()}#sf=1`);
+      window.history.pushState({ sf: 1, navTag: 'root-guard' }, '', `${getGuardBaseUrl()}#sf=1`);
     } catch { /* ignore */ }
 
-    // Capture EVERY genuine user activation (touchend + click + keydown) to build deep non-skippable buffer!
-    document.addEventListener('touchend', pushRealGestureGuard, { passive: true, capture: true });
-    document.addEventListener('click', pushRealGestureGuard, { passive: true, capture: true });
-    document.addEventListener('keydown', pushRealGestureGuard, { passive: true, capture: true });
+    // Arm ONE genuine user-activated history entry on first tap for older APKs without native Back bridge
+    const armOnceOnGesture = () => {
+      if (rootUserGestureArmed || allowRealExit) return;
+      if (window.SandifyAndroid && typeof window.SandifyAndroid.exitApp === 'function') {
+        rootUserGestureArmed = true;
+        return;
+      }
+      rootUserGestureArmed = true;
+      pushBrowserNavEntry('root-gesture');
+    };
+    document.addEventListener('pointerdown', armOnceOnGesture, { passive: true, once: true, capture: true });
+
+    // Official YouTube IFrame postMessage state listener for automatic next song when YT video ends (state === 0)
+    window.addEventListener('message', (ev) => {
+      if (!activeYtEmbedPlaying) return;
+      if (ev.origin !== 'https://www.youtube.com' && ev.origin !== 'https://www.youtube-nocookie.com') return;
+      try {
+        const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const st = (msg && msg.event === 'onStateChange') ? msg.info
+          : (msg && msg.event === 'infoDelivery' && msg.info && typeof msg.info.playerState === 'number') ? msg.info.playerState
+          : null;
+        if (st === 0) {
+          if (sleepStopEndOfTrack) {
+            clearSleepTimer();
+            showToast('Sleep timer ended — playback stopped.');
+            return;
+          }
+          playStep(1, true);
+        }
+      } catch { /* ignore non-JSON */ }
+    });
   }
 
   function registerSecureServiceWorker() {
@@ -3861,6 +4105,9 @@
     const audio = $('audioEngine');
     detectDeviceEnvironment();
     enrichDeviceLabelFromNativeBridge();
+    attachCoverErrorFallback($('playerCover'), '/icons/icon-192.png');
+    attachCoverErrorFallback($('sheetCover'), '/icons/icon-512.png');
+    attachCoverErrorFallback($('aboutArtistPhoto'), '/icons/icon-512.png');
 
     const savedBoost = readLocalJson(LS_BOOST_PREF, { pct: 100, bass: false });
     bassBoostEnabled = Boolean(savedBoost && savedBoost.bass);
@@ -3875,7 +4122,7 @@
     $('btnSheetBassToggle').addEventListener('click', toggleBassBoost);
     $('btnModalBassToggle').addEventListener('click', toggleBassBoost);
 
-    const openBoostModal = () => $('boostModal').classList.remove('hidden');
+    const openBoostModal = () => { $('boostModal').classList.remove('hidden'); pushBrowserNavEntry('modal-boost'); syncNativeBackAvailability(); };
     $('btnOpenBoostModal').addEventListener('click', openBoostModal);
     $('btnPlayerBoostMob').addEventListener('click', openBoostModal);
     $('btnCloseBoostModal').addEventListener('click', () => $('boostModal').classList.add('hidden'));
@@ -3886,7 +4133,7 @@
     $('btnOpenImportTop').addEventListener('click', () => switchView('import'));
     $('btnOpenImportSidebar').addEventListener('click', () => switchView('import'));
     $('btnImportPlMob').addEventListener('click', () => switchView('import'));
-    $('btnBackFromDetail').addEventListener('click', () => switchView('home'));
+    $('btnBackFromDetail').addEventListener('click', () => handleSmartBackPress(false));
     document.querySelectorAll('.sp-mnav-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.nav)));
 
     document.querySelectorAll('[data-homefilter]').forEach((chip) => {
@@ -3911,7 +4158,7 @@
     $('csvPlaylistInput').addEventListener('change', handleCsvPlaylistUpload);
     if ($('localAudioFileInput')) $('localAudioFileInput').addEventListener('change', handleLocalFilesSelected);
 
-    const openCreateModal = () => $('createPlModal').classList.remove('hidden');
+    const openCreateModal = () => $('createPlModal').classList.remove('hidden'); pushBrowserNavEntry('modal-createpl'); syncNativeBackAvailability();
     $('btnOpenCreatePlaylist').addEventListener('click', openCreateModal);
     $('btnCreatePlMob').addEventListener('click', openCreateModal);
     $('btnCloseCreatePl').addEventListener('click', () => $('createPlModal').classList.add('hidden'));
@@ -3982,13 +4229,14 @@
     $('btnNextTrack').addEventListener('click', () => playStep(1));
     $('btnSheetNext').addEventListener('click', () => playStep(1));
 
-    const toggleShuffle = () => { isShuffle = !isShuffle; $('btnShuffle').classList.toggle('active', isShuffle); $('btnSheetShuffle').classList.toggle('active', isShuffle); };
+    const toggleShuffle = () => { isShuffle = !isShuffle; $('btnShuffle').classList.toggle('active', isShuffle); $('btnSheetShuffle').classList.toggle('active', isShuffle); if (window.SandifyAndroid && typeof window.SandifyAndroid.setNativeRepeatShuffle === 'function') window.SandifyAndroid.setNativeRepeatShuffle(repeatMode, isShuffle); };
     $('btnShuffle').addEventListener('click', toggleShuffle);
     $('btnSheetShuffle').addEventListener('click', toggleShuffle);
 
     const toggleRepeat = () => {
       const eng = getEngine();
       repeatMode = eng ? eng.cycleRepeatMode() : (repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off');
+      if (window.SandifyAndroid && typeof window.SandifyAndroid.setNativeRepeatShuffle === 'function') window.SandifyAndroid.setNativeRepeatShuffle(repeatMode, isShuffle);
       updatePlayerButtons();
       showToast(repeatMode === 'one' ? 'Repeat One Active' : repeatMode === 'all' ? 'Repeat All Active' : 'Repeat Off');
     };
@@ -4024,8 +4272,14 @@
           ? 'Audio decode error on this track.'
           : 'Audio stream failed to load.';
         $('playerArtist').textContent = `${currentTrack.artist} • Playback error`;
-        showPlaybackError(reason);
-        showToast(reason);
+        if (consecutiveAutoErrors < 3 && currentQueue.length > 1 && (audio.currentTime || 0) < 2) {
+          consecutiveAutoErrors += 1;
+          showToast('Track stream error — playing next song...');
+          setTimeout(() => playStep(1, true), 500);
+        } else {
+          showPlaybackError(reason);
+          showToast(reason);
+        }
         const eng = getEngine();
         if (eng) eng.reportTelemetry(currentTrack, isLifetimeUnlocked() ? 'member' : 'guest', audio.currentTime || 0, 'error', reason);
       }
@@ -4046,6 +4300,7 @@
       if ($('miniProgressFill')) $('miniProgressFill').style.width = `${pct}%`;
       $('timeCurrent').textContent = formatTime(cur); $('sheetTimeCur').textContent = formatTime(cur);
       $('timeTotal').textContent = formatTime(dur); $('sheetTimeTot').textContent = formatTime(dur);
+      if (dur > 0 && Math.floor(cur) % 5 === 0) updateMediaSessionPosition(cur, dur);
 
       const eng = getEngine();
       if (eng && currentTrack && !activeYtEmbedPlaying) {
@@ -4082,7 +4337,7 @@
     $('btnExpandSheet').addEventListener('click', openNowPlayingSheet);
     $('btnCloseSheet').addEventListener('click', closeNowPlayingSheet);
 
-    const openQueue = () => { renderQueueModal(); $('queueModal').classList.remove('hidden'); };
+    const openQueue = () => { renderQueueModal(); $('queueModal').classList.remove('hidden'); pushBrowserNavEntry('modal-queue'); syncNativeBackAvailability(); };
     $('btnOpenQueue').addEventListener('click', openQueue);
     $('btnSheetQueue').addEventListener('click', openQueue);
     $('btnCloseQueue').addEventListener('click', () => $('queueModal').classList.add('hidden'));
@@ -4164,7 +4419,7 @@
         openTrackOptionsMenu(currentTrack, plId);
       }
     });
-    if ($('btnSheetTimer')) $('btnSheetTimer').addEventListener('click', () => { updateSleepTimerBadges(); $('sleepTimerModal').classList.remove('hidden'); });
+    if ($('btnSheetTimer')) $('btnSheetTimer').addEventListener('click', () => { updateSleepTimerBadges(); $('sleepTimerModal').classList.remove('hidden'); pushBrowserNavEntry('modal-sleep'); syncNativeBackAvailability(); });
     if ($('btnSheetDeviceBoost')) $('btnSheetDeviceBoost').addEventListener('click', openBoostModal);
     if ($('btnSheetShare')) $('btnSheetShare').addEventListener('click', () => currentTrack && shareTrackLink(currentTrack, false));
     if ($('btnAboutGoArtist')) $('btnAboutGoArtist').addEventListener('click', () => {
@@ -4184,7 +4439,7 @@
     if ($('btnCloseAddToPl')) $('btnCloseAddToPl').addEventListener('click', () => $('addToPlModal').classList.add('hidden'));
     if ($('btnAddToPlCreateNew')) $('btnAddToPlCreateNew').addEventListener('click', () => {
       $('addToPlModal').classList.add('hidden');
-      $('createPlModal').classList.remove('hidden');
+      $('createPlModal').classList.remove('hidden'); pushBrowserNavEntry('modal-createpl'); syncNativeBackAvailability();
     });
 
     if ($('btnCloseSleepModal')) $('btnCloseSleepModal').addEventListener('click', () => $('sleepTimerModal').classList.add('hidden'));

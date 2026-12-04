@@ -328,7 +328,7 @@
 
     // Super Admin Modules: Settings, Users, Guest Devices, RBAC Roles
     if (hasRole('super_admin')) {
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.7.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.8.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
@@ -1241,7 +1241,7 @@
     try {
       const parsed = stripSensitiveFields(JSON.parse(await file.text()));
       const cfg = parsed.config || parsed;
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.7.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.8.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
