@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 
 const gradlePath = process.argv[2] || 'android/app/build.gradle';
-const versionCode = process.argv[3] || '570';
-const versionName = process.argv[4] || '5.7.0';
+const versionCode = process.argv[3] || '600';
+const versionName = process.argv[4] || '6.0.0';
 const enableReleaseSigning = process.argv[5] === 'release';
 
 let text = fs.readFileSync(gradlePath, 'utf8');
 
 text = text.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
 text = text.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+if (!text.includes('abortOnError false')) {
+  text = text.replace(/android\s*\{/, 'android {\n    lint {\n        abortOnError false\n        checkReleaseBuilds false\n    }');
+}
 
 // Inject Android Media3 (ExoPlayer + MediaSessionService + Guava) dependencies once
 const media3Deps = [

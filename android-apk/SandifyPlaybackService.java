@@ -1,28 +1,65 @@
 package com.sandify.music;
 
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.media.audiofx.BassBoost;
+import android.media.audiofx.LoudnessEnhancer;
+import android.os.Build;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 
 /**
- * Sandify Media3 Background Playback Service (for Permitted Direct Audio Streams).
- * Note: Official YouTube videos are NEVER routed here; they play solely inside the
- * visible official YouTube Embedded Player in compliance with YouTube Terms.
+ * Sandify Media3 Background Playback Service (Single Source of Truth for Permitted Audio).
+ * Handles:
+ *  - Licensed direct HTTPS streams
+ *  - User Local Device Audio (content:// URIs)
+ *  - Permitted Offline Downloaded Tracks (file:// cache URIs)
+ * Official YouTube videos are NEVER routed here; they play solely inside the visible
+ * official YouTube Embedded Player per YouTube Developer Policies.
  */
+@UnstableApi
 public class SandifyPlaybackService extends MediaSessionService {
     public static final String ACTION_REMOTE_CONTROL = "com.sandify.music.ACTION_REMOTE_CONTROL";
     public static final String EXTRA_REMOTE_CMD = "cmd";
 
+    public static final String ACTION_AUDIO_FX = "com.sandify.music.ACTION_AUDIO_FX";
+    public static final String EXTRA_GAIN_MB = "gain_mb";
+    public static final String EXTRA_BASS_ENABLED = "bass_enabled";
+
+    public static final String EXTRA_OPEN_PLAYER = "com.sandify.music.OPEN_PLAYER";
+    public static final String CHANNEL_ID = "sandify_media_playback";
+    public static final int NOTIFICATION_ID = 1001;
+
     private ExoPlayer exoPlayer;
     private MediaSession mediaSession;
+    private LoudnessEnhancer loudnessEnhancer = null;
+    private BassBoost bassBoostEffect = null;
+    private int pendingGainMb = 0;
+    private boolean pendingBassEnabled = false;
+    private boolean fxReceiverRegistered = false;
+
+    private final BroadcastReceiver audioFxReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (ACTION_AUDIO_FX.equals(intent.getAction())) {
+                pendingGainMb = intent.getIntExtra(EXTRA_GAIN_MB, 0);
+                pendingBassEnabled = intent.getBooleanExtra(EXTRA_BASS_ENABLED, false);
+                applyAudioEffects();
+            }
+        }
+    };
 
     private void notifyRemoteSkip(String cmd) {
         Intent intent = new Intent(ACTION_REMOTE_CONTROL);
@@ -31,24 +68,87 @@ public class SandifyPlaybackService extends MediaSessionService {
         sendBroadcast(intent);
     }
 
+    private void releaseAudioEffects() {
+        if (loudnessEnhancer != null) {
+            try { loudnessEnhancer.release(); } catch (Exception ignored) {}
+            loudnessEnhancer = null;
+        }
+        if (bassBoostEffect != null) {
+            try { bassBoostEffect.release(); } catch (Exception ignored) {}
+            bassBoostEffect = null;
+        }
+    }
+
+    private void applyAudioEffects() {
+        if (exoPlayer == null) return;
+        int sessionId = exoPlayer.getAudioSessionId();
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) return;
+
+        try {
+            if (pendingGainMb > 0) {
+                if (loudnessEnhancer == null) {
+                    loudnessEnhancer = new LoudnessEnhancer(sessionId);
+                }
+                loudnessEnhancer.setTargetGain(Math.min(1800, pendingGainMb));
+                loudnessEnhancer.setEnabled(true);
+            } else if (loudnessEnhancer != null) {
+                loudnessEnhancer.setTargetGain(0);
+                loudnessEnhancer.setEnabled(false);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (pendingBassEnabled) {
+                if (bassBoostEffect == null) {
+                    bassBoostEffect = new BassBoost(0, sessionId);
+                }
+                if (bassBoostEffect.getStrengthSupported()) {
+                    bassBoostEffect.setStrength((short) 650);
+                }
+                bassBoostEffect.setEnabled(true);
+            } else if (bassBoostEffect != null) {
+                bassBoostEffect.setEnabled(false);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+
+        // Configure SANDIFY's own MediaStyle Notification Provider (Sandify icon + channel)
+        DefaultMediaNotificationProvider notificationProvider =
+            new DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId(CHANNEL_ID)
+                .setChannelName(R.string.sandify_playback_channel)
+                .setNotificationId(NOTIFICATION_ID)
+                .build();
+        notificationProvider.setSmallIcon(R.drawable.ic_stat_sandify);
+        setMediaNotificationProvider(notificationProvider);
 
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build();
 
-        // Single ExoPlayer instance with automatic AudioFocus (pauses on phone calls),
-        // BecomingNoisy (pauses on headphone/BT disconnect), and Network WakeLock!
+        // Single ExoPlayer instance with automatic AudioFocus (phone calls), BecomingNoisy & WakeLock
         exoPlayer = new ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
 
-        // Expose Next/Previous commands on Android Notification, Lock Screen & Bluetooth headsets
+        exoPlayer.addListener(new Player.Listener() {
+            @Override
+            public void onAudioSessionIdChanged(int audioSessionId) {
+                releaseAudioEffects();
+                applyAudioEffects();
+            }
+        });
+
+        // Expose Previous / Play-Pause / Next on Notification Card, Lock Screen & Bluetooth headsets
         ForwardingPlayer sessionPlayer = new ForwardingPlayer(exoPlayer) {
             @Override
             public Player.Commands getAvailableCommands() {
@@ -73,30 +173,50 @@ public class SandifyPlaybackService extends MediaSessionService {
 
             @Override
             public void seekToNext() {
-                notifyRemoteSkip("next");
+                if (exoPlayer.hasNextMediaItem()) {
+                    exoPlayer.seekToNextMediaItem();
+                } else {
+                    notifyRemoteSkip("next");
+                }
             }
 
             @Override
             public void seekToNextMediaItem() {
-                notifyRemoteSkip("next");
+                if (exoPlayer.hasNextMediaItem()) {
+                    exoPlayer.seekToNextMediaItem();
+                } else {
+                    notifyRemoteSkip("next");
+                }
             }
 
             @Override
             public void seekToPrevious() {
-                notifyRemoteSkip("prev");
+                if (exoPlayer.getCurrentPosition() > 4000L) {
+                    exoPlayer.seekTo(0L);
+                } else if (exoPlayer.hasPreviousMediaItem()) {
+                    exoPlayer.seekToPreviousMediaItem();
+                } else {
+                    notifyRemoteSkip("prev");
+                }
             }
 
             @Override
             public void seekToPreviousMediaItem() {
-                notifyRemoteSkip("prev");
+                if (exoPlayer.hasPreviousMediaItem()) {
+                    exoPlayer.seekToPreviousMediaItem();
+                } else {
+                    notifyRemoteSkip("prev");
+                }
             }
         };
 
+        // Tapping SANDIFY notification opens SANDIFY directly to the Full-Screen Music Player!
         Intent openIntent = new Intent(this, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openIntent.putExtra(EXTRA_OPEN_PLAYER, true);
         PendingIntent sessionActivity = PendingIntent.getActivity(
             this,
-            0,
+            1001,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
@@ -104,6 +224,14 @@ public class SandifyPlaybackService extends MediaSessionService {
         mediaSession = new MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(sessionActivity)
             .build();
+
+        IntentFilter fxFilter = new IntentFilter(ACTION_AUDIO_FX);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(audioFxReceiver, fxFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(audioFxReceiver, fxFilter);
+        }
+        fxReceiverRegistered = true;
     }
 
     @Nullable
@@ -122,6 +250,11 @@ public class SandifyPlaybackService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        if (fxReceiverRegistered) {
+            try { unregisterReceiver(audioFxReceiver); } catch (Exception ignored) {}
+            fxReceiverRegistered = false;
+        }
+        releaseAudioEffects();
         if (mediaSession != null) {
             mediaSession.release();
             mediaSession = null;

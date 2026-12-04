@@ -2592,3 +2592,31 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   border-top: 1px solid #262626;
   text-align: center;
 }
+
+
+/* ============================================================================
+ * v6.0: 1-Tap In-App APK Update Popup & Live Progress Bar
+ * ============================================================================ */
+.sp-upd-list {
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: #d6e2dc;
+  display: grid;
+  gap: 6px;
+}
+.sp-upd-progress-wrap {
+  margin: 10px 0 6px;
+}
+.sp-upd-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #252b28;
+  overflow: hidden;
+}
+.sp-upd-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #1ed760, #1ec8ff);
+  transition: width 0.2s ease;
+}

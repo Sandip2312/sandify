@@ -36,7 +36,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "5.9.0",
+    "softwareVersion": "6.0.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -158,7 +158,7 @@
               <div class="sp-apk-stats hidden" id="apkStatsRow">
                 <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
                 <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v5.9.0</span>)</span>
+                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v6.0.0</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -1016,7 +1016,7 @@
       <div class="sp-release-grid">
         <div class="stat-box">
           <div class="stat-label">Current Version</div>
-          <div class="sp-track-title" id="relVersionVal">v5.9.0</div>
+          <div class="sp-track-title" id="relVersionVal">v6.0.0</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Release Date</div>
@@ -1046,6 +1046,35 @@
       <div class="sp-apk-btns mt-10">
         <button type="button" class="btn btn-primary" id="btnApkRelDownload">Download APK</button>
         <a class="btn btn-secondary" href="/privacy.html">Privacy &amp; Permissions</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 1-TAP IN-APP ANDROID APK UPDATE POPUP (Auto-detects outdated APKs & updates in 1 tap!) -->
+  <div class="modal-backdrop hidden" id="apkUpdatePopupModal" role="dialog" aria-modal="true" aria-labelledby="apkUpdTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="apkUpdTitle">Sandify App Update Available</h2>
+        <span class="sp-shelf-tag" id="apkUpdVersionTag">v6.0.0</span>
+      </div>
+      <p class="modal-sub" id="apkUpdSubtitle">A new version of the Sandify Android app is ready with major improvements:</p>
+      <div class="sp-audio-block">
+        <ul class="sp-upd-list" id="apkUpdHighlights">
+          <li>Fixed Android Back button &amp; side-swipe navigation across all pages</li>
+          <li>New SANDIFY Notification Music Player with icon, album art &amp; lock-screen controls</li>
+          <li>Built-in 1-Tap In-App Auto-Updater for future updates</li>
+        </ul>
+      </div>
+      <div class="sp-upd-progress-wrap hidden" id="apkUpdateProgressWrap">
+        <div class="sp-upd-progress-track">
+          <div class="sp-upd-progress-fill" id="apkUpdateProgressFill"></div>
+        </div>
+        <div class="status-msg" id="apkUpdateProgressText">Preparing update...</div>
+      </div>
+      <div class="status-msg" id="apkUpdateStatusMsg"></div>
+      <div class="exit-btn-row" id="apkUpdateBtnRow">
+        <button type="button" class="btn btn-secondary" id="btnApkUpdLater">Later</button>
+        <button type="button" class="btn btn-primary" id="btnApkUpdNow">Update Now</button>
       </div>
     </div>
   </div>

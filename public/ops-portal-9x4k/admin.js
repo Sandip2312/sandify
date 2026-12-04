@@ -328,7 +328,10 @@
 
     // Super Admin Modules: Settings, Users, Guest Devices, RBAC Roles
     if (hasRole('super_admin')) {
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.9.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v6.0.0', 20);
+      if ($('cfgVersionCode')) $('cfgVersionCode').value = String(cfg.apkVersionCode || 600);
+      if ($('cfgApkUpdatePrompt')) $('cfgApkUpdatePrompt').checked = cfg.apkUpdatePromptEnabled !== false;
+      if ($('cfgApkForceUpdate')) $('cfgApkForceUpdate').checked = Boolean(cfg.apkForceUpdate);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);
@@ -1115,6 +1118,9 @@
     if (!adminSessionToken) return;
     const payload = {
       appVersion: Sec.cleanUserInputText($('cfgVersion').value, 20),
+      apkVersionCode: Number($('cfgVersionCode') ? $('cfgVersionCode').value : 600) || 600,
+      apkUpdatePromptEnabled: $('cfgApkUpdatePrompt') ? $('cfgApkUpdatePrompt').checked : true,
+      apkForceUpdate: $('cfgApkForceUpdate') ? $('cfgApkForceUpdate').checked : false,
       apkSize: Sec.cleanUserInputText($('cfgSize').value, 20),
       apkDownloadUrl: Sec.safeUrl($('cfgApkUrl').value),
       apkReleaseDate: Sec.cleanUserInputText($('cfgApkReleaseDate').value, 32),
@@ -1241,7 +1247,7 @@
     try {
       const parsed = stripSensitiveFields(JSON.parse(await file.text()));
       const cfg = parsed.config || parsed;
-      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v5.9.0', 20);
+      $('cfgVersion').value = Sec.cleanUserInputText(cfg.appVersion || 'v6.0.0', 20);
       $('cfgSize').value = Sec.cleanUserInputText(cfg.apkSize || '12 MB', 20);
       $('cfgApkUrl').value = Sec.safeUrl(cfg.apkDownloadUrl || '');
       $('cfgApkReleaseDate').value = Sec.cleanUserInputText(cfg.apkReleaseDate || '', 32);

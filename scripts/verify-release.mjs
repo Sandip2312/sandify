@@ -58,12 +58,12 @@ const checks = [
   ['Security: Zero raw request.json() remaining in Worker + global try/catch + /api/health', !worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500")],
   ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
   ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
-  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v55_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
+  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v59_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
-  ['Versions: Consistent v5.7.0 / 570 across Web, Worker, Admin, SW & Android', pkgJson.version === '5.7.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v5.7.0'") && indexHtml.includes('"5.7.0"') && swJs.includes('sandify-shell-v5-7') && mainJava.includes('"5.7.0"')]
+  ['Versions: Consistent v6.0.0 / 600 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.0.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.0.0'") && indexHtml.includes('"6.0.0"') && swJs.includes('sandify-shell-v6-0') && mainJava.includes('"6.0.0"')]
 ];
 
 let failed = 0;

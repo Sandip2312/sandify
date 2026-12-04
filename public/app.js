@@ -320,7 +320,10 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.9.0',
+    appVersion: 'v6.0.0',
+    apkVersionCode: 600,
+    apkUpdatePromptEnabled: true,
+    apkForceUpdate: false,
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -1279,7 +1282,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.9.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v6.0.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -3101,7 +3104,10 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.9.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v6.0.0', 20),
+        apkVersionCode: Math.max(600, Math.floor(Number(data.apkVersionCode) || 600)),
+        apkUpdatePromptEnabled: data.apkUpdatePromptEnabled !== false,
+        apkForceUpdate: Boolean(data.apkForceUpdate),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
@@ -3128,7 +3134,140 @@
       $('apkSizeValue').textContent = publicConfig.apkSize;
       $('appNoticePill').textContent = publicConfig.noticeText;
       applyAdminLayoutAndBanners();
+      checkAndPromptApkUpdateIfNeeded();
     } catch { /* offline */ }
+  }
+
+  const LS_APK_UPD_DISMISSED = 'sandify_apk_upd_snooze_v60';
+  let apkUpdatePromptShown = false;
+
+  function getInstalledApkVersionCode() {
+    if (!inAndroidApk) return 999999;
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.getAppInfo === 'function') {
+      try {
+        const info = JSON.parse(window.SandifyAndroid.getAppInfo() || '{}');
+        const vc = Number(info && info.versionCode);
+        if (Number.isFinite(vc) && vc > 0) return vc;
+      } catch { /* ignore */ }
+    }
+    return 0;
+  }
+
+  function hasRequiredNativeCapabilities() {
+    return Boolean(
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeMedia3 === 'function' &&
+      window.SandifyAndroid.hasNativeMedia3() === true &&
+      typeof window.SandifyAndroid.hasNativeBackBridge === 'function' &&
+      window.SandifyAndroid.hasNativeBackBridge() === true &&
+      typeof window.SandifyAndroid.hasNativeSelfUpdater === 'function' &&
+      window.SandifyAndroid.hasNativeSelfUpdater() === true
+    );
+  }
+
+  function checkAndPromptApkUpdateIfNeeded(forceOpen = false) {
+    if (!inAndroidApk) return;
+    if (!forceOpen && (!publicConfig.apkUpdatePromptEnabled || apkUpdatePromptShown)) return;
+
+    const latestCode = Math.max(600, Number(publicConfig.apkVersionCode) || 600);
+    const installedCode = getInstalledApkVersionCode();
+    const needsNativeUpgrade = installedCode < latestCode || !hasRequiredNativeCapabilities();
+    if (!needsNativeUpgrade) return;
+
+    if (!forceOpen && !publicConfig.apkForceUpdate) {
+      const snoozeUntil = Number(readLocalJson(LS_APK_UPD_DISMISSED, 0)) || 0;
+      if (Date.now() < snoozeUntil) return;
+    }
+
+    apkUpdatePromptShown = true;
+    const modal = $('apkUpdatePopupModal');
+    if (!modal) return;
+    if ($('apkUpdVersionTag')) $('apkUpdVersionTag').textContent = `${publicConfig.appVersion || 'v6.0.0'} (${publicConfig.apkSize || '12 MB'})`;
+    if ($('apkUpdSubtitle')) {
+      $('apkUpdSubtitle').textContent = installedCode > 0
+        ? `Update Sandify to ${publicConfig.appVersion || 'v6.0.0'} for Android Back navigation, SANDIFY Notification Music Player, and 1-tap auto-updates:`
+        : `Install the latest Sandify ${publicConfig.appVersion || 'v6.0.0'} update to fix Android Back swipe and enable SANDIFY's own Notification Music Player:`;
+    }
+    if ($('btnApkUpdLater')) $('btnApkUpdLater').classList.toggle('hidden', Boolean(publicConfig.apkForceUpdate));
+    if ($('apkUpdateProgressWrap')) $('apkUpdateProgressWrap').classList.add('hidden');
+    if ($('apkUpdateStatusMsg')) $('apkUpdateStatusMsg').textContent = '';
+    if ($('btnApkUpdNow')) {
+      $('btnApkUpdNow').disabled = false;
+      $('btnApkUpdNow').textContent = 'Update Now';
+    }
+    modal.classList.remove('hidden');
+    pushBrowserNavEntry('modal-apkupdate');
+    syncNativeBackAvailability();
+  }
+
+  window.sandifyOnApkUpdateProgress = (rawJson) => {
+    try {
+      const ev = typeof rawJson === 'string' ? JSON.parse(rawJson) : (rawJson || {});
+      const wrap = $('apkUpdateProgressWrap');
+      const fill = $('apkUpdateProgressFill');
+      const txt = $('apkUpdateProgressText');
+      const btn = $('btnApkUpdNow');
+      if (wrap) wrap.classList.remove('hidden');
+      const pct = Math.max(0, Math.min(100, Number(ev.percent) || 0));
+      if (fill) fill.style.width = `${pct}%`;
+      if (txt) txt.textContent = Sec.cleanUserInputText(ev.message || 'Updating...', 140);
+      if (ev.state === 'error') {
+        if (btn) { btn.disabled = false; btn.textContent = 'Retry Update'; }
+      } else if (ev.state === 'installing' || ev.state === 'permission') {
+        if (btn) { btn.disabled = false; btn.textContent = 'Install Update'; }
+      }
+    } catch { /* ignore */ }
+  };
+
+  async function triggerInAppApkUpdate() {
+    const btn = $('btnApkUpdNow');
+    const st = $('apkUpdateStatusMsg');
+    if (btn) { btn.disabled = true; btn.textContent = 'Starting...'; }
+    if (st) st.textContent = 'Fetching latest verified Sandify APK...';
+
+    let dlUrl = Sec.safeUrl(publicConfig.apkDownloadUrl || '');
+    try {
+      const res = await fetch(`${API_BASE}/api/download-apk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client: 'android_inapp_update' })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const serverUrl = Sec.safeUrl(data.downloadUrl || '');
+        if (serverUrl) dlUrl = serverUrl;
+      }
+    } catch { /* fallback to publicConfig URL */ }
+
+    if (!dlUrl) {
+      if (st) st.textContent = 'APK download URL not published yet.';
+      if (btn) { btn.disabled = false; btn.textContent = 'Retry Update'; }
+      return;
+    }
+
+    // Modern APK (v6.0.0+): Native in-app download + SHA-256 verify + direct Android Installer launch!
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.downloadAndInstallUpdate === 'function') {
+      if ($('apkUpdateProgressWrap')) $('apkUpdateProgressWrap').classList.remove('hidden');
+      if ($('apkUpdateProgressText')) $('apkUpdateProgressText').textContent = 'Downloading Sandify APK...';
+      if (st) st.textContent = '';
+      window.SandifyAndroid.downloadAndInstallUpdate(dlUrl, publicConfig.apkSha256 || '');
+      return;
+    }
+
+    // Existing installed APKs (v4.0 - v5.8): Open direct APK download in 1 tap!
+    if (st) st.textContent = 'Downloading Sandify.apk — open the downloaded file and tap Update (your playlists stay safe).';
+    if (btn) { btn.disabled = false; btn.textContent = 'Download Again'; }
+    try {
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      window.location.assign(dlUrl);
+    }
   }
 
   async function handleApkDownload() {
@@ -3982,6 +4121,13 @@
     }
 
     // 3. Close any open modal (Settings, Account, Queue, Equalizer, Sleep Timer, etc.)
+    if ($('apkUpdatePopupModal') && !$('apkUpdatePopupModal').classList.contains('hidden')) {
+      if (!publicConfig.apkForceUpdate) {
+        $('apkUpdatePopupModal').classList.add('hidden');
+        syncNativeBackAvailability();
+      }
+      return 'CONSUMED';
+    }
     const modals = ['apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
@@ -4747,6 +4893,12 @@
     if ($('btnOpenApkInfoStrip')) $('btnOpenApkInfoStrip').addEventListener('click', openApkReleaseModal);
     if ($('btnCloseApkRelease')) $('btnCloseApkRelease').addEventListener('click', () => $('apkReleaseModal').classList.add('hidden'));
     if ($('btnApkRelDownload')) $('btnApkRelDownload').addEventListener('click', () => { $('apkReleaseModal').classList.add('hidden'); handleApkDownload(); });
+    if ($('btnApkUpdNow')) $('btnApkUpdNow').addEventListener('click', triggerInAppApkUpdate);
+    if ($('btnApkUpdLater')) $('btnApkUpdLater').addEventListener('click', () => {
+      writeLocalJson(LS_APK_UPD_DISMISSED, Date.now() + 12 * 60 * 60 * 1000);
+      if ($('apkUpdatePopupModal')) $('apkUpdatePopupModal').classList.add('hidden');
+      syncNativeBackAvailability();
+    });
 
     // Boot sequence
     setupNativeApkBackGuard();
