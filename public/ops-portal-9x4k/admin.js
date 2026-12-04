@@ -15,6 +15,7 @@
   let regionalState = [];
   let missingState = [];
   let activeRegFilter = 'all';
+  let notifConfigState = { enabled: true, paused: false, defaultTime: '19:00', templates: [] };
   let adminUsersState = [];
   let activeModFilter = 'all';
   let activeCatFilter = 'all';
@@ -96,6 +97,7 @@
       songs: 'admPanelSongs',
       catalog: 'admPanelCatalog',
       regional: 'admPanelRegional',
+      notifications: 'admPanelNotifications',
       dmca: 'admPanelDmca',
       settings: 'admPanelSettings',
       users: 'admPanelUsers',
@@ -336,6 +338,8 @@
       renderCatalogManagerList();
       renderRegionalCatalogueList();
       renderMissingSongsList();
+      notifConfigState = (cfg.dailyNotifications && typeof cfg.dailyNotifications === 'object') ? JSON.parse(JSON.stringify(cfg.dailyNotifications)) : { enabled: true, paused: false, defaultTime: '19:00', templates: [] };
+      renderNotificationsAdminModule(data.notificationStats || {});
       renderDmcaCardsList();
     }
 
@@ -1040,6 +1044,204 @@
     }
   }
 
+
+  // --------------------------------------------------------------------------
+  // DAILY AUTOMATIC NOTIFICATION MANAGEMENT (Phase 11 — Zero Fake Stats!)
+  // --------------------------------------------------------------------------
+  function renderNotificationsAdminModule(stats) {
+    const st = stats || {};
+    const slots = st.bySlot || {};
+    const modes = st.byMode || {};
+    if ($('admNotifOptIn')) $('admNotifOptIn').textContent = String(Number(st.optedInCount) || 0);
+    if ($('admNotifOptOut')) $('admNotifOptOut').textContent = String(Number(st.optedOutCount) || 0);
+    if ($('admNotifEvening')) $('admNotifEvening').textContent = String(Number(slots.evening) || 0);
+    if ($('admNotifMorning')) $('admNotifMorning').textContent = String(Number(slots.morning) || 0);
+    if ($('admNotifOtherSlots')) $('admNotifOtherSlots').textContent = String((Number(slots.afternoon) || 0) + (Number(slots.custom) || 0));
+    if ($('admNotifModeBreakdown')) {
+      const langsTxt = Array.isArray(st.topLanguages) && st.topLanguages.length
+        ? ' • Top Opt-In Languages: ' + st.topLanguages.map((x) => `${x.lang} (${x.count})`).join(', ')
+        : '';
+      $('admNotifModeBreakdown').textContent = `Client modes (opted-in): Native APK: ${Number(modes.native_apk) || 0} • Existing APK (OTA): ${Number(modes.legacy_apk) || 0} • Web/PWA: ${Number(modes.web) || 0}${langsTxt}`;
+    }
+
+    if ($('admNotifEnabled')) $('admNotifEnabled').checked = notifConfigState.enabled !== false;
+    if ($('admNotifPaused')) $('admNotifPaused').checked = Boolean(notifConfigState.paused);
+    if ($('admNotifStatusBadge')) {
+      $('admNotifStatusBadge').textContent = notifConfigState.enabled === false ? 'DISABLED' : (notifConfigState.paused ? 'PAUSED' : 'ACTIVE');
+    }
+
+    const listHost = $('admNotifTemplatesList');
+    if (listHost) {
+      listHost.textContent = '';
+      const tpls = Array.isArray(notifConfigState.templates) ? notifConfigState.templates : [];
+      if (!tpls.length) {
+        const p = document.createElement('p');
+        p.className = 'status-msg';
+        p.textContent = 'No templates configured.';
+        listHost.appendChild(p);
+      } else {
+        tpls.forEach((t, idx) => {
+          const row = document.createElement('div');
+          row.className = 'adm-order-row';
+          const left = document.createElement('div');
+          left.className = 'adm-order-left';
+          const meta = document.createElement('div');
+          const titleEl = document.createElement('div');
+          titleEl.className = 'sp-track-title';
+          titleEl.textContent = `[${String(t.category || '').toUpperCase()} • ${String(t.tone || '').toUpperCase()}] ${t.title}`;
+          const subEl = document.createElement('div');
+          subEl.className = 'sp-track-artist';
+          subEl.textContent = `${t.body} (Target: ${t.target || 'home'})`;
+          meta.append(titleEl, subEl);
+          left.appendChild(meta);
+
+          const btns = document.createElement('div');
+          btns.className = 'adm-order-btns';
+
+          const togBtn = document.createElement('button');
+          togBtn.type = 'button';
+          togBtn.className = t.enabled !== false ? 'adm-mini-btn pin-on' : 'adm-mini-btn del';
+          togBtn.textContent = t.enabled !== false ? 'Active' : 'Disabled';
+          togBtn.addEventListener('click', () => {
+            t.enabled = t.enabled === false;
+            renderNotificationsAdminModule(stats);
+          });
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'adm-mini-btn';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => {
+            $('ntEditIdx').value = String(idx);
+            $('ntCategory').value = t.category || 'discovery';
+            $('ntTone').value = t.tone || 'mood';
+            $('ntTarget').value = t.target || 'home';
+            $('ntTitle').value = t.title || '';
+            $('ntBody').value = t.body || '';
+            $('admNotifFormTitle').textContent = `Editing Template #${idx + 1}`;
+            $('btnCancelNotifTpl').classList.remove('hidden');
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'adm-mini-btn del';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', () => {
+            notifConfigState.templates.splice(idx, 1);
+            renderNotificationsAdminModule(stats);
+          });
+
+          btns.append(togBtn, editBtn, delBtn);
+          row.append(left, btns);
+          listHost.appendChild(row);
+        });
+      }
+    }
+
+    // Upcoming 7-day non-repeating rotation preview
+    const prevHost = $('admNotifSchedulePreview');
+    if (prevHost) {
+      prevHost.textContent = '';
+      const activeTpls = (notifConfigState.templates || []).filter((t) => t.enabled !== false);
+      if (!activeTpls.length) {
+        const p = document.createElement('p');
+        p.className = 'status-msg';
+        p.textContent = 'Enable at least 1 template to preview upcoming 7-day rotation.';
+        prevHost.appendChild(p);
+      } else {
+        const now = new Date();
+        for (let d = 0; d < 7; d++) {
+          const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+          const tpl = activeTpls[d % activeTpls.length];
+          const row = document.createElement('div');
+          row.className = 'adm-order-row';
+          const lbl = document.createElement('div');
+          lbl.textContent = `Day ${d + 1} (${dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}): ${tpl.title} — ${tpl.body}`;
+          row.appendChild(lbl);
+          prevHost.appendChild(row);
+        }
+      }
+    }
+  }
+
+  function resetNotifTplForm() {
+    $('ntEditIdx').value = '-1';
+    $('ntTitle').value = '';
+    $('ntBody').value = '';
+    $('ntTarget').value = 'home';
+    $('admNotifFormTitle').textContent = 'Add / Edit Daily Notification Template';
+    $('btnCancelNotifTpl').classList.add('hidden');
+  }
+
+  function handleNotifTplFormSubmit(e) {
+    e.preventDefault();
+    const entry = {
+      id: `nt_${Date.now()}`,
+      category: $('ntCategory').value,
+      tone: $('ntTone').value,
+      target: $('ntTarget').value.trim() || 'home',
+      title: $('ntTitle').value.trim(),
+      body: $('ntBody').value.trim(),
+      enabled: true
+    };
+    if (!entry.title || !entry.body) return;
+    if (!Array.isArray(notifConfigState.templates)) notifConfigState.templates = [];
+    const idx = Number($('ntEditIdx').value);
+    if (idx >= 0 && idx < notifConfigState.templates.length) {
+      entry.id = notifConfigState.templates[idx].id || entry.id;
+      notifConfigState.templates[idx] = entry;
+    } else {
+      notifConfigState.templates.unshift(entry);
+    }
+    resetNotifTplForm();
+    renderNotificationsAdminModule({});
+    setStatus('Template updated locally — click "Save Notification Settings & Templates" to publish live!', 'success');
+  }
+
+  async function saveNotifSettingsLive() {
+    if (!adminSessionToken) return;
+    await Sec.locks.run('adm-notif-save', async () => {
+      $('btnSaveNotifSettings').disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/notifications/save`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({
+            enabled: $('admNotifEnabled').checked,
+            paused: $('admNotifPaused').checked,
+            defaultTime: '19:00',
+            templates: notifConfigState.templates
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save notification settings.');
+        setStatus('Daily Notification settings & templates are now LIVE!', 'success');
+        await loadAdminData();
+      } catch (err) {
+        setStatus(err.message || 'Save failed.', 'error');
+      } finally {
+        $('btnSaveNotifSettings').disabled = false;
+      }
+    });
+  }
+
+  async function sendAdminBrowserTestNotification() {
+    const activeTpls = (notifConfigState.templates || []).filter((t) => t.enabled !== false);
+    const sample = activeTpls[0] || { title: 'SANDIFY – Your Daily Music', body: 'Test notification from SANDIFY Admin Control Center.' };
+    if (!('Notification' in window)) {
+      setStatus('This browser does not support desktop Web Notifications.', 'error');
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm === 'default') perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      setStatus('Notification permission denied in this browser.', 'error');
+      return;
+    }
+    new Notification(sample.title, { body: sample.body, icon: '/icons/icon-192.png' });
+    setStatus('Test notification delivered to this browser!', 'success');
+  }
+
   // --------------------------------------------------------------------------
   // DMCA / COPYRIGHT WORKFLOW (Full Details + Admin Resolution Notes)
   // --------------------------------------------------------------------------
@@ -1545,6 +1747,10 @@
     $('btnCancelCatEdit').addEventListener('click', resetCatalogForm);
     if ($('admRegionalForm')) $('admRegionalForm').addEventListener('submit', handleRegionalFormSubmit);
     if ($('btnCancelRegEdit')) $('btnCancelRegEdit').addEventListener('click', resetRegionalForm);
+    if ($('admNotifTplForm')) $('admNotifTplForm').addEventListener('submit', handleNotifTplFormSubmit);
+    if ($('btnCancelNotifTpl')) $('btnCancelNotifTpl').addEventListener('click', resetNotifTplForm);
+    if ($('btnSaveNotifSettings')) $('btnSaveNotifSettings').addEventListener('click', saveNotifSettingsLive);
+    if ($('btnAdmTestNotif')) $('btnAdmTestNotif').addEventListener('click', sendAdminBrowserTestNotification);
     document.querySelectorAll('[data-regfilter]').forEach((chip) => {
       chip.addEventListener('click', () => {
         activeRegFilter = chip.dataset.regfilter || 'all';

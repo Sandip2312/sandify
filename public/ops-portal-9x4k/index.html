@@ -99,6 +99,7 @@
         <button type="button" class="adm-tab-btn" data-admtab="songs" data-minrole="moderator">Moderation &amp; Songs</button>
         <button type="button" class="adm-tab-btn" data-admtab="catalog" data-minrole="moderator">Catalog (Artists / Albums / Playlists / Categories)</button>
         <button type="button" class="adm-tab-btn" data-admtab="regional" data-minrole="moderator">Regional Catalogue &amp; Missing Songs</button>
+        <button type="button" class="adm-tab-btn" data-admtab="notifications" data-minrole="moderator">Daily Notifications</button>
         <button type="button" class="adm-tab-btn" data-admtab="dmca" data-minrole="moderator">Copyright &amp; DMCA</button>
         <button type="button" class="adm-tab-btn" data-admtab="settings" data-minrole="super_admin">APK &amp; App Settings</button>
         <button type="button" class="adm-tab-btn" data-admtab="users" data-minrole="super_admin">Users, Roles &amp; Backup</button>
@@ -348,6 +349,82 @@
         </div>
         <p class="status-msg">Queries that returned zero or weak matches on Sandify. Click "+ Add Track" to prefill the Regional Catalogue Manager above.</p>
         <div class="adm-order-list" id="admMissingList"></div>
+      </section>
+
+      <!-- TAB 3C: FREE DAILY AUTOMATIC NOTIFICATION MANAGEMENT (Zero Fake Delivery Counts) -->
+      <section id="admPanelNotifications" class="stack hidden">
+        <div class="sp-panel-card stack">
+          <div class="sp-section-head">
+            <h3>Daily Notification Campaign Controls</h3>
+            <span class="sp-shelf-tag" id="admNotifStatusBadge">ACTIVE</span>
+          </div>
+          <p class="status-msg">100% Free On-Device Local Scheduling. Aggregate preference counts below come strictly from real Cloudflare D1 opt-ins (zero fake delivery stats, zero PII).</p>
+
+          <div class="adm-kpi-grid">
+            <div class="stat-box"><div class="stat-value" id="admNotifOptIn">0</div><div class="stat-label">Opted In (Active)</div></div>
+            <div class="stat-box"><div class="stat-value" id="admNotifOptOut">0</div><div class="stat-label">Opted Out</div></div>
+            <div class="stat-box"><div class="stat-value" id="admNotifEvening">0</div><div class="stat-label">Evening (7 PM)</div></div>
+            <div class="stat-box"><div class="stat-value" id="admNotifMorning">0</div><div class="stat-label">Morning (9 AM)</div></div>
+            <div class="stat-box"><div class="stat-value" id="admNotifOtherSlots">0</div><div class="stat-label">Afternoon / Custom</div></div>
+          </div>
+          <div class="status-msg" id="admNotifModeBreakdown">Client modes: Native APK: 0 • Existing APK (OTA): 0 • Web/PWA: 0</div>
+
+          <div class="sp-form-row">
+            <label class="checkbox-row">
+              <input type="checkbox" id="admNotifEnabled" checked />
+              <span>Enable Daily Music Notifications Globally</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="admNotifPaused" />
+              <span>Pause Campaign Temporarily</span>
+            </label>
+          </div>
+          <div class="sp-apk-btns">
+            <button type="button" class="btn btn-primary" id="btnSaveNotifSettings">Save Notification Settings &amp; Templates</button>
+            <button type="button" class="btn btn-secondary" id="btnAdmTestNotif">Send Test Notification (This Browser)</button>
+          </div>
+        </div>
+
+        <div class="sp-panel-card stack">
+          <h3 id="admNotifFormTitle">Add / Edit Daily Notification Template</h3>
+          <p class="status-msg">Supported taste tokens: <code>{artist}</code>, <code>{lang}</code>, <code>{song}</code>. Automatically personalized to each customer's listening history.</p>
+          <form id="admNotifTplForm" class="stack" autocomplete="off">
+            <input type="hidden" id="ntEditIdx" value="-1" />
+            <div class="sp-form-row">
+              <select id="ntCategory" class="input" aria-label="Notification Category">
+                <option value="discovery">1. Daily Music Discovery</option>
+                <option value="hindi">2. Hindi Recommendation</option>
+                <option value="punjabi">3. Punjabi Recommendation</option>
+                <option value="gujarati">4. Gujarati Recommendation</option>
+                <option value="bhojpuri">5. Bhojpuri Recommendation</option>
+                <option value="marwadi">6. Marwadi / Rajasthani</option>
+                <option value="trending">7. Trending Songs</option>
+                <option value="playlists">8. Popular Playlists</option>
+                <option value="favourites">9. Favourite Music Reminder</option>
+                <option value="recent">10. Recently Played Reminder</option>
+                <option value="new_music">11. New Music Collection</option>
+              </select>
+              <select id="ntTone" class="input" aria-label="Message Tone">
+                <option value="funny">Funny &amp; Relatable</option>
+                <option value="professional">Professional &amp; Clean</option>
+                <option value="mood">Mood &amp; Vibe Based</option>
+              </select>
+              <input type="text" id="ntTarget" class="input" maxlength="60" placeholder="Deep-link target (e.g. category:punjabi, liked, trending)" value="home" />
+            </div>
+            <input type="text" id="ntTitle" class="input" maxlength="70" placeholder="Notification Title (e.g. SANDIFY – Mood Upgrade Time)" required />
+            <input type="text" id="ntBody" class="input" maxlength="150" placeholder="Short message (e.g. Aaj {lang} &amp; {artist} vibes play karo!)" required />
+            <div class="sp-apk-btns">
+              <button type="submit" class="btn btn-primary" id="btnAddNotifTpl">Add / Update Template</button>
+              <button type="button" class="btn btn-secondary hidden" id="btnCancelNotifTpl">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <h3>Available Notification Templates</h3>
+        <div class="adm-order-list" id="admNotifTemplatesList"></div>
+
+        <h3>Upcoming 7-Day Rotation Preview (Non-Repeating)</h3>
+        <div class="adm-order-list" id="admNotifSchedulePreview"></div>
       </section>
 
       <!-- TAB 4: COPYRIGHT & DMCA WORKFLOW -->
