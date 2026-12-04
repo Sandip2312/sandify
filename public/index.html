@@ -99,12 +99,29 @@
       <section id="viewHome">
         <div class="sp-filter-row" id="homeCategoryBar" role="tablist" aria-label="Music Categories">
           <button type="button" class="sp-chip active" data-homefilter="all" role="tab" aria-selected="true">All</button>
+          <button type="button" class="sp-chip" data-homefilter="marwadi" role="tab" aria-selected="false">Marwadi</button>
+          <button type="button" class="sp-chip" data-homefilter="rajasthani" role="tab" aria-selected="false">Rajasthani</button>
+          <button type="button" class="sp-chip" data-homefilter="gujarati" role="tab" aria-selected="false">Gujarati</button>
+          <button type="button" class="sp-chip" data-homefilter="garba" role="tab" aria-selected="false">Garba</button>
           <button type="button" class="sp-chip" data-homefilter="hindi" role="tab" aria-selected="false">Hindi</button>
           <button type="button" class="sp-chip" data-homefilter="punjabi" role="tab" aria-selected="false">Punjabi</button>
           <button type="button" class="sp-chip" data-homefilter="bhojpuri" role="tab" aria-selected="false">Bhojpuri</button>
-          <button type="button" class="sp-chip" data-homefilter="gujarati" role="tab" aria-selected="false">Gujarati</button>
+          <button type="button" class="sp-chip" data-homefilter="haryanvi" role="tab" aria-selected="false">Haryanvi</button>
+          <button type="button" class="sp-chip" data-homefilter="marathi" role="tab" aria-selected="false">Marathi</button>
+          <button type="button" class="sp-chip" data-homefilter="bengali" role="tab" aria-selected="false">Bengali</button>
+          <button type="button" class="sp-chip" data-homefilter="tamil" role="tab" aria-selected="false">Tamil</button>
+          <button type="button" class="sp-chip" data-homefilter="telugu" role="tab" aria-selected="false">Telugu</button>
+          <button type="button" class="sp-chip" data-homefilter="malayalam" role="tab" aria-selected="false">Malayalam</button>
+          <button type="button" class="sp-chip" data-homefilter="kannada" role="tab" aria-selected="false">Kannada</button>
+          <button type="button" class="sp-chip" data-homefilter="assamese" role="tab" aria-selected="false">Assamese</button>
+          <button type="button" class="sp-chip" data-homefilter="odia" role="tab" aria-selected="false">Odia</button>
+          <button type="button" class="sp-chip" data-homefilter="kashmiri" role="tab" aria-selected="false">Kashmiri</button>
+          <button type="button" class="sp-chip" data-homefilter="devotional" role="tab" aria-selected="false">Bhajan &amp; Devotional</button>
+          <button type="button" class="sp-chip" data-homefilter="folk" role="tab" aria-selected="false">Folk</button>
+          <button type="button" class="sp-chip" data-homefilter="classical" role="tab" aria-selected="false">Classical</button>
+          <button type="button" class="sp-chip" data-homefilter="sufi" role="tab" aria-selected="false">Sufi</button>
           <button type="button" class="sp-chip" data-homefilter="english" role="tab" aria-selected="false">English</button>
-          <button type="button" class="sp-chip" data-homefilter="devotional" role="tab" aria-selected="false">Devotional</button>
+          <button type="button" class="sp-chip" data-homefilter="indie" role="tab" aria-selected="false">Indie</button>
           <button type="button" class="sp-chip" data-homefilter="romantic" role="tab" aria-selected="false">Romantic</button>
           <button type="button" class="sp-chip" data-homefilter="sad" role="tab" aria-selected="false">Sad</button>
           <button type="button" class="sp-chip" data-homefilter="workout" role="tab" aria-selected="false">Workout</button>
@@ -250,6 +267,9 @@
             <div class="sp-carousel" id="shelfFocus"></div>
           </div>
 
+          <!-- Phase 10: 12 Dedicated Regional Homepage Collections (Marwadi, Rajasthani, Gujarati Garba/Folk, Punjabi, Bhojpuri, Haryanvi, Bhajans, Classical, New & Old Regional) -->
+          <div id="regionalHomeShelves" data-secid="regional_shelves"></div>
+
           <!-- Section: Recents -->
           <div class="sp-section hidden" id="sectionRecents" data-secid="recents">
             <div class="sp-section-head">
@@ -365,6 +385,16 @@
           <div class="sp-queue-section-label">Quick Discover Categories</div>
           <div class="sp-boost-presets" id="searchQuickChips"></div>
         </div>
+        <div class="sp-filter-row hidden" id="searchCategoryTabs" role="tablist" aria-label="Search Result Categories">
+          <button type="button" class="sp-chip active" data-srchtab="all" role="tab">All</button>
+          <button type="button" class="sp-chip" data-srchtab="songs" role="tab">Songs</button>
+          <button type="button" class="sp-chip" data-srchtab="artists" role="tab">Artists</button>
+          <button type="button" class="sp-chip" data-srchtab="albums" role="tab">Albums</button>
+          <button type="button" class="sp-chip" data-srchtab="movies" role="tab">Movies</button>
+          <button type="button" class="sp-chip" data-srchtab="regional" role="tab">Regional Music</button>
+          <button type="button" class="sp-chip" data-srchtab="playlists" role="tab">Playlists</button>
+        </div>
+        <div class="sp-regional-notice hidden" id="searchRegionalNotice"></div>
         <div class="sp-track-table" id="searchResultsList"></div>
       </section>
 

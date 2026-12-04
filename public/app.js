@@ -272,17 +272,39 @@
   let liveCoverPool = [];
   let homeFeedState = 'loading'; // 'loading' | 'ready' | 'error'
   const SANDIFY_CATEGORIES = [
-    { id: 'hindi',      label: 'Hindi',      sub: 'Bollywood & Latest',   query: 'latest hindi songs 2026',      cls: 'cat-hindi' },
-    { id: 'punjabi',    label: 'Punjabi',    sub: 'Bhangra & Pop Hits',   query: 'latest punjabi songs 2026',    cls: 'cat-punjabi' },
-    { id: 'bhojpuri',   label: 'Bhojpuri',   sub: 'Trending Chartbusters',query: 'latest bhojpuri songs 2026',   cls: 'cat-bhojpuri' },
-    { id: 'gujarati',   label: 'Gujarati',   sub: 'Garba, Folk & Pop',    query: 'latest gujarati songs 2026',   cls: 'cat-gujarati' },
-    { id: 'english',    label: 'English',    sub: 'Global Pop & Indie',   query: 'latest english pop 2026',      cls: 'cat-english' },
-    { id: 'devotional', label: 'Devotional', sub: 'Bhajans & Aartis',     query: 'hindi bhajan devotional aarti',cls: 'cat-devotional' },
-    { id: 'romantic',   label: 'Romantic',   sub: 'Love & Melodies',      query: 'hindi romantic love songs',    cls: 'cat-romantic' },
-    { id: 'sad',        label: 'Sad',        sub: 'Soulful & Heartbreak', query: 'hindi sad emotional songs',    cls: 'cat-sad' },
-    { id: 'workout',    label: 'Workout',    sub: 'Gym & High Energy',    query: 'gym workout punjabi hindi',    cls: 'cat-workout' },
-    { id: 'relaxation', label: 'Relaxation', sub: 'Calm, Lofi & Study',   query: 'relaxing lofi acoustic chill', cls: 'cat-relaxation' }
+    { id: 'marwadi',    label: 'Marwadi',         sub: 'Folk, DJ & Bhajans',    query: 'marwadi hit songs',             cls: 'cat-marwadi' },
+    { id: 'rajasthani', label: 'Rajasthani',      sub: 'Folk, Wedding & DJ',    query: 'popular rajasthani songs',      cls: 'cat-rajasthani' },
+    { id: 'gujarati',   label: 'Gujarati',        sub: 'Lokgeet, Folk & Pop',   query: 'latest gujarati songs',         cls: 'cat-gujarati' },
+    { id: 'garba',      label: 'Gujarati Garba',  sub: 'Garba & Dandiya Raas',  query: 'gujarati garba dandiya songs',  cls: 'cat-garba' },
+    { id: 'hindi',      label: 'Hindi',           sub: 'Bollywood & Latest',    query: 'latest hindi songs 2026',       cls: 'cat-hindi' },
+    { id: 'punjabi',    label: 'Punjabi',         sub: 'Bhangra & Pop Hits',    query: 'latest punjabi songs 2026',     cls: 'cat-punjabi' },
+    { id: 'bhojpuri',   label: 'Bhojpuri',        sub: 'Trending Chartbusters', query: 'latest bhojpuri songs 2026',    cls: 'cat-bhojpuri' },
+    { id: 'haryanvi',   label: 'Haryanvi',        sub: 'DJ & Folk Hits',        query: 'latest haryanvi songs 2026',    cls: 'cat-haryanvi' },
+    { id: 'marathi',    label: 'Marathi',         sub: 'Lavani, Movie & Hits',  query: 'latest marathi songs',          cls: 'cat-marathi' },
+    { id: 'bengali',    label: 'Bengali',         sub: 'Bangla & Rabindra',     query: 'latest bengali songs',          cls: 'cat-bengali' },
+    { id: 'tamil',      label: 'Tamil',           sub: 'Kollywood & Melodies',  query: 'latest tamil songs 2026',       cls: 'cat-south' },
+    { id: 'telugu',     label: 'Telugu',          sub: 'Tollywood Hits',        query: 'latest telugu songs 2026',      cls: 'cat-south' },
+    { id: 'malayalam',  label: 'Malayalam',       sub: 'Mollywood & Folk',      query: 'latest malayalam songs',        cls: 'cat-south' },
+    { id: 'kannada',    label: 'Kannada',         sub: 'Sandalwood Hits',       query: 'latest kannada songs',          cls: 'cat-south' },
+    { id: 'assamese',   label: 'Assamese',        sub: 'Bihu & Modern Hits',    query: 'latest assamese songs',         cls: 'cat-northeast' },
+    { id: 'odia',       label: 'Odia',            sub: 'Sambalpuri & Classics', query: 'latest odia songs',             cls: 'cat-northeast' },
+    { id: 'kashmiri',   label: 'Kashmiri',        sub: 'Folk & Sufiana',        query: 'kashmiri folk songs',           cls: 'cat-sufi' },
+    { id: 'devotional', label: 'Bhajan & Bhakti', sub: 'Regional & Devotional', query: 'rajasthani gujarati bhajan',    cls: 'cat-devotional' },
+    { id: 'folk',       label: 'Indian Folk',     sub: 'Lokgeet & Traditional', query: 'rajasthani gujarati folk songs',cls: 'cat-folk' },
+    { id: 'classical',  label: 'Indian Classical',sub: 'Raga, Sitar & Vocal',   query: 'indian classical raga sitar',   cls: 'cat-classical' },
+    { id: 'sufi',       label: 'Sufi',            sub: 'Qawwali & Soulful',     query: 'sufi qawwali songs',            cls: 'cat-sufi' },
+    { id: 'english',    label: 'English',         sub: 'Global Pop & Hits',     query: 'latest english pop 2026',       cls: 'cat-english' },
+    { id: 'indie',      label: 'Indie Music',     sub: 'Independent Artists',   query: 'indian indie songs 2026',       cls: 'cat-indie' },
+    { id: 'romantic',   label: 'Romantic',        sub: 'Love & Melodies',       query: 'hindi romantic love songs',     cls: 'cat-romantic' },
+    { id: 'sad',        label: 'Sad',             sub: 'Soulful & Heartbreak',  query: 'hindi sad emotional songs',     cls: 'cat-sad' },
+    { id: 'workout',    label: 'Workout',         sub: 'Gym & High Energy',     query: 'gym workout punjabi hindi',     cls: 'cat-workout' },
+    { id: 'relaxation', label: 'Relaxation',      sub: 'Calm, Lofi & Study',    query: 'relaxing lofi acoustic chill',  cls: 'cat-relaxation' }
   ];
+  const LS_REGIONAL_HOME_CACHE = 'sandify_regional_home_v62';
+  let regionalHomeShelvesData = [];
+  let activeSearchTab = 'all';
+  let lastSearchPayload = null;
+  let inFlightSearchKey = '';
   const autoThumbMemo = new Map();
   const searchLruCache = new Map(); // Phase 7: Client-side 5-min LRU cache (30 queries)
   let activeSearchAbortCtrl = null;
@@ -673,10 +695,21 @@
 
   function inferLanguageFromTrackOrQuery(text, trackLang) {
     const l = String(trackLang || '').toLowerCase().trim();
-    const allKeys = ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional', 'romantic', 'sad', 'workout', 'relaxation', 'haryanvi', 'tamil', 'telugu', 'indie'];
+    const allKeys = ['hindi', 'marwadi', 'rajasthani', 'gujarati', 'garba', 'punjabi', 'bhojpuri', 'haryanvi', 'marathi', 'bengali', 'tamil', 'telugu', 'malayalam', 'kannada', 'assamese', 'odia', 'kashmiri', 'english', 'classical', 'sufi', 'devotional', 'folk', 'indie', 'romantic', 'sad', 'workout', 'relaxation'];
     if (allKeys.includes(l)) return l;
     const s = String(text || '').toLowerCase();
-    if (/gujarati|garba|kinjal dave|geeta rabari|aditya gadhvi|jignesh kaviraj|kirtidan/.test(s)) return 'gujarati';
+    if (/marwadi|marwari|prakash mali|kalu ram|geeta goswami|twinkle vaishnav/.test(s)) return 'marwadi';
+    if (/rajasthani|rajsthani|mame khan|seema mishra|ghoomar|kesariya balam|chotu singh|gajendra ajmera/.test(s)) return 'rajasthani';
+    if (/gujarati|gujrati|garba|dandiya|lokgeet|dakla|aalap|sikotar|meldi|kinjal dave|geeta rabari|aditya gadhvi|jignesh kaviraj|kirtidan|sachin meldi/.test(s)) return 'gujarati';
+    if (/marathi|lavani|ajay atul/.test(s)) return 'marathi';
+    if (/bengali|bangla|rabindra|anupam roy/.test(s)) return 'bengali';
+    if (/malayalam|mollywood/.test(s)) return 'malayalam';
+    if (/kannada|sandalwood/.test(s)) return 'kannada';
+    if (/assamese|bihu|zubeen garg/.test(s)) return 'assamese';
+    if (/odia|oriya|sambalpuri/.test(s)) return 'odia';
+    if (/kashmiri|sufiana/.test(s)) return 'kashmiri';
+    if (/classical|hindustani|carnatic|raga|sitar/.test(s)) return 'classical';
+    if (/sufi|qawwali/.test(s)) return 'sufi';
     if (/bhajan|aarti|bhakti|devotional|hanuman|krishna|shiv|ram|mata/.test(s)) return 'devotional';
     if (/workout|gym|fitness|pump/.test(s)) return 'workout';
     if (/lofi|relax|calm|meditation|sleep|study/.test(s)) return 'relaxation';
@@ -702,7 +735,7 @@
   }
 
   function boostLanguageTaste(langKey, weight = 1) {
-    const valid = ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional', 'romantic', 'sad', 'workout', 'relaxation', 'haryanvi', 'tamil', 'telugu', 'indie'];
+    const valid = ['hindi', 'marwadi', 'rajasthani', 'gujarati', 'garba', 'punjabi', 'bhojpuri', 'haryanvi', 'marathi', 'bengali', 'tamil', 'telugu', 'malayalam', 'kannada', 'assamese', 'odia', 'kashmiri', 'english', 'classical', 'sufi', 'devotional', 'folk', 'indie', 'romantic', 'sad', 'workout', 'relaxation'];
     if (!valid.includes(langKey)) return;
     const t = getTasteProfile();
     t.langs[langKey] = (t.langs[langKey] || 0) + weight;
@@ -844,6 +877,60 @@
     (homeFeed.recommended || []).forEach((r) => pushIf(r.cover));
     (homeFeed.charts || []).forEach((c) => pushIf(c.cover));
     liveCoverPool = pool;
+  }
+
+  async function loadRegionalHomeShelves() {
+    const cached = readLocalJson(LS_REGIONAL_HOME_CACHE, null);
+    if (cached && Array.isArray(cached.shelves) && cached.shelves.length && !regionalHomeShelvesData.length) {
+      regionalHomeShelvesData = cached.shelves;
+      renderRegionalHomeShelves();
+    }
+    if (!navigator.onLine) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/regional-home`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.shelves)) {
+        regionalHomeShelvesData = data.shelves.map((sh) => ({
+          ...sh,
+          tracks: Array.isArray(sh.tracks) ? sh.tracks.map(sanitizeTrack) : []
+        }));
+        writeLocalJson(LS_REGIONAL_HOME_CACHE, { shelves: regionalHomeShelvesData });
+        renderRegionalHomeShelves();
+      }
+    } catch { /* ignore */ }
+  }
+
+  function renderRegionalHomeShelves() {
+    const host = $('regionalHomeShelves');
+    if (!host) return;
+    host.textContent = '';
+    // Only show shelves that have genuine verified tracks (NEVER fake cards!)
+    const populated = (regionalHomeShelvesData || []).filter((sh) => Array.isArray(sh.tracks) && sh.tracks.length > 0);
+    if (!populated.length) return;
+    const frag = document.createDocumentFragment();
+    populated.forEach((shelf) => {
+      const sec = document.createElement('div');
+      sec.className = 'sp-section';
+      const head = document.createElement('div');
+      head.className = 'sp-section-head';
+      const h2 = document.createElement('h2');
+      h2.textContent = shelf.title;
+      const btnAll = document.createElement('button');
+      btnAll.type = 'button';
+      btnAll.className = 'sp-show-all';
+      btnAll.textContent = 'Show all';
+      btnAll.addEventListener('click', () => {
+        openDynamicCollection(shelf.title, `${shelf.region || 'REGIONAL'} MUSIC`, `Verified ${shelf.title} on Sandify`, shelf.query || shelf.title, 'grad-bollywood', false, shelf.tracks[0]?.cover || '');
+      });
+      head.append(h2, btnAll);
+      const carousel = document.createElement('div');
+      carousel.className = 'sp-carousel';
+      shelf.tracks.forEach((tr, idx) => carousel.appendChild(createTrackCarouselCard(tr, idx)));
+      sec.append(head, carousel);
+      frag.appendChild(sec);
+    });
+    host.appendChild(frag);
   }
 
   async function loadDynamicHomeFeed(explicitCategory = '') {
@@ -2865,6 +2952,149 @@
     showToast(`Playlist "${name}" created!`);
   }
 
+  function renderCategorizedSearchView(payload, tabKey) {
+    const host = $('searchResultsList');
+    const noticeEl = $('searchRegionalNotice');
+    const tabsEl = $('searchCategoryTabs');
+    if (!host) return;
+    host.textContent = '';
+
+    const cats = (payload && payload.categories) || {
+      songs: (payload && payload.tracks) || [],
+      artists: [], albums: [], movies: [], regional: [], playlists: []
+    };
+
+    if (tabsEl) {
+      tabsEl.classList.remove('hidden');
+      tabsEl.querySelectorAll('[data-srchtab]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.srchtab === tabKey);
+      });
+    }
+    if (noticeEl) {
+      const nMsg = (payload && payload.notice) || '';
+      const langBadge = (payload && payload.detectedLanguage) ? `Detected: ${payload.detectedLanguage.toUpperCase()}${payload.detectedRegion ? ` (${payload.detectedRegion})` : ''}` : '';
+      if (nMsg) {
+        noticeEl.textContent = nMsg;
+        noticeEl.classList.remove('hidden');
+      } else if (payload && payload.relatedFallback && langBadge) {
+        noticeEl.textContent = `${langBadge} — Showing verified related results.`;
+        noticeEl.classList.remove('hidden');
+      } else {
+        noticeEl.classList.add('hidden');
+      }
+    }
+
+    const renderEntityCards = (items, typeLabel, isCircle) => {
+      if (!items || !items.length) {
+        host.appendChild(createEmptyStateCard(
+          `No ${typeLabel.toLowerCase()} found for "${lastSearchQuery}"`,
+          'Try switching tabs or searching with artist name or language.',
+          'Show All Results',
+          () => { activeSearchTab = 'all'; renderCategorizedSearchView(payload, 'all'); }
+        ));
+        return;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'sp-entity-grid';
+      items.forEach((it, idx) => {
+        grid.appendChild(createRichPhotoCard({
+          title: it.name || it.title || 'Unknown',
+          sub: it.role || it.artist || it.sub || typeLabel,
+          badge: typeLabel.toUpperCase(),
+          imageUrl: it.cover || '',
+          fallbackQuery: it.query || it.name || it.title,
+          fallbackIdx: idx,
+          isCircle,
+          showOverlay: !isCircle,
+          onClick: () => openDynamicCollection(
+            it.name || it.title,
+            typeLabel.toUpperCase(),
+            it.role || it.artist || it.sub || `Verified ${typeLabel}`,
+            it.query || it.name || it.title,
+            'grad-bollywood',
+            isCircle,
+            it.cover || ''
+          )
+        }));
+      });
+      host.appendChild(grid);
+    };
+
+    if (tabKey === 'artists') {
+      renderEntityCards(cats.artists, 'Artist', true);
+      return;
+    }
+    if (tabKey === 'albums') {
+      renderEntityCards(cats.albums, 'Album', false);
+      return;
+    }
+    if (tabKey === 'playlists') {
+      renderEntityCards(cats.playlists, 'Playlist', false);
+      return;
+    }
+    if (tabKey === 'movies') {
+      const mov = cats.movies || [];
+      if (mov.length && mov[0].audioUrl !== undefined) {
+        renderTrackRowsInto(host, mov.map(sanitizeTrack), false, false);
+      } else {
+        renderEntityCards(mov, 'Movie Soundtrack', false);
+      }
+      return;
+    }
+    if (tabKey === 'regional') {
+      const reg = (cats.regional || []).map(sanitizeTrack);
+      if (reg.length) renderTrackRowsInto(host, reg, false, false);
+      else {
+        host.appendChild(createEmptyStateCard(
+          `No verified regional tracks matched "${lastSearchQuery}"`,
+          'This search has been logged so our catalogue team can verify and add official links.',
+          'Browse All Results',
+          () => { activeSearchTab = 'all'; renderCategorizedSearchView(payload, 'all'); }
+        ));
+      }
+      return;
+    }
+
+    // 'all' or 'songs'
+    const tracks = (tabKey === 'songs' ? (cats.songs || []) : ((payload && payload.tracks) || [])).map(sanitizeTrack);
+    if (tabKey === 'all' && cats.artists && cats.artists.length) {
+      const artHead = document.createElement('div');
+      artHead.className = 'sp-queue-section-label';
+      artHead.textContent = 'Matching Artists';
+      host.appendChild(artHead);
+      const artCarousel = document.createElement('div');
+      artCarousel.className = 'sp-carousel';
+      cats.artists.slice(0, 5).forEach((a, idx) => {
+        artCarousel.appendChild(createRichPhotoCard({
+          title: a.name,
+          sub: a.role || 'Artist',
+          badge: 'ARTIST',
+          imageUrl: a.cover || '',
+          fallbackQuery: a.name,
+          fallbackIdx: idx,
+          isCircle: true,
+          showOverlay: false,
+          onClick: () => openDynamicCollection(a.name, 'ARTIST', a.role || `Songs by ${a.name}`, a.query || a.name, 'grad-radio-gold', true, a.cover || '')
+        }));
+      });
+      host.appendChild(artCarousel);
+    }
+
+    if (tracks.length) {
+      const songBox = document.createElement('div');
+      songBox.className = 'sp-track-table';
+      renderTrackRowsInto(songBox, tracks, false, false);
+      host.appendChild(songBox);
+    } else {
+      host.appendChild(createEmptyStateCard(
+        `No songs found for "${lastSearchQuery}"`,
+        (payload && payload.notice) || 'Try another spelling, artist name, or regional language — or submit an official YouTube link.',
+        '+ Add Official YouTube Link',
+        () => openAddSongModal()
+      ));
+    }
+  }
+
   async function executeSearch(rawQuery) {
     const q = Sec.cleanUserInputText(rawQuery, 100);
     if (!q) return;
@@ -2887,13 +3117,17 @@
     }
 
     lastSearchQuery = q;
+    activeSearchTab = 'all';
     const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
     const lruKey = `${srcParam}|${q.toLowerCase()}`;
+    if (inFlightSearchKey === lruKey) return; // Duplicate query prevention while request is in flight
+
     const cachedHit = searchLruCache.get(lruKey);
     if (cachedHit && (Date.now() - cachedHit.ts) < 300000) {
       if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
-      renderTrackRowsInto($('searchResultsList'), cachedHit.tracks, false, false);
-      statusEl.textContent = `Found ${cachedHit.tracks.length} songs for "${q}".`;
+      lastSearchPayload = cachedHit.payload;
+      renderCategorizedSearchView(cachedHit.payload, 'all');
+      statusEl.textContent = `Found ${(cachedHit.payload.tracks || []).length} songs for "${q}".`;
       statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
       return;
     }
@@ -2903,8 +3137,11 @@
     }
     const ctrl = new AbortController();
     activeSearchAbortCtrl = ctrl;
+    inFlightSearchKey = lruKey;
 
     if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
+    if ($('searchCategoryTabs')) $('searchCategoryTabs').classList.add('hidden');
+    if ($('searchRegionalNotice')) $('searchRegionalNotice').classList.add('hidden');
     statusEl.classList.remove('hidden');
     statusEl.textContent = `Searching "${q}"...`;
     renderRowSkeletons($('searchResultsList'), 6);
@@ -2917,25 +3154,22 @@
       const data = await res.json();
       if (activeSearchAbortCtrl !== ctrl) return;
       const tracks = (data.tracks || []).map(sanitizeTrack);
+      const payload = {
+        ...data,
+        tracks,
+        categories: data.categories || { songs: tracks, artists: [], albums: [], movies: [], regional: [], playlists: [] }
+      };
+      lastSearchPayload = payload;
       if (tracks.length) {
-        if (searchLruCache.size >= 30) {
+        if (searchLruCache.size >= 40) {
           const oldestKey = searchLruCache.keys().next().value;
           if (oldestKey) searchLruCache.delete(oldestKey);
         }
-        searchLruCache.set(lruKey, { ts: Date.now(), tracks });
-        renderTrackRowsInto($('searchResultsList'), tracks, false, false);
-        statusEl.textContent = `Found ${tracks.length} songs for "${q}".`;
-        statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
-      } else {
-        $('searchResultsList').textContent = '';
-        $('searchResultsList').appendChild(createEmptyStateCard(
-          `No songs found for "${q}"`,
-          data.notice || 'Try another artist, song title, or category keyword.',
-          'Browse Categories',
-          () => { if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.remove('hidden'); }
-        ));
-        statusEl.classList.add('hidden');
+        searchLruCache.set(lruKey, { ts: Date.now(), payload });
       }
+      renderCategorizedSearchView(payload, 'all');
+      statusEl.textContent = `Found ${tracks.length} songs for "${q}".`;
+      statusEl.classList.toggle('hidden', !publicConfig.showSearchCount || !tracks.length);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       $('searchResultsList').textContent = '';
@@ -2946,6 +3180,8 @@
         () => executeSearch(q)
       ));
       statusEl.classList.add('hidden');
+    } finally {
+      if (inFlightSearchKey === lruKey) inFlightSearchKey = '';
     }
   }
 
@@ -4996,9 +5232,19 @@
     refreshOfflineCacheState();
     applyAdminLayoutAndBanners();
     loadPublicConfig();
+    document.querySelectorAll('[data-srchtab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        activeSearchTab = tabBtn.dataset.srchtab || 'all';
+        if (lastSearchPayload) renderCategorizedSearchView(lastSearchPayload, activeSearchTab);
+      });
+    });
     loadDynamicHomeFeed();
+    loadRegionalHomeShelves();
     restoreSpotifyOAuthSession();
     checkSpotifyOAuthCallback();
     checkDirectPlayShareParam();
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.notifyAppReady === 'function') {
+      try { window.SandifyAndroid.notifyAppReady(); } catch { /* ignore */ }
+    }
   });
 })();

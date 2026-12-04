@@ -2620,3 +2620,48 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   background: linear-gradient(90deg, #1ed760, #1ec8ff);
   transition: width 0.2s ease;
 }
+
+/* ============================================================================
+ * Phase 10: Regional Music Expansion Styles (Zero Inline Styles)
+ * ============================================================================ */
+.cat-marwadi     { background: linear-gradient(135deg, #b83214, #f59e0b); }
+.cat-rajasthani  { background: linear-gradient(135deg, #9d174d, #ec4899); }
+.cat-garba       { background: linear-gradient(135deg, #b45309, #10b981); }
+.cat-haryanvi    { background: linear-gradient(135deg, #1d4ed8, #06b6d4); }
+.cat-marathi     { background: linear-gradient(135deg, #c2410c, #fb923c); }
+.cat-bengali     { background: linear-gradient(135deg, #7c2d12, #e11d48); }
+.cat-south       { background: linear-gradient(135deg, #4c1d95, #0891b2); }
+.cat-northeast   { background: linear-gradient(135deg, #065f46, #34d399); }
+.cat-classical   { background: linear-gradient(135deg, #78350f, #ca8a04); }
+.cat-sufi        { background: linear-gradient(135deg, #312e81, #8b5cf6); }
+.cat-folk        { background: linear-gradient(135deg, #0f766e, #f59e0b); }
+.cat-indie       { background: linear-gradient(135deg, #1e3a8a, #22c55e); }
+
+.sp-regional-notice {
+  background: rgba(30, 215, 96, 0.1);
+  border: 1px solid rgba(30, 215, 96, 0.35);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 0.84rem;
+  color: #d6f5e3;
+}
+.sp-entity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.sp-entity-grid .sp-card {
+  width: 100%;
+}
+.sp-badge-reg {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #05140d;
+  background: #fbbf24;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
