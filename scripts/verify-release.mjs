@@ -63,7 +63,7 @@ const checks = [
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
-  ['Versions: Consistent v6.0.0 / 600 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.0.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.0.0'") && indexHtml.includes('"6.0.0"') && swJs.includes('sandify-shell-v6-0') && mainJava.includes('"6.0.0"')]
+  ['Versions: Consistent v6.0.0 / 600 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.0.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.0.0'") && indexHtml.includes('"6.0.0"') && swJs.includes('sandify-shell-v6-0-2') && mainJava.includes('"6.0.0"')]
 ];
 
 let failed = 0;
