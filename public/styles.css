@@ -2583,3 +2583,12 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   .adm-health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-two-col { grid-template-columns: 1fr; }
 }
+
+.sp-yt-policy-note {
+  padding: 6px 10px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  background: #141414;
+  border-top: 1px solid #262626;
+  text-align: center;
+}

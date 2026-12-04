@@ -18,7 +18,7 @@ Go to **GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repos
 ## 3. Run Signed Build on GitHub Actions
 Go to **Actions -> Build Sandify Android APK -> Run workflow**:
 - `build_type`: `release`
-- `version_name`: `5.6.0`
-- `version_code`: `560`
+- `version_name`: `5.7.0`
+- `version_code`: `570`
 
 GitHub Actions compiles `assembleRelease`, verifies the signature with `apksigner verify`, computes the real `Sandify.apk.sha256` checksum, and publishes both to GitHub Releases. Copy the printed SHA-256 hash into **Admin Portal -> APK & App Settings** so users can verify downloads honestly.

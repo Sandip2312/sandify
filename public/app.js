@@ -114,6 +114,75 @@
   let allowRealExit = false;
   let userPausedAudio = true;
   let activeYtEmbedPlaying = false;
+  let activeNativeMedia3 = false;
+  let nativeMedia3Playing = false;
+  let nativeMedia3PosSec = 0;
+  let nativeMedia3DurSec = 0;
+
+  function hasNativeMedia3Bridge() {
+    return Boolean(
+      inAndroidApk &&
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeMedia3 === 'function' &&
+      window.SandifyAndroid.hasNativeMedia3() === true &&
+      typeof window.SandifyAndroid.playNativeTrack === 'function'
+    );
+  }
+
+  function stopNativeMedia3IfActive() {
+    if (activeNativeMedia3 && window.SandifyAndroid && typeof window.SandifyAndroid.stopNative === 'function') {
+      try { window.SandifyAndroid.stopNative(); } catch { /* ignore */ }
+    }
+    activeNativeMedia3 = false;
+    nativeMedia3Playing = false;
+    nativeMedia3PosSec = 0;
+    nativeMedia3DurSec = 0;
+  }
+
+  window.sandifyOnNativePlayerEvent = (rawJson) => {
+    try {
+      const ev = typeof rawJson === 'string' ? JSON.parse(rawJson) : (rawJson || {});
+      if (!ev || !ev.type) return;
+      if (ev.type === 'next') { playStep(1, false); return; }
+      if (ev.type === 'prev') { playStep(-1, false); return; }
+      if (ev.type === 'ended') {
+        nativeMedia3Playing = false;
+        if (sleepStopEndOfTrack) {
+          clearSleepTimer();
+          showToast('Sleep timer ended — playback stopped.');
+          updatePlayerButtons();
+          return;
+        }
+        playStep(1, true);
+        return;
+      }
+      if (ev.type === 'error') {
+        nativeMedia3Playing = false;
+        showPlaybackError(ev.error || 'Native audio stream interrupted.');
+        updatePlayerButtons();
+        return;
+      }
+      if (ev.type === 'play' || ev.type === 'pause' || ev.type === 'progress') {
+        if (ev.type === 'play') { nativeMedia3Playing = true; userPausedAudio = false; clearPlaybackError(); }
+        if (ev.type === 'pause') { nativeMedia3Playing = false; }
+        nativeMedia3PosSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
+        nativeMedia3DurSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000);
+        const pct = nativeMedia3DurSec > 0 ? Math.min(100, Math.floor((nativeMedia3PosSec / nativeMedia3DurSec) * 100)) : 0;
+        if ($('seekBar')) $('seekBar').value = pct;
+        if ($('sheetSeekBar')) $('sheetSeekBar').value = pct;
+        if ($('miniProgressFill')) $('miniProgressFill').style.width = `${pct}%`;
+        if ($('timeCurrent')) $('timeCurrent').textContent = formatTime(nativeMedia3PosSec);
+        if ($('sheetTimeCur')) $('sheetTimeCur').textContent = formatTime(nativeMedia3PosSec);
+        if ($('timeTotal')) $('timeTotal').textContent = formatTime(nativeMedia3DurSec);
+        if ($('sheetTimeTot')) $('sheetTimeTot').textContent = formatTime(nativeMedia3DurSec);
+        updatePlayerButtons();
+        const eng = getEngine();
+        if (eng && currentTrack && nativeMedia3PosSec >= 10 && eng.state.telemetrySentForTrackId !== currentTrack.id) {
+          eng.reportTelemetry(currentTrack, isLifetimeUnlocked() ? 'member' : 'guest', nativeMedia3PosSec, 'ok', '');
+        }
+      }
+    } catch { /* ignore */ }
+  };
   let localSessionTracks = [];
   let lastTasteSignature = '';
   let liveCoverPool = [];
@@ -175,7 +244,7 @@
   let publicConfig = {
     totalDownloads: 0,
     totalUsers: 0,
-    appVersion: 'v5.6.0',
+    appVersion: 'v5.7.0',
     apkSize: '12 MB',
     apkDownloadUrl: '',
     apkReleaseDate: '',
@@ -401,6 +470,9 @@
     const eng = getEngine();
     const clamped = eng ? eng.setVolumePct(pct) : Math.max(0, Math.min(350, Math.round(Number(pct) || 100)));
     boostVolumePct = clamped;
+    if (activeNativeMedia3 && window.SandifyAndroid && typeof window.SandifyAndroid.setNativeVolume === 'function') {
+      try { window.SandifyAndroid.setNativeVolume(Math.min(1, clamped / 100)); } catch { /* ignore */ }
+    }
 
     if ($('volumeBar')) $('volumeBar').value = Math.min(300, clamped);
     if ($('sheetVolBar')) $('sheetVolBar').value = Math.min(300, clamped);
@@ -1120,7 +1192,7 @@
   }
 
   function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.6.0';
+    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v5.7.0';
     if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
     if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
     if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
@@ -1319,7 +1391,7 @@
   setInterval(() => {
     if (isLifetimeUnlocked()) return;
     const audio = $('audioEngine');
-    const playingDirect = Boolean(audio && !audio.paused && !audio.ended && audio.currentSrc);
+    const playingDirect = Boolean((audio && !audio.paused && !audio.ended && audio.currentSrc) || (activeNativeMedia3 && nativeMedia3Playing));
     const playingYt = Boolean(activeYtEmbedPlaying && !userPausedAudio && document.visibilityState === 'visible');
     if (!playingDirect && !playingYt) return;
     const nextLocal = getEffectiveGuestUsedSec() + 1;
@@ -1330,6 +1402,7 @@
     if (nextLocal >= GUEST_DAILY_LIMIT_SEC) {
       serverDeviceLocked = true;
       if (audio) audio.pause();
+      stopNativeMedia3IfActive();
       closeYouTubeAudioDock();
       openAuthModal(
         `Your 30-minute daily guest limit on this device (${deviceType}) has ended. Sign in or create a free account for unlimited listening.`,
@@ -1694,6 +1767,7 @@
         if (!verifiedDirect) {
           if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
             // Compliant official visible YouTube IFrame Player (foreground playback, branding & controls preserved)
+            stopNativeMedia3IfActive();
             if (!audio.paused) audio.pause();
             audio.removeAttribute('src');
             if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • Official YouTube Player`;
@@ -1718,6 +1792,42 @@
     preloadedNextTrackId = '';
     const eng = getEngine();
     if (eng) eng.resetTrackEnvelope(track.id);
+
+    // Phase 8+ Native Android Media3 Background Service for Licensed Direct HTTPS Streams!
+    // Keeps music playing reliably with screen off, lock-screen controls, BT buttons & call AudioFocus.
+    const canUseNativeMedia3 = Boolean(
+      hasNativeMedia3Bridge() &&
+      playableSrc.startsWith('https://') &&
+      boostVolumePct <= 100 &&
+      !bassBoostEnabled &&
+      (!eng || eng.state.eqPreset === 'flat')
+    );
+
+    if (canUseNativeMedia3) {
+      if (!audio.paused) audio.pause();
+      audio.removeAttribute('src');
+      activeNativeMedia3 = true;
+      nativeMedia3Playing = true;
+      nativeMedia3PosSec = 0;
+      nativeMedia3DurSec = 0;
+      try {
+        window.SandifyAndroid.setNativeVolume(Math.max(0, Math.min(1, boostVolumePct / 100)));
+        window.SandifyAndroid.playNativeTrack(playableSrc, track.title, track.artist, track.cover);
+      } catch {
+        activeNativeMedia3 = false;
+        nativeMedia3Playing = false;
+      }
+      if (activeNativeMedia3) {
+        saveToHistory(track);
+        recordPlayForTasteAndAutoPlaylist(track);
+        updatePlayerButtons();
+        if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
+        if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
+        return;
+      }
+    }
+
+    stopNativeMedia3IfActive();
     audio.src = playableSrc;
     try {
       if (eng) await eng.resumeContextIfNeeded();
@@ -1754,6 +1864,9 @@
     if (fromAutoEnd && repeatMode === 'one') {
       if (activeYtEmbedPlaying) {
         sendYtIframeCommand('playVideo');
+      } else if (activeNativeMedia3 && window.SandifyAndroid) {
+        window.SandifyAndroid.seekNative(0);
+        window.SandifyAndroid.resumeNative();
       } else if (audio && audio.src) {
         audio.currentTime = 0;
         audio.play().catch(() => {});
@@ -1790,7 +1903,7 @@
 
   function updatePlayerButtons() {
     const audio = $('audioEngine');
-    const isPaused = activeYtEmbedPlaying ? userPausedAudio : audio.paused;
+    const isPaused = activeYtEmbedPlaying ? userPausedAudio : (activeNativeMedia3 ? !nativeMedia3Playing : audio.paused);
     $('btnPlayPause').textContent = isPaused ? '\u25B6' : '\u23F8';
 
     // Update big white Spotify Play/Pause SVG path
@@ -2095,16 +2208,6 @@
         locBadge.className = 'sp-badge-local';
         locBadge.textContent = 'Local';
         btns.appendChild(locBadge);
-      } else if (track.youtubeId && !track.audioUrl) {
-        const ytLink = document.createElement('a');
-        ytLink.className = 'sp-badge-yt';
-        ytLink.href = track.youtubeUrl || `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeId)}`;
-        ytLink.target = '_blank';
-        ytLink.rel = 'noopener noreferrer';
-        ytLink.textContent = 'YouTube';
-        ytLink.title = 'Watch on YouTube';
-        ytLink.addEventListener('click', (ev) => ev.stopPropagation());
-        btns.appendChild(ytLink);
       }
       if (track.spotifyUrl) {
         const spLink = document.createElement('a');
@@ -2676,7 +2779,7 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.6.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || 'v5.7.0', 20),
         apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
@@ -3374,6 +3477,7 @@
       if (Date.now() >= sleepTimerEndMs) {
         const audio = $('audioEngine');
         if (audio && !audio.paused) audio.pause();
+        if (activeNativeMedia3 && window.SandifyAndroid) window.SandifyAndroid.pauseNative();
         closeYouTubeAudioDock();
         clearSleepTimer();
         showToast('Sleep timer finished — music paused.');
@@ -3642,6 +3746,14 @@
       showToast('Audio device disconnected — playback paused.');
       return;
     }
+    if (activeNativeMedia3 && nativeMedia3Playing && window.SandifyAndroid) {
+      userPausedAudio = true;
+      nativeMedia3Playing = false;
+      window.SandifyAndroid.pauseNative();
+      updatePlayerButtons();
+      showToast('Audio device disconnected — playback paused.');
+      return;
+    }
     if (audio && !audio.paused) {
       userPausedAudio = true;
       audio.pause();
@@ -3838,6 +3950,20 @@
         updatePlayerButtons();
         return;
       }
+      if (activeNativeMedia3 && window.SandifyAndroid) {
+        if (!checkGuestCanPlay(true)) return;
+        if (nativeMedia3Playing) {
+          userPausedAudio = true;
+          nativeMedia3Playing = false;
+          window.SandifyAndroid.pauseNative();
+        } else {
+          userPausedAudio = false;
+          nativeMedia3Playing = true;
+          window.SandifyAndroid.resumeNative();
+        }
+        updatePlayerButtons();
+        return;
+      }
       if (!audio.src) return;
       if (!checkGuestCanPlay(true)) return;
       ensureWebAudioBooster();
@@ -3941,7 +4067,13 @@
       }
     });
 
-    const handleSeek = (val) => { if (audio.duration) audio.currentTime = (Number(val) / 100) * audio.duration; };
+    const handleSeek = (val) => {
+      if (activeNativeMedia3 && nativeMedia3DurSec > 0 && window.SandifyAndroid) {
+        window.SandifyAndroid.seekNative(Math.floor((Number(val) / 100) * nativeMedia3DurSec * 1000));
+        return;
+      }
+      if (audio.duration) audio.currentTime = (Number(val) / 100) * audio.duration;
+    };
     $('seekBar').addEventListener('input', (e) => handleSeek(e.target.value));
     $('sheetSeekBar').addEventListener('input', (e) => handleSeek(e.target.value));
 

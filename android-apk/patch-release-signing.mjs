@@ -1,14 +1,26 @@
 import fs from 'node:fs';
 
 const gradlePath = process.argv[2] || 'android/app/build.gradle';
-const versionCode = process.argv[3] || '560';
-const versionName = process.argv[4] || '5.6.0';
+const versionCode = process.argv[3] || '570';
+const versionName = process.argv[4] || '5.7.0';
 const enableReleaseSigning = process.argv[5] === 'release';
 
 let text = fs.readFileSync(gradlePath, 'utf8');
 
 text = text.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
 text = text.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+// Inject Android Media3 (ExoPlayer + MediaSessionService + Guava) dependencies once
+const media3Deps = [
+  '    implementation "androidx.media3:media3-exoplayer:1.4.1"',
+  '    implementation "androidx.media3:media3-session:1.4.1"',
+  '    implementation "androidx.media3:media3-common:1.4.1"',
+  '    implementation "com.google.guava:guava:32.1.3-android"'
+].join('\n');
+
+if (!text.includes('androidx.media3:media3-exoplayer')) {
+  text = text.replace(/dependencies\s*\{/, `dependencies {\n${media3Deps}`);
+}
 
 if (enableReleaseSigning) {
   const signingBlock = [
@@ -39,4 +51,4 @@ if (enableReleaseSigning) {
 }
 
 fs.writeFileSync(gradlePath, text, 'utf8');
-console.log(`Patched ${gradlePath}: versionName=${versionName}, versionCode=${versionCode}, releaseSigning=${enableReleaseSigning}`);
+console.log(`Patched ${gradlePath}: versionName=${versionName}, versionCode=${versionCode}, media3=true, releaseSigning=${enableReleaseSigning}`);
