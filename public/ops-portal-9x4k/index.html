@@ -98,6 +98,7 @@
         <button type="button" class="adm-tab-btn active" data-admtab="dashboard">Dashboard &amp; Analytics</button>
         <button type="button" class="adm-tab-btn" data-admtab="songs" data-minrole="moderator">Moderation &amp; Songs</button>
         <button type="button" class="adm-tab-btn" data-admtab="catalog" data-minrole="moderator">Catalog (Artists / Albums / Playlists / Categories)</button>
+        <button type="button" class="adm-tab-btn" data-admtab="regional" data-minrole="moderator">Regional Catalogue &amp; Missing Songs</button>
         <button type="button" class="adm-tab-btn" data-admtab="dmca" data-minrole="moderator">Copyright &amp; DMCA</button>
         <button type="button" class="adm-tab-btn" data-admtab="settings" data-minrole="super_admin">APK &amp; App Settings</button>
         <button type="button" class="adm-tab-btn" data-admtab="users" data-minrole="super_admin">Users, Roles &amp; Backup</button>
@@ -236,6 +237,117 @@
           </div>
         </div>
         <div class="adm-order-list" id="admCatalogList"></div>
+      </section>
+
+      <!-- TAB 3B: REGIONAL MUSIC CATALOGUE MANAGER & MISSING SONGS REPORT -->
+      <section id="admPanelRegional" class="stack hidden">
+        <div class="sp-panel-card stack">
+          <h3 id="regFormHeading">Regional Music Catalogue Manager</h3>
+          <p class="status-msg" id="regYtQuotaLine">Manage verified regional songs (Marwadi, Rajasthani, Gujarati, Folk, Garba, Bhajans &amp; all Indian languages) with official YouTube / licensed links only.</p>
+          <form id="admRegionalForm" class="stack" autocomplete="off">
+            <input type="hidden" id="regEditId" value="" />
+            <div class="sp-form-row">
+              <input type="text" id="regTitle" class="input" maxlength="120" placeholder="Exact Song Title *" required />
+              <input type="text" id="regArtist" class="input" maxlength="120" placeholder="Artist Name *" required />
+            </div>
+            <div class="sp-form-row">
+              <select id="regLanguage" class="input" aria-label="Music Language">
+                <option value="marwadi">Marwadi</option>
+                <option value="rajasthani">Rajasthani</option>
+                <option value="gujarati">Gujarati</option>
+                <option value="punjabi">Punjabi</option>
+                <option value="bhojpuri">Bhojpuri</option>
+                <option value="haryanvi">Haryanvi</option>
+                <option value="marathi">Marathi</option>
+                <option value="bengali">Bengali</option>
+                <option value="tamil">Tamil</option>
+                <option value="telugu">Telugu</option>
+                <option value="malayalam">Malayalam</option>
+                <option value="kannada">Kannada</option>
+                <option value="assamese">Assamese</option>
+                <option value="odia">Odia</option>
+                <option value="kashmiri">Kashmiri</option>
+                <option value="hindi">Hindi</option>
+                <option value="english">English</option>
+                <option value="classical">Indian Classical</option>
+                <option value="sufi">Sufi</option>
+                <option value="devotional">Devotional / Bhajan</option>
+                <option value="folk">Folk</option>
+                <option value="indie">Indie Music</option>
+              </select>
+              <select id="regRegion" class="input" aria-label="Region">
+                <option value="Rajasthan">Rajasthan</option>
+                <option value="Gujarat">Gujarat</option>
+                <option value="Punjab">Punjab</option>
+                <option value="Bihar/UP">Bihar / UP</option>
+                <option value="Haryana">Haryana</option>
+                <option value="Maharashtra">Maharashtra</option>
+                <option value="West Bengal">West Bengal</option>
+                <option value="South India">South India</option>
+                <option value="Northeast">Northeast</option>
+                <option value="East India">East India</option>
+                <option value="Jammu &amp; Kashmir">Jammu &amp; Kashmir</option>
+                <option value="Pan-India">Pan-India</option>
+                <option value="International">International</option>
+              </select>
+              <input type="text" id="regCategory" class="input" maxlength="60" placeholder="Category (e.g. Garba, Folk, DJ, Bhajan, Wedding, Old)" value="Folk" />
+            </div>
+            <div class="sp-form-row">
+              <input type="text" id="regAlbum" class="input" maxlength="100" placeholder="Album Name (optional)" />
+              <input type="text" id="regMovie" class="input" maxlength="100" placeholder="Movie Name (optional)" />
+              <input type="text" id="regLabel" class="input" maxlength="100" placeholder="Music Label / Publisher (optional)" />
+            </div>
+            <div class="sp-form-row">
+              <select id="regSourceType" class="input" aria-label="Playback Source">
+                <option value="youtube_official">Official YouTube Visible Embed</option>
+                <option value="audius">Audius Licensed Direct</option>
+                <option value="jamendo">Jamendo Licensed Direct</option>
+                <option value="artist_licensed">Artist Authorized Direct Audio</option>
+                <option value="metadata_only">Metadata Only (Rights Unavailable)</option>
+              </select>
+              <select id="regVerification" class="input" aria-label="Verification Status">
+                <option value="verified">Verified (Live on Sandify)</option>
+                <option value="pending">Pending Review</option>
+                <option value="rights_unavailable">Rights Unavailable (Metadata Only)</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <input type="number" id="regYear" class="input" min="0" max="2099" placeholder="Release Year (e.g. 2025)" />
+            </div>
+            <div class="sp-form-row">
+              <input type="url" id="regOfficialUrl" class="input" maxlength="500" placeholder="Official YouTube URL or Authorized Link (https://...)" />
+              <input type="url" id="regAudioUrl" class="input" maxlength="500" placeholder="Direct Licensed Audio URL (only for non-YouTube licensed sources)" />
+            </div>
+            <div class="sp-form-row">
+              <input type="url" id="regCoverUrl" class="input" maxlength="500" placeholder="Cover Image HTTPS URL (auto-filled for YouTube)" />
+              <label class="checkbox-row">
+                <input type="checkbox" id="regFeatured" checked />
+                <span>Feature in Regional Homepage Shelf</span>
+              </label>
+            </div>
+            <div class="sp-apk-btns">
+              <button type="submit" class="btn btn-primary" id="btnSaveRegional">Save Regional Track</button>
+              <button type="button" class="btn btn-secondary hidden" id="btnCancelRegEdit">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="sp-section-head">
+          <h3>Verified Regional Catalogue Entries</h3>
+          <div class="sp-apk-btns">
+            <button type="button" class="sp-chip active" data-regfilter="all">All</button>
+            <button type="button" class="sp-chip" data-regfilter="marwadi">Marwadi</button>
+            <button type="button" class="sp-chip" data-regfilter="rajasthani">Rajasthani</button>
+            <button type="button" class="sp-chip" data-regfilter="gujarati">Gujarati</button>
+            <button type="button" class="sp-chip" data-regfilter="other">Other Regional</button>
+          </div>
+        </div>
+        <div class="adm-order-list" id="admRegionalList"></div>
+
+        <div class="sp-section-head mt-10">
+          <h3>Missing Songs Search Report (Aggregated, Zero User PII)</h3>
+        </div>
+        <p class="status-msg">Queries that returned zero or weak matches on Sandify. Click "+ Add Track" to prefill the Regional Catalogue Manager above.</p>
+        <div class="adm-order-list" id="admMissingList"></div>
       </section>
 
       <!-- TAB 4: COPYRIGHT & DMCA WORKFLOW -->

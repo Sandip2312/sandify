@@ -12,6 +12,9 @@
   let songsState = [];
   let catalogState = [];
   let dmcaState = [];
+  let regionalState = [];
+  let missingState = [];
+  let activeRegFilter = 'all';
   let adminUsersState = [];
   let activeModFilter = 'all';
   let activeCatFilter = 'all';
@@ -92,6 +95,7 @@
       dashboard: 'admPanelDashboard',
       songs: 'admPanelSongs',
       catalog: 'admPanelCatalog',
+      regional: 'admPanelRegional',
       dmca: 'admPanelDmca',
       settings: 'admPanelSettings',
       users: 'admPanelUsers',
@@ -321,8 +325,17 @@
       songsState = Array.isArray(data.songs) ? data.songs : [];
       catalogState = Array.isArray(data.managedCatalog) ? data.managedCatalog : [];
       dmcaState = Array.isArray(data.dmcaClaims) ? data.dmcaClaims : [];
+      regionalState = Array.isArray(data.regionalCatalogue) ? data.regionalCatalogue : [];
+      missingState = Array.isArray(data.missingQueries) ? data.missingQueries : [];
+      if ($('regYtQuotaLine')) {
+        const qUsed = Number(data.ytQuotaCallsToday) || 0;
+        const qCap = Number(data.ytQuotaCapToday) || 85;
+        $('regYtQuotaLine').textContent = `Manage verified regional songs (Official YouTube / Licensed only). Today's YouTube API search calls: ${qUsed}/${qCap} (12h KV cache active).`;
+      }
       renderSongsManagerList();
       renderCatalogManagerList();
+      renderRegionalCatalogueList();
+      renderMissingSongsList();
       renderDmcaCardsList();
     }
 
@@ -785,6 +798,244 @@
     });
     if (res.ok) {
       setStatus('Catalog item deleted.', 'success');
+      await loadAdminData();
+    }
+  }
+
+
+  // --------------------------------------------------------------------------
+  // REGIONAL MUSIC CATALOGUE MANAGER & MISSING SONGS REPORT (Phase 10)
+  // --------------------------------------------------------------------------
+  function resetRegionalForm() {
+    $('regEditId').value = '';
+    $('regTitle').value = '';
+    $('regArtist').value = '';
+    $('regAlbum').value = '';
+    $('regMovie').value = '';
+    $('regLabel').value = '';
+    $('regOfficialUrl').value = '';
+    $('regAudioUrl').value = '';
+    $('regCoverUrl').value = '';
+    $('regYear').value = '';
+    $('regFeatured').checked = true;
+    $('regFormHeading').textContent = 'Regional Music Catalogue Manager';
+    $('btnCancelRegEdit').classList.add('hidden');
+  }
+
+  function renderRegionalCatalogueList() {
+    const host = $('admRegionalList');
+    if (!host) return;
+    host.textContent = '';
+    const filtered = activeRegFilter === 'all'
+      ? regionalState
+      : activeRegFilter === 'other'
+      ? regionalState.filter((r) => !['marwadi', 'rajasthani', 'gujarati'].includes(String(r.language || '').toLowerCase()))
+      : regionalState.filter((r) => String(r.language || '').toLowerCase() === activeRegFilter);
+
+    if (!filtered.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'No regional catalogue entries in this filter yet.';
+      host.appendChild(p);
+      return;
+    }
+
+    filtered.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'adm-order-row';
+
+      const left = document.createElement('div');
+      left.className = 'adm-order-left';
+      const img = document.createElement('img');
+      img.className = 'adm-order-thumb';
+      img.src = Sec.safeUrl(r.cover_url || '') || '/icons/icon-192.png';
+      img.alt = r.title;
+      const meta = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = `[${String(r.language || '').toUpperCase()} / ${r.region}] ${r.title}`;
+      const s = document.createElement('div');
+      s.className = 'sp-track-artist';
+      s.textContent = `${r.artist} • ${r.category} • ${r.source_type} • Status: ${String(r.verification_status || 'verified').toUpperCase()}${r.label ? ' • ' + r.label : ''}`;
+      meta.append(t, s);
+      left.append(img, meta);
+
+      const btns = document.createElement('div');
+      btns.className = 'adm-order-btns';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'adm-mini-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => {
+        $('regEditId').value = r.id;
+        $('regTitle').value = r.title || '';
+        $('regArtist').value = r.artist || '';
+        $('regLanguage').value = r.language || 'marwadi';
+        $('regRegion').value = r.region || 'Rajasthan';
+        $('regCategory').value = r.category || 'Folk';
+        $('regAlbum').value = r.album || '';
+        $('regMovie').value = r.movie || '';
+        $('regLabel').value = r.label || '';
+        $('regSourceType').value = r.source_type || 'youtube_official';
+        $('regVerification').value = r.verification_status || 'verified';
+        $('regYear').value = r.release_year ? String(r.release_year) : '';
+        $('regOfficialUrl').value = r.official_url || '';
+        $('regAudioUrl').value = r.audio_url || '';
+        $('regCoverUrl').value = r.cover_url || '';
+        $('regFeatured').checked = Boolean(Number(r.is_featured));
+        $('regFormHeading').textContent = `Editing Regional Track: ${r.title}`;
+        $('btnCancelRegEdit').classList.remove('hidden');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-mini-btn del';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Delete regional track "${r.title}"?`)) return;
+        const res = await fetch(`${API_BASE}/api/admin/regional/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({ id: r.id })
+        });
+        if (res.ok) { setStatus('Regional track deleted.', 'success'); await loadAdminData(); }
+      });
+
+      btns.append(editBtn, delBtn);
+      row.append(left, btns);
+      host.appendChild(row);
+    });
+  }
+
+  async function handleRegionalFormSubmit(e) {
+    e.preventDefault();
+    if (!adminSessionToken) return;
+    await Sec.locks.run('adm-reg-save', async () => {
+      $('btnSaveRegional').disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/regional/save`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({
+            id: $('regEditId').value.trim(),
+            title: $('regTitle').value.trim(),
+            artist: $('regArtist').value.trim(),
+            language: $('regLanguage').value,
+            region: $('regRegion').value,
+            category: $('regCategory').value.trim() || 'Folk',
+            album: $('regAlbum').value.trim(),
+            movie: $('regMovie').value.trim(),
+            label: $('regLabel').value.trim(),
+            sourceType: $('regSourceType').value,
+            verificationStatus: $('regVerification').value,
+            releaseYear: Number($('regYear').value) || 0,
+            officialUrl: $('regOfficialUrl').value.trim(),
+            audioUrl: $('regAudioUrl').value.trim(),
+            coverUrl: $('regCoverUrl').value.trim(),
+            isFeatured: $('regFeatured').checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save regional track.');
+        resetRegionalForm();
+        setStatus('Regional track saved live on Sandify!', 'success');
+        await loadAdminData();
+      } catch (err) {
+        setStatus(err.message || 'Save failed.', 'error');
+      } finally {
+        $('btnSaveRegional').disabled = false;
+      }
+    });
+  }
+
+  function renderMissingSongsList() {
+    const host = $('admMissingList');
+    if (!host) return;
+    host.textContent = '';
+    if (!missingState.length) {
+      const p = document.createElement('p');
+      p.className = 'status-msg';
+      p.textContent = 'No missing song searches logged yet.';
+      host.appendChild(p);
+      return;
+    }
+
+    missingState.forEach((m) => {
+      const row = document.createElement('div');
+      row.className = 'adm-order-row';
+
+      const left = document.createElement('div');
+      left.className = 'adm-order-left';
+      const meta = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 'sp-track-title';
+      t.textContent = `"${m.sample_query}" — ${m.hit_count} search(es)`;
+      const s = document.createElement('div');
+      s.className = 'sp-track-artist';
+      s.textContent = `Lang: ${m.detected_language || 'unknown'} • Region: ${m.detected_region || 'unknown'} • Status: ${String(m.status || 'open').toUpperCase()} • Last: ${m.last_seen_at}`;
+      meta.append(t, s);
+      left.appendChild(meta);
+
+      const btns = document.createElement('div');
+      btns.className = 'adm-order-btns';
+
+      const prefillBtn = document.createElement('button');
+      prefillBtn.type = 'button';
+      prefillBtn.className = 'adm-mini-btn pin-on';
+      prefillBtn.textContent = '+ Add Track';
+      prefillBtn.addEventListener('click', () => {
+        resetRegionalForm();
+        $('regTitle').value = m.sample_query || '';
+        if (m.detected_language && $('regLanguage').querySelector(`option[value="${m.detected_language}"]`)) {
+          $('regLanguage').value = m.detected_language;
+        }
+        if (m.detected_region && $('regRegion').querySelector(`option[value="${m.detected_region}"]`)) {
+          $('regRegion').value = m.detected_region;
+        }
+        $('regTitle').focus();
+      });
+
+      const resBtn = document.createElement('button');
+      resBtn.type = 'button';
+      resBtn.className = 'adm-mini-btn';
+      resBtn.textContent = 'Resolved';
+      resBtn.addEventListener('click', () => updateMissingQuery(m.query_norm, 'resolved'));
+
+      const rtsBtn = document.createElement('button');
+      rtsBtn.type = 'button';
+      rtsBtn.className = 'adm-mini-btn';
+      rtsBtn.textContent = 'No Free Rights';
+      rtsBtn.addEventListener('click', () => updateMissingQuery(m.query_norm, 'rights_unavailable'));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-mini-btn del';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        const res = await fetch(`${API_BASE}/api/admin/missing/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+          body: JSON.stringify({ queryNorm: m.query_norm })
+        });
+        if (res.ok) { setStatus('Removed missing query entry.', 'success'); await loadAdminData(); }
+      });
+
+      btns.append(prefillBtn, resBtn, rtsBtn, delBtn);
+      row.append(left, btns);
+      host.appendChild(row);
+    });
+  }
+
+  async function updateMissingQuery(queryNorm, status) {
+    if (!adminSessionToken) return;
+    const res = await fetch(`${API_BASE}/api/admin/missing/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminSessionToken },
+      body: JSON.stringify({ queryNorm, status })
+    });
+    if (res.ok) {
+      setStatus(`Marked "${queryNorm}" as ${status}.`, 'success');
       await loadAdminData();
     }
   }
@@ -1292,6 +1543,15 @@
     $('admQuickSearchForm').addEventListener('submit', handleAdminQuickSearch);
     $('admCatalogForm').addEventListener('submit', handleCatalogFormSubmit);
     $('btnCancelCatEdit').addEventListener('click', resetCatalogForm);
+    if ($('admRegionalForm')) $('admRegionalForm').addEventListener('submit', handleRegionalFormSubmit);
+    if ($('btnCancelRegEdit')) $('btnCancelRegEdit').addEventListener('click', resetRegionalForm);
+    document.querySelectorAll('[data-regfilter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        activeRegFilter = chip.dataset.regfilter || 'all';
+        document.querySelectorAll('[data-regfilter]').forEach((c) => c.classList.toggle('active', c === chip));
+        renderRegionalCatalogueList();
+      });
+    });
     $('admRoleForm').addEventListener('submit', handleAddAdminRole);
     $('admEditSongForm').addEventListener('submit', saveEditSongModal);
     $('btnCloseEditSong').addEventListener('click', () => $('admEditSongModal').classList.add('hidden'));
