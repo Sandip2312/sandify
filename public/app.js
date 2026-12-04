@@ -234,6 +234,14 @@
         nativeMedia3Playing = Boolean(ev.playing);
         nativeMedia3PosSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
         nativeMedia3DurSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000);
+        const syncPct = nativeMedia3DurSec > 0 ? Math.min(100, Math.floor((nativeMedia3PosSec / nativeMedia3DurSec) * 100)) : 0;
+        if ($('seekBar')) $('seekBar').value = syncPct;
+        if ($('sheetSeekBar')) $('sheetSeekBar').value = syncPct;
+        if ($('miniProgressFill')) $('miniProgressFill').style.width = `${syncPct}%`;
+        if ($('timeCurrent')) $('timeCurrent').textContent = formatTime(nativeMedia3PosSec);
+        if ($('sheetTimeCur')) $('sheetTimeCur').textContent = formatTime(nativeMedia3PosSec);
+        if ($('timeTotal')) $('timeTotal').textContent = formatTime(nativeMedia3DurSec);
+        if ($('sheetTimeTot')) $('sheetTimeTot').textContent = formatTime(nativeMedia3DurSec);
         if (ev.playing) clearPlaybackError();
         updatePlayerButtons();
         return;
@@ -379,6 +387,14 @@
   }
 
   function getSafeVisualUrl(raw) {
+    if (
+      typeof raw === 'string' &&
+      raw.startsWith('data:image/jpeg;base64,') &&
+      raw.length <= 180000 &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(raw)
+    ) {
+      return raw;
+    }
     return Sec.safeUrl(raw || '', ALLOWED_IMAGE_HOSTS);
   }
 
@@ -2251,7 +2267,7 @@
       const hasOverlay = Boolean(
         ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
         ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
-        ['apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+        ['apkUpdatePopupModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
       );
       try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
     }
@@ -2517,7 +2533,9 @@
       title.textContent = track.title;
       const artist = document.createElement('div');
       artist.className = 'sp-track-artist';
-      artist.textContent = (track.album && track.album.toLowerCase() !== track.title.toLowerCase()) ? `${track.artist} • ${track.album}` : track.artist;
+      const isYtRow = Boolean((track.source === 'youtube' || track.sourcePlatform === 'youtube' || track.sourcePlatform === 'youtube_music') || (track.youtubeId && !track.audioUrl));
+      const baseArtistSub = (track.album && track.album.toLowerCase() !== track.title.toLowerCase()) ? `${track.artist} • ${track.album}` : track.artist;
+      artist.textContent = isYtRow ? `${baseArtistSub} • YouTube` : baseArtistSub;
       info.append(title, artist);
       info.addEventListener('click', () => {
         const ctxName = (isPlaylistMode && currentDetailState && currentDetailState.title) ? currentDetailState.title : (isOfflineList ? 'Offline Downloads' : 'Search Results');
@@ -3441,6 +3459,7 @@
       try {
         frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
         frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'] }), '*');
       } catch { /* ignore */ }
     };
     dock.classList.remove('hidden');
@@ -4331,6 +4350,12 @@
         const st = (msg && msg.event === 'onStateChange') ? msg.info
           : (msg && msg.event === 'infoDelivery' && msg.info && typeof msg.info.playerState === 'number') ? msg.info.playerState
           : null;
+        if (msg && msg.event === 'onError') {
+          userPausedAudio = true;
+          updatePlayerButtons();
+          showPlaybackError('This YouTube video cannot be embedded here. Tap "Watch on YouTube" or skip to Next.');
+          return;
+        }
         if (st === 0) {
           if (sleepStopEndOfTrack) {
             clearSleepTimer();
@@ -4382,7 +4407,12 @@
       if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
         audio.play().catch(() => {});
       }
-      // Per YouTube Terms, official YouTube embeds pause cleanly when backgrounded (no keep-alive bypass).
+      // Per YouTube Terms, explicitly pause official YouTube embed when backgrounded / screen locked
+      if (activeYtEmbedPlaying && !userPausedAudio) {
+        userPausedAudio = true;
+        sendYtIframeCommand('pauseVideo');
+        updatePlayerButtons();
+      }
     } else if (document.visibilityState === 'visible') {
       // Silent background auto-update check every time customer re-opens the APK!
       if ('serviceWorker' in navigator) {
