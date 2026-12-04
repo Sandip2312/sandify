@@ -26,11 +26,20 @@ if (!text.includes('androidx.media3:media3-exoplayer')) {
 }
 
 if (enableReleaseSigning) {
+  // 1. Pehle buildTypes { release { ke andar signingConfig lagayein
+  if (!text.includes('signingConfig signingConfigs.release')) {
+    text = text.replace(
+      /(buildTypes\s*\{\s*release\s*\{)/,
+      '$1\n            signingConfig signingConfigs.release'
+    );
+  }
+
+  // 2. Phir signingConfigs block ko buildTypes { ke upar add karein
   const signingBlock = [
     '    def ksPropsFile = rootProject.file("keystore.properties")',
     '    def ksProps = new Properties()',
     '    if (ksPropsFile.exists()) {',
-    '        ksProps.load(new FileInputStream(ksPropsFile))',
+    '        ksPropsFile.withInputStream { ksProps.load(it) }',
     '    }',
     '    signingConfigs {',
     '        release {',
@@ -47,9 +56,6 @@ if (enableReleaseSigning) {
 
   if (!text.includes('signingConfigs {')) {
     text = text.replace('buildTypes {', `${signingBlock}\n    buildTypes {`);
-  }
-  if (!text.includes('signingConfig signingConfigs.release')) {
-    text = text.replace(/release\s*\{/, 'release {\n            signingConfig signingConfigs.release');
   }
 }
 
