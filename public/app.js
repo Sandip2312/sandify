@@ -3171,6 +3171,19 @@
 
     const latestCode = Math.max(600, Number(publicConfig.apkVersionCode) || 600);
     const installedCode = getInstalledApkVersionCode();
+    const hasNativeUpdater = Boolean(
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeSelfUpdater === 'function' &&
+      window.SandifyAndroid.hasNativeSelfUpdater() === true
+    );
+
+    // CRITICAL: Old debug-signed APKs (without Native Self-Updater) CANNOT overwrite with release-signed APK
+    // (Android throws "package conflicts with an existing package"). Never auto-prompt them unless Admin
+    // explicitly enables Force Mandatory Update with clear uninstall-first guidance!
+    if (!hasNativeUpdater && !forceOpen && !publicConfig.apkForceUpdate) {
+      return;
+    }
+
     const needsNativeUpgrade = installedCode < latestCode || !hasRequiredNativeCapabilities();
     if (!needsNativeUpgrade) return;
 
@@ -3184,9 +3197,9 @@
     if (!modal) return;
     if ($('apkUpdVersionTag')) $('apkUpdVersionTag').textContent = `${publicConfig.appVersion || 'v6.0.0'} (${publicConfig.apkSize || '12 MB'})`;
     if ($('apkUpdSubtitle')) {
-      $('apkUpdSubtitle').textContent = installedCode > 0
-        ? `Update Sandify to ${publicConfig.appVersion || 'v6.0.0'} for Android Back navigation, SANDIFY Notification Music Player, and 1-tap auto-updates:`
-        : `Install the latest Sandify ${publicConfig.appVersion || 'v6.0.0'} update to fix Android Back swipe and enable SANDIFY's own Notification Music Player:`;
+      $('apkUpdSubtitle').textContent = hasNativeUpdater
+        ? `Update Sandify to ${publicConfig.appVersion || 'v6.0.0'} right inside the app in 1 tap (your playlists & data stay safe):`
+        : `One-time upgrade to signed ${publicConfig.appVersion || 'v6.0.0'}: First tap Download, then uninstall old Sandify once and install the new file (all future updates will be 1-tap automatic):`;
     }
     if ($('btnApkUpdLater')) $('btnApkUpdLater').classList.toggle('hidden', Boolean(publicConfig.apkForceUpdate));
     if ($('apkUpdateProgressWrap')) $('apkUpdateProgressWrap').classList.add('hidden');
