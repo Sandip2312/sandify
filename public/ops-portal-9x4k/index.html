@@ -3,659 +3,1150 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sandify Music Platform — Admin Management System</title>
+  <title>SANDIFY Pro Admin — Music Platform Management System</title>
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://i.ytimg.com https://img.youtube.com https://*.audius.co data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="/icons/favicon.png" />
+  <link rel="stylesheet" href="/ops-portal-9x4k/admin.css" />
 </head>
 <body>
-  <main class="admin-wrap adm-wide">
-    <!-- LOGIN CARD (RBAC + PBKDF2/Salted SHA-256 + 6-Digit Email OTP MFA) -->
-    <div class="card stack" id="loginCard">
-      <h1>Sandify Admin Management System</h1>
-      <p class="status-msg">Protected with Role-Based Access Control (RBAC), salted cryptographic password hashing, and 6-digit Email OTP MFA. Session tokens remain strictly in RAM.</p>
+  <!-- ======================================================================
+       LOGIN SCREEN (5-Role RBAC + PBKDF2-100k + 6-Digit Email OTP MFA)
+       ====================================================================== -->
+  <main class="saas-auth-screen" id="loginCard">
+    <section class="saas-auth-card">
+      <div class="saas-auth-brand">
+        <img src="/icons/icon-192.png" alt="SANDIFY" />
+        <div>
+          <h1>SANDIFY Admin Console</h1>
+          <p>Enterprise Music Platform Control Center</p>
+        </div>
+      </div>
+
+      <div class="saas-auth-note">
+        Protected by 5-Role RBAC, PBKDF2-100k password hashing, User-Agent session binding, 15-min idle auto-lock &amp; 6-digit Email OTP MFA. Session tokens remain strictly in RAM.
+      </div>
 
       <form id="step1Form" class="stack" autocomplete="off">
-        <label for="adminEmail">Admin Email (leave blank for Primary Super Admin, or enter Moderator / Analyst email)</label>
-        <input type="email" id="adminEmail" class="input" maxlength="160" placeholder="Optional for Root Super Admin — required for Moderator / Analyst" />
-        <label for="adminPassword">Admin Passphrase</label>
-        <input type="password" id="adminPassword" class="input" placeholder="Admin Passphrase" required />
-        <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit OTP</button>
+        <div class="field">
+          <label for="adminEmail">Admin Email (blank for Root Super Admin, or role account email)</label>
+          <input type="email" id="adminEmail" class="input" maxlength="160" placeholder="Optional for Root Super Admin — required for team roles" />
+        </div>
+        <div class="field">
+          <label for="adminPassword">Admin Passphrase</label>
+          <input type="password" id="adminPassword" class="input" placeholder="Enter your admin passphrase" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit Email OTP</button>
       </form>
 
       <form id="step2Form" class="stack hidden" autocomplete="off">
-        <label for="adminOtp">6-Digit Email OTP</label>
-        <input type="text" id="adminOtp" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
-        <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Admin Session</button>
+        <div class="field">
+          <label for="adminOtp">6-Digit Email OTP</label>
+          <input type="text" id="adminOtp" class="input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit code from email" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="btnVerifyOtp">Unlock Admin Console</button>
+        <button type="button" class="btn btn-secondary" id="btnBackStep1">Back to Passphrase</button>
       </form>
 
-      <div class="status-msg" id="authStatus" role="status" aria-live="polite"></div>
-    </div>
-
-    <!-- MAIN RBAC ADMIN DASHBOARD -->
-    <div class="card stack hidden" id="dashboardCard">
-      <div class="sp-section-head">
-        <div>
-          <h2>Sandify Platform Control Center</h2>
-          <div class="adm-role-line">
-            <span class="adm-role-badge" id="admRoleBadge">ROLE</span>
-            <span class="status-msg" id="admWhoAmI">Authenticated Session</span>
-          </div>
-        </div>
-        <div class="sp-apk-btns">
-          <button type="button" class="btn btn-secondary" id="btnRefreshAdmin">Refresh Data</button>
-          <button type="button" class="btn btn-danger" id="btnLogout">Lock &amp; Logout</button>
-        </div>
-      </div>
-
-      <!-- REAL D1 KPI GRID (Zero fake numbers — shows exact live database counts) -->
-      <div class="adm-kpi-grid">
-        <div class="stat-box">
-          <div class="stat-value" id="admUsers">0</div>
-          <div class="stat-label">Registered Users</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admDau">0</div>
-          <div class="stat-label">Daily Active (IST)</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admMau">0</div>
-          <div class="stat-label">Monthly Active (30d)</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admDownloads">0</div>
-          <div class="stat-label">APK Downloads</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admSongsApproved">0</div>
-          <div class="stat-label">Approved Songs</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admSongsPending">0</div>
-          <div class="stat-label">Pending Approval</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admCuratedPlaylists">0</div>
-          <div class="stat-label">Curated Playlists</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value" id="admListeningTime">0m</div>
-          <div class="stat-label">Total Listening Time</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value adm-val-danger" id="admFailedPlays">0</div>
-          <div class="stat-label">Failed Playbacks</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-value adm-val-warn" id="admAppErrors">0</div>
-          <div class="stat-label">Logged Errors</div>
-        </div>
-      </div>
-
-      <!-- 7 RBAC-GATED ADMIN TABS -->
-      <div class="adm-tabs" role="tablist">
-        <button type="button" class="adm-tab-btn active" data-admtab="dashboard">Dashboard &amp; Analytics</button>
-        <button type="button" class="adm-tab-btn" data-admtab="songs" data-minrole="moderator">Moderation &amp; Songs</button>
-        <button type="button" class="adm-tab-btn" data-admtab="catalog" data-minrole="moderator">Catalog (Artists / Albums / Playlists / Categories)</button>
-        <button type="button" class="adm-tab-btn" data-admtab="regional" data-minrole="moderator">Regional Catalogue &amp; Missing Songs</button>
-        <button type="button" class="adm-tab-btn" data-admtab="notifications" data-minrole="moderator">Daily Notifications</button>
-        <button type="button" class="adm-tab-btn" data-admtab="dmca" data-minrole="moderator">Copyright &amp; DMCA</button>
-        <button type="button" class="adm-tab-btn" data-admtab="settings" data-minrole="super_admin">APK &amp; App Settings</button>
-        <button type="button" class="adm-tab-btn" data-admtab="users" data-minrole="super_admin">Users, Roles &amp; Backup</button>
-        <button type="button" class="adm-tab-btn" data-admtab="logs">Logs &amp; API Health</button>
-      </div>
-
-      <div class="status-msg" id="dashStatus" role="status" aria-live="polite"></div>
-
-      <!-- TAB 1: DASHBOARD & PLAYBACK ANALYTICS -->
-      <section id="admPanelDashboard" class="stack">
-        <h3>API &amp; Infrastructure Health Monitor</h3>
-        <div class="adm-health-grid" id="apiHealthGrid"></div>
-
-        <div class="adm-two-col">
-          <div class="sp-panel-card stack">
-            <h3>Most Played Songs (Live D1 Telemetry)</h3>
-            <div class="table-wrap">
-              <table class="audit-table">
-                <thead>
-                  <tr><th>#</th><th>Title</th><th>Artist</th><th>Source</th><th>Plays</th></tr>
-                </thead>
-                <tbody id="topSongsBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="sp-panel-card stack">
-            <h3>Most Popular Artists (Live D1 Telemetry)</h3>
-            <div class="table-wrap">
-              <table class="audit-table">
-                <thead>
-                  <tr><th>#</th><th>Artist</th><th>Plays</th><th>Listening Time</th></tr>
-                </thead>
-                <tbody id="topArtistsBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <h3>Recent APK Downloads (Latest 30)</h3>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Time (UTC)</th><th>Client</th><th>Origin</th></tr>
-            </thead>
-            <tbody id="downloadLogsBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TAB 2: SONG APPROVAL, MODERATION QUEUE & MUSIC MANAGER -->
-      <section id="admPanelSongs" class="stack hidden">
-        <div class="sp-panel-card stack">
-          <h3>Add Verified Song via Official YouTube or Licensed Direct Audio URL</h3>
-          <form id="admAddSongForm" class="stack" autocomplete="off">
-            <input type="url" id="admSongUrl" class="input" maxlength="500" placeholder="Paste official YouTube URL or licensed audio URL (https://...)" required />
-            <div class="sp-form-row">
-              <input type="text" id="admSongTitle" class="input" maxlength="120" placeholder="Title (auto-detected for YouTube)" />
-              <input type="text" id="admSongArtist" class="input" maxlength="100" placeholder="Artist (optional)" />
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="admSongFeatured" checked />
-              <span>Pin to Home "Featured Picks" Shelf</span>
-            </label>
-            <button type="submit" class="btn btn-primary" id="btnAdmAddSong">Add Approved Song</button>
-          </form>
-        </div>
-
-        <div class="sp-panel-card stack">
-          <h3>Quick Search Catalog &amp; Pin to Home</h3>
-          <form id="admQuickSearchForm" class="sp-form-row" autocomplete="off">
-            <input type="text" id="admQuickSearchInput" class="input" maxlength="80" placeholder="Search any song to pin to Home..." required />
-            <button type="submit" class="btn btn-secondary">Search</button>
-          </form>
-          <div class="adm-order-list" id="admQuickSearchResults"></div>
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Song Moderation Queue &amp; Ordering</h3>
-          <div class="sp-apk-btns">
-            <button type="button" class="sp-chip active" data-modfilter="all">All</button>
-            <button type="button" class="sp-chip" data-modfilter="pending">Pending Review</button>
-            <button type="button" class="sp-chip" data-modfilter="approved">Approved</button>
-            <button type="button" class="sp-chip" data-modfilter="rejected">Rejected</button>
-            <button type="button" class="btn btn-primary" id="btnSaveSongOrder">Save Order</button>
-          </div>
-        </div>
-        <div class="adm-order-list" id="admSongsList"></div>
-      </section>
-
-      <!-- TAB 3: CATALOG MANAGER (ARTISTS, ALBUMS, PLAYLISTS, CATEGORIES) -->
-      <section id="admPanelCatalog" class="stack hidden">
-        <div class="sp-panel-card stack">
-          <h3 id="catFormHeading">Add Artist / Album / Curated Playlist / Category</h3>
-          <form id="admCatalogForm" class="stack" autocomplete="off">
-            <input type="hidden" id="catEditId" value="" />
-            <div class="sp-form-row">
-              <select id="catItemType" class="input" aria-label="Catalog Item Type">
-                <option value="artist">Artist</option>
-                <option value="album">Album</option>
-                <option value="playlist">Curated Playlist</option>
-                <option value="category">Category</option>
-              </select>
-              <input type="text" id="catName" class="input" maxlength="80" placeholder="Name (e.g. Aditya Gadhvi / Garba Classics)" required />
-            </div>
-            <div class="sp-form-row">
-              <input type="text" id="catSubtitle" class="input" maxlength="140" placeholder="Short description / subtitle" />
-              <input type="text" id="catTag" class="input" maxlength="24" placeholder="Category tag (e.g. gujarati, hindi, devotional)" value="hindi" />
-            </div>
-            <div class="sp-form-row">
-              <input type="text" id="catQuery" class="input" maxlength="200" placeholder="Search query or playlist seed (e.g. Aditya Gadhvi gujarati hits)" />
-              <input type="url" id="catCover" class="input" maxlength="500" placeholder="Cover Artwork HTTPS URL (optional)" />
-            </div>
-            <div class="sp-form-row">
-              <input type="number" id="catSortOrder" class="input" min="0" max="9999" value="100" placeholder="Sort order (smaller = higher)" />
-              <label class="checkbox-row">
-                <input type="checkbox" id="catVisible" checked />
-                <span>Visible on Live Website &amp; APK</span>
-              </label>
-            </div>
-            <div class="sp-apk-btns">
-              <button type="submit" class="btn btn-primary" id="btnSaveCatalogItem">Save Catalog Item</button>
-              <button type="button" class="btn btn-secondary hidden" id="btnCancelCatEdit">Cancel Edit</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Managed Catalog Entries</h3>
-          <div class="sp-apk-btns">
-            <button type="button" class="sp-chip active" data-catfilter="all">All</button>
-            <button type="button" class="sp-chip" data-catfilter="artist">Artists</button>
-            <button type="button" class="sp-chip" data-catfilter="album">Albums</button>
-            <button type="button" class="sp-chip" data-catfilter="playlist">Playlists</button>
-            <button type="button" class="sp-chip" data-catfilter="category">Categories</button>
-          </div>
-        </div>
-        <div class="adm-order-list" id="admCatalogList"></div>
-      </section>
-
-      <!-- TAB 3B: REGIONAL MUSIC CATALOGUE MANAGER & MISSING SONGS REPORT -->
-      <section id="admPanelRegional" class="stack hidden">
-        <div class="sp-panel-card stack">
-          <h3 id="regFormHeading">Regional Music Catalogue Manager</h3>
-          <p class="status-msg" id="regYtQuotaLine">Manage verified regional songs (Marwadi, Rajasthani, Gujarati, Folk, Garba, Bhajans &amp; all Indian languages) with official YouTube / licensed links only.</p>
-          <form id="admRegionalForm" class="stack" autocomplete="off">
-            <input type="hidden" id="regEditId" value="" />
-            <div class="sp-form-row">
-              <input type="text" id="regTitle" class="input" maxlength="120" placeholder="Exact Song Title *" required />
-              <input type="text" id="regArtist" class="input" maxlength="120" placeholder="Artist Name *" required />
-            </div>
-            <div class="sp-form-row">
-              <select id="regLanguage" class="input" aria-label="Music Language">
-                <option value="marwadi">Marwadi</option>
-                <option value="rajasthani">Rajasthani</option>
-                <option value="gujarati">Gujarati</option>
-                <option value="punjabi">Punjabi</option>
-                <option value="bhojpuri">Bhojpuri</option>
-                <option value="haryanvi">Haryanvi</option>
-                <option value="marathi">Marathi</option>
-                <option value="bengali">Bengali</option>
-                <option value="tamil">Tamil</option>
-                <option value="telugu">Telugu</option>
-                <option value="malayalam">Malayalam</option>
-                <option value="kannada">Kannada</option>
-                <option value="assamese">Assamese</option>
-                <option value="odia">Odia</option>
-                <option value="kashmiri">Kashmiri</option>
-                <option value="hindi">Hindi</option>
-                <option value="english">English</option>
-                <option value="classical">Indian Classical</option>
-                <option value="sufi">Sufi</option>
-                <option value="devotional">Devotional / Bhajan</option>
-                <option value="folk">Folk</option>
-                <option value="indie">Indie Music</option>
-              </select>
-              <select id="regRegion" class="input" aria-label="Region">
-                <option value="Rajasthan">Rajasthan</option>
-                <option value="Gujarat">Gujarat</option>
-                <option value="Punjab">Punjab</option>
-                <option value="Bihar/UP">Bihar / UP</option>
-                <option value="Haryana">Haryana</option>
-                <option value="Maharashtra">Maharashtra</option>
-                <option value="West Bengal">West Bengal</option>
-                <option value="South India">South India</option>
-                <option value="Northeast">Northeast</option>
-                <option value="East India">East India</option>
-                <option value="Jammu &amp; Kashmir">Jammu &amp; Kashmir</option>
-                <option value="Pan-India">Pan-India</option>
-                <option value="International">International</option>
-              </select>
-              <input type="text" id="regCategory" class="input" maxlength="60" placeholder="Category (e.g. Garba, Folk, DJ, Bhajan, Wedding, Old)" value="Folk" />
-            </div>
-            <div class="sp-form-row">
-              <input type="text" id="regAlbum" class="input" maxlength="100" placeholder="Album Name (optional)" />
-              <input type="text" id="regMovie" class="input" maxlength="100" placeholder="Movie Name (optional)" />
-              <input type="text" id="regLabel" class="input" maxlength="100" placeholder="Music Label / Publisher (optional)" />
-            </div>
-            <div class="sp-form-row">
-              <select id="regSourceType" class="input" aria-label="Playback Source">
-                <option value="youtube_official">Official YouTube Visible Embed</option>
-                <option value="audius">Audius Licensed Direct</option>
-                <option value="jamendo">Jamendo Licensed Direct</option>
-                <option value="artist_licensed">Artist Authorized Direct Audio</option>
-                <option value="metadata_only">Metadata Only (Rights Unavailable)</option>
-              </select>
-              <select id="regVerification" class="input" aria-label="Verification Status">
-                <option value="verified">Verified (Live on Sandify)</option>
-                <option value="pending">Pending Review</option>
-                <option value="rights_unavailable">Rights Unavailable (Metadata Only)</option>
-                <option value="rejected">Rejected</option>
-              </select>
-              <input type="number" id="regYear" class="input" min="0" max="2099" placeholder="Release Year (e.g. 2025)" />
-            </div>
-            <div class="sp-form-row">
-              <input type="url" id="regOfficialUrl" class="input" maxlength="500" placeholder="Official YouTube URL or Authorized Link (https://...)" />
-              <input type="url" id="regAudioUrl" class="input" maxlength="500" placeholder="Direct Licensed Audio URL (only for non-YouTube licensed sources)" />
-            </div>
-            <div class="sp-form-row">
-              <input type="url" id="regCoverUrl" class="input" maxlength="500" placeholder="Cover Image HTTPS URL (auto-filled for YouTube)" />
-              <label class="checkbox-row">
-                <input type="checkbox" id="regFeatured" checked />
-                <span>Feature in Regional Homepage Shelf</span>
-              </label>
-            </div>
-            <div class="sp-apk-btns">
-              <button type="submit" class="btn btn-primary" id="btnSaveRegional">Save Regional Track</button>
-              <button type="button" class="btn btn-secondary hidden" id="btnCancelRegEdit">Cancel Edit</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Verified Regional Catalogue Entries</h3>
-          <div class="sp-apk-btns">
-            <button type="button" class="sp-chip active" data-regfilter="all">All</button>
-            <button type="button" class="sp-chip" data-regfilter="marwadi">Marwadi</button>
-            <button type="button" class="sp-chip" data-regfilter="rajasthani">Rajasthani</button>
-            <button type="button" class="sp-chip" data-regfilter="gujarati">Gujarati</button>
-            <button type="button" class="sp-chip" data-regfilter="other">Other Regional</button>
-          </div>
-        </div>
-        <div class="adm-order-list" id="admRegionalList"></div>
-
-        <div class="sp-section-head mt-10">
-          <h3>Missing Songs Search Report (Aggregated, Zero User PII)</h3>
-        </div>
-        <p class="status-msg">Queries that returned zero or weak matches on Sandify. Click "+ Add Track" to prefill the Regional Catalogue Manager above.</p>
-        <div class="adm-order-list" id="admMissingList"></div>
-      </section>
-
-      <!-- TAB 3C: FREE DAILY AUTOMATIC NOTIFICATION MANAGEMENT (Zero Fake Delivery Counts) -->
-      <section id="admPanelNotifications" class="stack hidden">
-        <div class="sp-panel-card stack">
-          <div class="sp-section-head">
-            <h3>Daily Notification Campaign Controls</h3>
-            <span class="sp-shelf-tag" id="admNotifStatusBadge">ACTIVE</span>
-          </div>
-          <p class="status-msg">100% Free On-Device Local Scheduling. Aggregate preference counts below come strictly from real Cloudflare D1 opt-ins (zero fake delivery stats, zero PII).</p>
-
-          <div class="adm-kpi-grid">
-            <div class="stat-box"><div class="stat-value" id="admNotifOptIn">0</div><div class="stat-label">Opted In (Active)</div></div>
-            <div class="stat-box"><div class="stat-value" id="admNotifOptOut">0</div><div class="stat-label">Opted Out</div></div>
-            <div class="stat-box"><div class="stat-value" id="admNotifEvening">0</div><div class="stat-label">Evening (7 PM)</div></div>
-            <div class="stat-box"><div class="stat-value" id="admNotifMorning">0</div><div class="stat-label">Morning (9 AM)</div></div>
-            <div class="stat-box"><div class="stat-value" id="admNotifOtherSlots">0</div><div class="stat-label">Afternoon / Custom</div></div>
-          </div>
-          <div class="status-msg" id="admNotifModeBreakdown">Client modes: Native APK: 0 • Existing APK (OTA): 0 • Web/PWA: 0</div>
-
-          <div class="sp-form-row">
-            <label class="checkbox-row">
-              <input type="checkbox" id="admNotifEnabled" checked />
-              <span>Enable Daily Music Notifications Globally</span>
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="admNotifPaused" />
-              <span>Pause Campaign Temporarily</span>
-            </label>
-          </div>
-          <div class="sp-apk-btns">
-            <button type="button" class="btn btn-primary" id="btnSaveNotifSettings">Save Notification Settings &amp; Templates</button>
-            <button type="button" class="btn btn-secondary" id="btnAdmTestNotif">Send Test Notification (This Browser)</button>
-          </div>
-        </div>
-
-        <div class="sp-panel-card stack">
-          <h3 id="admNotifFormTitle">Add / Edit Daily Notification Template</h3>
-          <p class="status-msg">Supported taste tokens: <code>{artist}</code>, <code>{lang}</code>, <code>{song}</code>. Automatically personalized to each customer's listening history.</p>
-          <form id="admNotifTplForm" class="stack" autocomplete="off">
-            <input type="hidden" id="ntEditIdx" value="-1" />
-            <div class="sp-form-row">
-              <select id="ntCategory" class="input" aria-label="Notification Category">
-                <option value="discovery">1. Daily Music Discovery</option>
-                <option value="hindi">2. Hindi Recommendation</option>
-                <option value="punjabi">3. Punjabi Recommendation</option>
-                <option value="gujarati">4. Gujarati Recommendation</option>
-                <option value="bhojpuri">5. Bhojpuri Recommendation</option>
-                <option value="marwadi">6. Marwadi / Rajasthani</option>
-                <option value="trending">7. Trending Songs</option>
-                <option value="playlists">8. Popular Playlists</option>
-                <option value="favourites">9. Favourite Music Reminder</option>
-                <option value="recent">10. Recently Played Reminder</option>
-                <option value="new_music">11. New Music Collection</option>
-              </select>
-              <select id="ntTone" class="input" aria-label="Message Tone">
-                <option value="funny">Funny &amp; Relatable</option>
-                <option value="professional">Professional &amp; Clean</option>
-                <option value="mood">Mood &amp; Vibe Based</option>
-              </select>
-              <input type="text" id="ntTarget" class="input" maxlength="60" placeholder="Deep-link target (e.g. category:punjabi, liked, trending)" value="home" />
-            </div>
-            <input type="text" id="ntTitle" class="input" maxlength="70" placeholder="Notification Title (e.g. SANDIFY – Mood Upgrade Time)" required />
-            <input type="text" id="ntBody" class="input" maxlength="150" placeholder="Short message (e.g. Aaj {lang} &amp; {artist} vibes play karo!)" required />
-            <div class="sp-apk-btns">
-              <button type="submit" class="btn btn-primary" id="btnAddNotifTpl">Add / Update Template</button>
-              <button type="button" class="btn btn-secondary hidden" id="btnCancelNotifTpl">Cancel Edit</button>
-            </div>
-          </form>
-        </div>
-
-        <h3>Available Notification Templates</h3>
-        <div class="adm-order-list" id="admNotifTemplatesList"></div>
-
-        <h3>Upcoming 7-Day Rotation Preview (Non-Repeating)</h3>
-        <div class="adm-order-list" id="admNotifSchedulePreview"></div>
-      </section>
-
-      <!-- TAB 4: COPYRIGHT & DMCA WORKFLOW -->
-      <section id="admPanelDmca" class="stack hidden">
-        <h3>Copyright &amp; DMCA Takedown Complaints</h3>
-        <p class="status-msg">Review incoming claims from /dmca.html, attach an internal resolution note, and update claim status.</p>
-        <div class="adm-order-list" id="dmcaCardsList"></div>
-      </section>
-
-      <!-- TAB 5: APK VERSION MANAGEMENT & APPLICATION SETTINGS (super_admin ONLY) -->
-      <section id="admPanelSettings" class="stack hidden">
-        <form id="configForm" class="stack" autocomplete="off">
-          <h3>1. APK Release Management</h3>
-          <div class="sp-form-row">
-            <div class="stack adm-flex-1">
-              <label for="cfgVersion">Current APK Version</label>
-              <input type="text" id="cfgVersion" class="input" maxlength="20" required />
-            </div>
-            <div class="stack adm-flex-1">
-              <label for="cfgVersionCode">Latest APK Version Code (e.g. 600)</label>
-              <input type="number" id="cfgVersionCode" class="input" min="1" max="999999" value="600" required />
-            </div>
-            <div class="stack adm-flex-1">
-              <label for="cfgSize">APK File Size</label>
-              <input type="text" id="cfgSize" class="input" maxlength="20" required />
-            </div>
-          </div>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgApkUpdatePrompt" checked />
-            <span>Show 1-Tap In-App APK Update Popup to Customers on Older APK Versions</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgApkForceUpdate" />
-            <span>Force Mandatory Update (Hide "Later" Button in Update Popup)</span>
-          </label>
-          <div class="sp-form-row">
-            <div class="stack adm-flex-1">
-              <label for="cfgApkReleaseDate">Release Date (YYYY-MM-DD)</label>
-              <input type="text" id="cfgApkReleaseDate" class="input" maxlength="32" placeholder="2026-12-03" />
-            </div>
-            <div class="stack adm-flex-1">
-              <label for="cfgApkMinAndroid">Minimum Android Version</label>
-              <input type="text" id="cfgApkMinAndroid" class="input" maxlength="40" placeholder="Android 7.0 (API 24)+" />
-            </div>
-          </div>
-          <label for="cfgApkUrl">Direct HTTPS APK Download URL</label>
-          <input type="url" id="cfgApkUrl" class="input" maxlength="500" required />
-
-          <label for="cfgApkChangelog">APK Release Changelog</label>
-          <input type="text" id="cfgApkChangelog" class="input" maxlength="300" placeholder="Summary of changes in this release..." />
-
-          <label for="cfgApkSha256">Verified Signed APK SHA-256 Checksum (64 hex chars — leave blank until signed build verified)</label>
-          <input type="text" id="cfgApkSha256" class="input" maxlength="64" placeholder="64-character lowercase SHA-256 hash" />
-
-          <h3>2. Application Display &amp; Visibility Settings</h3>
-          <label for="cfgNotice">Public APK Banner Headline</label>
-          <input type="text" id="cfgNotice" class="input" maxlength="120" required />
-
-          <div class="sp-form-row">
-            <div class="stack adm-flex-1">
-              <label for="cfgAccent">Theme Accent Color (#RRGGBB)</label>
-              <input type="text" id="cfgAccent" class="input" maxlength="7" placeholder="#1ed760" required />
-            </div>
-            <div class="stack adm-flex-1">
-              <label for="cfgManualDownloads">Adjust Download Counter (Optional)</label>
-              <input type="number" id="cfgManualDownloads" class="input" min="0" placeholder="Leave blank to keep live count" />
-            </div>
-          </div>
-
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowApkStrip" />
-            <span>Show Official APK Download Banner Strip on Home</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowCommunityShelf" />
-            <span>Show "Newly Added by Community" Section on Home</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowSearchChips" />
-            <span>Show Search Source Filter Chips (All / Licensed / YouTube) on Search</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowAddSongInSearch" />
-            <span>Show "Add Missing Song" Box on Search Screen</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgShowSearchCount" />
-            <span>Show "Found X songs..." Result Count Line in Search</span>
-          </label>
-
-          <h3>3. Custom Promo Banner</h3>
-          <label class="checkbox-row">
-            <input type="checkbox" id="cfgPromoEnabled" />
-            <span>Enable Custom Promo Banner</span>
-          </label>
-          <input type="text" id="cfgPromoTitle" class="input" maxlength="80" placeholder="Promo Banner Title" />
-          <input type="text" id="cfgPromoSub" class="input" maxlength="160" placeholder="Promo Banner Subtitle" />
-          <input type="text" id="cfgPromoBtnText" class="input" maxlength="30" placeholder="Button Label" />
-          <input type="url" id="cfgPromoLink" class="input" maxlength="500" placeholder="Button Target URL (https://...)" />
-          <input type="url" id="cfgPromoImg" class="input" maxlength="500" placeholder="Banner Thumbnail Image URL (https://... optional)" />
-
-          <h3>4. Arrange Home Sections &amp; Banners</h3>
-          <div class="adm-order-list" id="sectionOrderList"></div>
-
-          <h3>5. Footer &amp; Social Links</h3>
-          <label for="cfgYoutube">YouTube Channel URL</label>
-          <input type="url" id="cfgYoutube" class="input" maxlength="300" required />
-          <label for="cfgInstagram">Instagram URL</label>
-          <input type="url" id="cfgInstagram" class="input" maxlength="300" required />
-          <label for="cfgWebsite">Other Website URL</label>
-          <input type="url" id="cfgWebsite" class="input" maxlength="300" required />
-          <label for="cfgWebsiteLabel">Other Website Label</label>
-          <input type="text" id="cfgWebsiteLabel" class="input" maxlength="50" required />
-
-          <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save All Settings Live</button>
-        </form>
-      </section>
-
-      <!-- TAB 6: USER MANAGEMENT, RBAC ADMIN ROLES & BACKUP (super_admin ONLY) -->
-      <section id="admPanelUsers" class="stack hidden">
-        <div class="sp-panel-card stack">
-          <h3>Admin Role Management (RBAC)</h3>
-          <p class="status-msg">Add team members with least-privilege access: <strong>moderator</strong> (songs, catalog, DMCA) or <strong>analyst</strong> (read-only analytics &amp; logs). Passphrases use PBKDF2-100k + Email OTP MFA.</p>
-          <form id="admRoleForm" class="stack" autocomplete="off">
-            <div class="sp-form-row">
-              <input type="text" id="roleNameInput" class="input" maxlength="80" placeholder="Admin Full Name" required />
-              <input type="email" id="roleEmailInput" class="input" maxlength="160" placeholder="Admin Email (receives MFA OTP)" required />
-            </div>
-            <div class="sp-form-row">
-              <select id="roleTypeSelect" class="input" aria-label="Admin Role">
-                <option value="moderator">Moderator (Songs, Catalog, DMCA)</option>
-                <option value="analyst">Analyst (Read-Only Analytics &amp; Logs)</option>
-                <option value="super_admin">Super Admin (Full Control)</option>
-              </select>
-              <input type="password" id="rolePassInput" class="input" minlength="10" maxlength="80" placeholder="Strong Passphrase (min 10 chars)" required />
-            </div>
-            <button type="submit" class="btn btn-primary" id="btnAddAdminRole">Create Admin Account</button>
-          </form>
-          <div class="adm-order-list mt-10" id="admRolesList"></div>
-        </div>
-
-        <div class="sp-apk-btns">
-          <button type="button" class="btn btn-primary" id="btnExportUsersCsv">Export Members CSV</button>
-          <button type="button" class="btn btn-secondary" id="btnExportBackup">Export Safe Config Backup</button>
-          <input type="file" id="restoreFileInput" accept="application/json" aria-label="Restore Config JSON" />
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Registered Members</h3>
-          <input type="text" id="admUserSearchInput" class="input adm-search-sm" placeholder="Filter by name, mobile, or email..." />
-        </div>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Name</th><th>Mobile</th><th>Email</th><th>Method / Device</th><th>Joined</th><th>Action</th></tr>
-            </thead>
-            <tbody id="usersTableBody"></tbody>
-          </table>
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Tracked Guest Devices (30-Min Daily Limit)</h3>
-          <button type="button" class="btn btn-danger" id="btnResetAllGuests">Reset All Guest Timers</button>
-        </div>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Device</th><th>Used Time</th><th>Date (IST)</th><th>Last Active</th><th>Action</th></tr>
-            </thead>
-            <tbody id="guestDevicesBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TAB 7: FAILED PLAYBACKS, APPLICATION ERROR LOGS & SECURITY AUDIT LOGS -->
-      <section id="admPanelLogs" class="stack hidden">
-        <h3>Failed Playback Requests (Latest 25)</h3>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Time (UTC)</th><th>Song</th><th>Artist</th><th>Source</th><th>User Type</th></tr>
-            </thead>
-            <tbody id="failedPlaybacksBody"></tbody>
-          </table>
-        </div>
-
-        <div class="sp-section-head">
-          <h3>Application &amp; Player Error Logs (Latest 40)</h3>
-          <button type="button" class="btn btn-danger hidden" id="btnClearErrorLogs">Clear Error Logs</button>
-        </div>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Time (UTC)</th><th>Source</th><th>Code</th><th>Message</th></tr>
-            </thead>
-            <tbody id="errorLogsBody"></tbody>
-          </table>
-        </div>
-
-        <h3>Security Audit Logs (Latest 40)</h3>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr><th>Time</th><th>Event</th><th>Status</th><th>Detail</th></tr>
-            </thead>
-            <tbody id="auditTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+      <div class="status-inline" id="authStatus" role="status" aria-live="polite"></div>
+    </section>
   </main>
 
-  <!-- MODAL: CLEAN SONG EDITOR (Replaces legacy browser window.prompt!) -->
+  <!-- ======================================================================
+       MAIN SAAS ADMIN SHELL (Collapsible Sidebar + Topbar + 12 Modules)
+       ====================================================================== -->
+  <div class="saas-shell hidden" id="dashboardCard">
+    <div class="sb-backdrop hidden" id="sbBackdrop"></div>
+
+    <!-- LEFT COLLAPSIBLE SIDEBAR -->
+    <aside class="saas-sidebar" id="saasSidebar" aria-label="Admin Navigation">
+      <div class="sb-header">
+        <img src="/icons/icon-192.png" alt="SANDIFY" class="sb-logo" />
+        <div class="sb-brand-text">
+          <div class="sb-brand-title">SANDIFY</div>
+          <div class="sb-brand-sub">Admin Console v6.5</div>
+        </div>
+      </div>
+
+      <nav class="sb-nav" role="tablist">
+        <div class="sb-group-lbl">Overview</div>
+        <button type="button" class="sb-nav-btn active" data-section="dashboard" data-bc="Dashboard &amp; Analytics">
+          <span class="sb-ico">📊</span><span class="sb-label">Dashboard</span>
+        </button>
+
+        <div class="sb-group-lbl">Users &amp; Insights</div>
+        <button type="button" class="sb-nav-btn" data-section="users" data-bc="User Management" data-roles="super_admin,support_manager">
+          <span class="sb-ico">👥</span><span class="sb-label">Users</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="search" data-bc="Search Analytics">
+          <span class="sb-ico">🔎</span><span class="sb-label">Search Analytics</span>
+          <span class="sb-badge warn hidden" id="sbBadgeMissing">0</span>
+        </button>
+
+        <div class="sb-group-lbl">Music &amp; Content</div>
+        <button type="button" class="sb-nav-btn" data-section="music" data-bc="Music Management" data-roles="super_admin,content_manager,moderator">
+          <span class="sb-ico">🎵</span><span class="sb-label">Music Library</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="movies" data-bc="Movie Soundtracks" data-roles="super_admin,content_manager,moderator">
+          <span class="sb-ico">🎬</span><span class="sb-label">Movie Soundtracks</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="regional" data-bc="Regional Catalogue" data-roles="super_admin,content_manager,moderator">
+          <span class="sb-ico">🌍</span><span class="sb-label">Regional Music</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="content" data-bc="Playlists &amp; Homepage" data-roles="super_admin,content_manager">
+          <span class="sb-ico">🧩</span><span class="sb-label">Playlists &amp; Home</span>
+        </button>
+
+        <div class="sb-group-lbl">Engagement &amp; Trust</div>
+        <button type="button" class="sb-nav-btn" data-section="notifications" data-bc="Daily Notifications" data-roles="super_admin,content_manager,moderator">
+          <span class="sb-ico">🔔</span><span class="sb-label">Notifications</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="moderation" data-bc="Copyright &amp; Moderation" data-roles="super_admin,content_manager,moderator">
+          <span class="sb-ico">🛡️</span><span class="sb-label">Copyright &amp; DMCA</span>
+          <span class="sb-badge hidden" id="sbBadgeAlerts">0</span>
+        </button>
+
+        <div class="sb-group-lbl">Platform &amp; Ops</div>
+        <button type="button" class="sb-nav-btn" data-section="apk" data-bc="APK Releases" data-roles="super_admin">
+          <span class="sb-ico">📱</span><span class="sb-label">APK Releases</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="security" data-bc="Security &amp; Roles" data-roles="super_admin">
+          <span class="sb-ico">🔐</span><span class="sb-label">Security &amp; Roles</span>
+        </button>
+        <button type="button" class="sb-nav-btn" data-section="system" data-bc="System &amp; Backup">
+          <span class="sb-ico">⚙️</span><span class="sb-label">System &amp; Backup</span>
+        </button>
+      </nav>
+
+      <div class="sb-footer">
+        <div class="sb-avatar" id="sbAvatar">A</div>
+        <div class="sb-foot-meta">
+          <div class="sb-foot-name" id="admWhoAmI">Administrator</div>
+          <div class="sb-foot-role" id="admRoleBadge">SUPER ADMIN</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="saas-main-col">
+      <!-- STICKY TOPBAR -->
+      <header class="saas-topbar">
+        <div class="tb-left">
+          <button type="button" class="tb-icon-btn" id="btnToggleSidebar" title="Toggle Sidebar" aria-label="Toggle Sidebar">☰</button>
+          <div class="tb-breadcrumb" aria-label="Breadcrumb">
+            <span class="tb-bc-root">SANDIFY Admin</span>
+            <span class="tb-bc-sep">/</span>
+            <span class="tb-bc-cur" id="tbBreadcrumbCur">Dashboard &amp; Analytics</span>
+          </div>
+        </div>
+
+        <div class="tb-center">
+          <div class="tb-search-wrap">
+            <span>🔍</span>
+            <input type="search" id="globalSearchInput" class="tb-search-input" placeholder="Search users, songs, movies, queries..." autocomplete="off" />
+            <span class="tb-kbd">Ctrl K</span>
+          </div>
+          <div class="tb-search-results hidden" id="globalSearchDropdown"></div>
+        </div>
+
+        <div class="tb-right">
+          <button type="button" class="btn btn-primary btn-sm" id="btnQuickActions">+ Quick Action</button>
+          <div class="popover-menu hidden" id="quickActionsPop">
+            <div class="pop-head">Quick Actions</div>
+            <button type="button" class="pop-item" data-qa="add_song"><span>🎵 Add New Song</span><span>→</span></button>
+            <button type="button" class="pop-item" data-qa="add_movie_bulk"><span>🎬 Add Movie + Multi Songs</span><span>→</span></button>
+            <button type="button" class="pop-item" data-qa="add_playlist"><span>🧩 Add Curated Playlist</span><span>→</span></button>
+            <button type="button" class="pop-item" data-qa="test_notif"><span>🔔 Send Test Notification</span><span>→</span></button>
+            <button type="button" class="pop-item" data-qa="export_backup"><span>💾 Export Safe Backup</span><span>→</span></button>
+          </div>
+
+          <button type="button" class="tb-icon-btn" id="btnAlertsBell" title="Alerts &amp; Pending Actions" aria-label="Alerts">
+            🔔<span class="tb-dot-badge hidden" id="tbAlertCount">0</span>
+          </button>
+          <div class="popover-menu hidden" id="alertsPopover">
+            <div class="pop-head">Action Required Alerts</div>
+            <div id="alertsPopoverBody" class="stack-sm"></div>
+          </div>
+
+          <button type="button" class="tb-icon-btn" id="btnRefreshAdmin" title="Refresh Live Data" aria-label="Refresh">↻</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btnLogout">Lock</button>
+        </div>
+      </header>
+
+      <!-- CONTENT WORKSPACE -->
+      <main class="saas-content">
+        <div class="status-inline hidden" id="dashStatus" role="status" aria-live="polite"></div>
+
+        <!-- ==================================================================
+             SECTION 1: ADVANCED DASHBOARD (12 REAL KPI CARDS + 8 REAL CHARTS)
+             ================================================================== -->
+        <section id="secDashboard" class="stack">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Executive Overview</h2>
+              <p class="page-sub">Live metrics directly from Cloudflare D1 &amp; KV — zero synthetic numbers.</p>
+            </div>
+            <div class="page-actions">
+              <span class="pill pill-green" id="dashLivePill">D1 Live</span>
+              <span class="pill pill-cyan" id="dashLatencyPill">DB -- ms</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnDashRefresh">Sync Now</button>
+            </div>
+          </div>
+
+          <!-- 12 REAL KPI CARDS -->
+          <div class="kpi-grid" id="kpiGrid">
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Registered Users</span><span class="kpi-ico">👥</span></div><div class="kpi-val" id="kpiTotalUsers">--</div><div class="kpi-foot" id="kpiUsersFoot">Real D1 accounts</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Daily Active Users</span><span class="kpi-ico cyan">⚡</span></div><div class="kpi-val" id="kpiDau">--</div><div class="kpi-foot">Active today (IST)</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Monthly Active Users</span><span class="kpi-ico purple">📅</span></div><div class="kpi-val" id="kpiMau">--</div><div class="kpi-foot">Last 30 days</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">New Users (7d)</span><span class="kpi-ico">✨</span></div><div class="kpi-val accent" id="kpiNewUsers">--</div><div class="kpi-foot" id="kpiNewTodayFoot">0 today</div></div>
+
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Songs</span><span class="kpi-ico">🎵</span></div><div class="kpi-val" id="kpiTotalSongs">--</div><div class="kpi-foot" id="kpiSongsFoot">Verified across catalogues</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Albums</span><span class="kpi-ico cyan">💿</span></div><div class="kpi-val" id="kpiTotalAlbums">--</div><div class="kpi-foot">Distinct verified albums</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Artists</span><span class="kpi-ico purple">🎤</span></div><div class="kpi-val" id="kpiTotalArtists">--</div><div class="kpi-foot">Distinct catalogue artists</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Playlists</span><span class="kpi-ico">📑</span></div><div class="kpi-val" id="kpiTotalPlaylists">--</div><div class="kpi-foot">Managed curated playlists</div></div>
+
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Music Plays</span><span class="kpi-ico">▶</span></div><div class="kpi-val accent" id="kpiTotalPlays">--</div><div class="kpi-foot">Recorded stream events</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Total Listening Time</span><span class="kpi-ico cyan">⏱</span></div><div class="kpi-val" id="kpiListeningTime">--</div><div class="kpi-foot">Verified playback duration</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Failed Playback Requests</span><span class="kpi-ico danger">⚠</span></div><div class="kpi-val danger" id="kpiFailedPlays">--</div><div class="kpi-foot">Stream/decode errors</div></div>
+            <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">No-Result Search Queries</span><span class="kpi-ico amber">🔎</span></div><div class="kpi-val amber" id="kpiNoResultSearches">--</div><div class="kpi-foot">Missing tracks to review</div></div>
+          </div>
+
+          <!-- 8 REAL DATA CHARTS -->
+          <div class="charts-grid">
+            <div class="card"><div class="card-head"><div><h3 class="card-title">1. Daily Users Growth (14d)</h3><p class="card-sub">New registrations per day</p></div></div><div class="chart-box" id="chartDailyUsers"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">2. Monthly Users Growth (6m)</h3><p class="card-sub">Signups grouped by month</p></div></div><div class="chart-box" id="chartMonthlyUsers"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">3. Daily Music Plays (14d)</h3><p class="card-sub">Successful playback events per day</p></div></div><div class="chart-box" id="chartDailyPlays"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">4. Top 10 Songs</h3><p class="card-sub">Most played tracks from D1 telemetry</p></div></div><div class="chart-box" id="chartTopSongs"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">5. Top Artists</h3><p class="card-sub">Most streamed artists</p></div></div><div class="chart-box" id="chartTopArtists"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">6. Most Popular Languages</h3><p class="card-sub">Distribution across catalogue &amp; search</p></div></div><div class="chart-box" id="chartPopularLangs"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">7. Most Searched Movies</h3><p class="card-sub">Top movie soundtrack searches</p></div></div><div class="chart-box" id="chartSearchedMovies"></div></div>
+            <div class="card"><div class="card-head"><div><h3 class="card-title">8. Music Search Success Rate</h3><p class="card-sub">Queries returning results vs zero results</p></div></div><div class="chart-box" id="chartSearchSuccess"></div></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 2: USER MANAGEMENT (ZERO PASSWORDS/TOKENS EXPOSED)
+             ================================================================== -->
+        <section id="secUsers" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">User Management</h2>
+              <p class="page-sub">Manage all registered SANDIFY accounts, verification, suspension, activity &amp; guest timers. Passwords and auth tokens are never exposed.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnSaveUserFilter">★ Save Filter</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnExportUsersCsv">⬇ Export CSV</button>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="filter-bar">
+              <input type="search" id="userSearchInput" class="input input-sm" placeholder="Search name, email, mobile..." />
+              <button type="button" class="chip active" data-ufilter="all">All Users</button>
+              <button type="button" class="chip" data-ufilter="active">Active</button>
+              <button type="button" class="chip" data-ufilter="inactive">Inactive (30d+)</button>
+              <button type="button" class="chip" data-ufilter="new">New (7d)</button>
+              <button type="button" class="chip" data-ufilter="suspended">Suspended</button>
+              <input type="date" id="userDateFrom" class="input input-sm" aria-label="From Date" />
+              <input type="date" id="userDateTo" class="input input-sm" aria-label="To Date" />
+              <button type="button" class="btn btn-secondary btn-sm" id="btnClearUserFilters">Reset</button>
+            </div>
+
+            <div class="filter-bar hidden" id="savedUserFiltersBar"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Email &amp; Mobile</th>
+                    <th>Registered</th>
+                    <th>Last Active</th>
+                    <th>Status</th>
+                    <th>Verified</th>
+                    <th>Activity</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" id="usersPagination"></div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Tracked Guest Devices (30-Min Daily Trial)</h3>
+                <p class="card-sub">Reset daily trial timers for support requests</p>
+              </div>
+              <button type="button" class="btn btn-danger btn-sm" id="btnResetAllGuests">Reset All Guest Timers</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Device</th><th>Used Time</th><th>Date (IST)</th><th>Last Active</th><th>Action</th></tr></thead>
+                <tbody id="guestDevicesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 3: SEARCH ANALYTICS & MISSING QUERIES
+             ================================================================== -->
+        <section id="secSearch" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Search Analytics &amp; Missing Queries</h2>
+              <p class="page-sub">Aggregated, privacy-safe search performance metrics (zero user PII collected).</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportMissingCsv">⬇ Export Missing CSV</button>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card"><div class="kpi-lbl">Total Logged Searches</div><div class="kpi-val" id="saTotalSearches">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Search Success Rate</div><div class="kpi-val accent" id="saSuccessRate">0%</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Search Result Clicks</div><div class="kpi-val" id="saTotalClicks">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Avg Search Latency</div><div class="kpi-val" id="saAvgMs">0 ms</div></div>
+          </div>
+
+          <div class="grid-3">
+            <div class="card stack">
+              <h3 class="card-title">Most Searched Songs</h3>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Query</th><th>Freq</th><th>Clicks</th></tr></thead><tbody id="saTopSongsBody"></tbody></table></div>
+            </div>
+            <div class="card stack">
+              <h3 class="card-title">Most Searched Movies</h3>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Movie</th><th>Freq</th><th>Clicks</th></tr></thead><tbody id="saTopMoviesBody"></tbody></table></div>
+            </div>
+            <div class="card stack">
+              <h3 class="card-title">Most Searched Artists</h3>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Artist</th><th>Freq</th><th>Clicks</th></tr></thead><tbody id="saTopArtistsBody"></tbody></table></div>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Missing Search Queries (Zero / Weak Results)</h3>
+                <p class="card-sub">Review user queries that lacked results and add verified metadata to Regional or Movie Soundtracks in 1 click.</p>
+              </div>
+              <input type="search" id="missingSearchInput" class="input input-sm" placeholder="Filter missing queries..." />
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Query</th><th>Language / Region</th><th>Hits</th><th>Status</th><th>Last Seen</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="admMissingBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" id="missingPagination"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 4: MUSIC MANAGEMENT SYSTEM (SONGS, ARTISTS, ALBUMS, SOURCES)
+             ================================================================== -->
+        <section id="secMusic" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Music Management System</h2>
+              <p class="page-sub">Add verified tracks, bulk-moderate community submissions, manage artists, albums, categories, languages &amp; music sources.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportSongsCsv">⬇ Export Songs CSV</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnSaveSongOrder">Save Sort Order</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack">
+              <h3 class="card-title">Add New Verified Song</h3>
+              <form id="admAddSongForm" class="stack" autocomplete="off">
+                <div class="field">
+                  <label for="admSongUrl">Official Song Link (YouTube Official or Licensed Direct HTTPS)</label>
+                  <input type="url" id="admSongUrl" class="input" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." required />
+                </div>
+                <div class="row">
+                  <div class="field"><label for="admSongTitle">Song Name</label><input type="text" id="admSongTitle" class="input" maxlength="120" placeholder="Auto-detected for YouTube" /></div>
+                  <div class="field"><label for="admSongArtist">Artist</label><input type="text" id="admSongArtist" class="input" maxlength="100" placeholder="Artist Name" /></div>
+                </div>
+                <label class="checkbox-line"><input type="checkbox" id="admSongFeatured" checked /><span>Pin to Home "Featured Picks" Shelf</span></label>
+                <button type="submit" class="btn btn-primary" id="btnAdmAddSong">+ Publish Verified Song</button>
+              </form>
+            </div>
+
+            <div class="card stack">
+              <h3 class="card-title">Quick Search Live Catalog &amp; Pin</h3>
+              <form id="admQuickSearchForm" class="row" autocomplete="off">
+                <input type="text" id="admQuickSearchInput" class="input" maxlength="80" placeholder="Search any song to pin to Home..." required />
+                <button type="submit" class="btn btn-secondary">Search</button>
+              </form>
+              <div class="stack-sm" id="admQuickSearchResults"></div>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="filter-bar">
+              <input type="search" id="songFilterInput" class="input input-sm" placeholder="Search song title or artist..." />
+              <button type="button" class="chip active" data-modfilter="all">All Songs</button>
+              <button type="button" class="chip" data-modfilter="pending">Pending Verification</button>
+              <button type="button" class="chip" data-modfilter="approved">Approved</button>
+              <button type="button" class="chip" data-modfilter="rejected">Rejected</button>
+            </div>
+
+            <div class="bulk-bar hidden" id="songsBulkBar">
+              <strong id="songsBulkCount">0 selected</strong>
+              <div class="row">
+                <button type="button" class="btn btn-primary btn-sm" data-sbulk="approve">✓ Bulk Approve</button>
+                <button type="button" class="btn btn-warn btn-sm" data-sbulk="pin">★ Bulk Pin</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-sbulk="reject">✕ Bulk Reject</button>
+                <button type="button" class="btn btn-danger btn-sm" data-sbulk="delete">🗑 Bulk Delete</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="chkAllSongs" aria-label="Select All Songs" /></th>
+                    <th>Song &amp; Artist</th>
+                    <th>Source &amp; License</th>
+                    <th>Submitted By</th>
+                    <th>Status</th>
+                    <th>Featured</th>
+                    <th>Order</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admSongsBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" id="songsPagination"></div>
+          </div>
+
+          <!-- Music Sources & Languages Overview -->
+          <div class="card stack">
+            <h3 class="card-title">Authorized Music Sources &amp; Verification Status</h3>
+            <div class="health-grid" id="musicSourcesGrid"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 5: MOVIE SOUNDTRACK MANAGER (SINGLE + MULTI-SONG BULK + EDIT MOVIE)
+             ================================================================== -->
+        <section id="secMovies" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Movie Soundtrack Manager</h2>
+              <p class="page-sub">Map movies to verified soundtrack songs, manage alternative spellings, verify completion status &amp; instantly refresh search cache.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportMoviesCsv">⬇ Export OST CSV</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenMovieBulkModal">+ Add Movie &amp; Multiple Songs</button>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title" id="msFormHeading">Add / Edit Single Movie Soundtrack Song</h3>
+            <form id="admMovieOstForm" class="stack" autocomplete="off">
+              <input type="hidden" id="msEditId" value="" />
+              <div class="row">
+                <div class="field"><label for="msMovieName">Movie Name *</label><input type="text" id="msMovieName" class="input" maxlength="120" placeholder="e.g. Aashiqui 2" required /></div>
+                <div class="field"><label for="msAltMovieName">Alternative Movie Names (Hindi / Typos)</label><input type="text" id="msAltMovieName" class="input" maxlength="160" placeholder="e.g. आशिकी 2, Ashiqui 2" /></div>
+                <div class="field"><label for="msYear">Release Year</label><input type="number" id="msYear" class="input" min="1930" max="2099" placeholder="2013" /></div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="msLanguage">Language</label>
+                  <select id="msLanguage" class="select">
+                    <option value="hindi">Hindi</option><option value="punjabi">Punjabi</option><option value="gujarati">Gujarati</option>
+                    <option value="bhojpuri">Bhojpuri</option><option value="english">English</option><option value="marathi">Marathi</option>
+                    <option value="tamil">Tamil</option><option value="telugu">Telugu</option><option value="malayalam">Malayalam</option>
+                    <option value="kannada">Kannada</option><option value="bengali">Bengali</option><option value="rajasthani">Rajasthani</option>
+                  </select>
+                </div>
+                <div class="field"><label for="msAlbumName">Album / OST Name</label><input type="text" id="msAlbumName" class="input" maxlength="140" placeholder="Aashiqui 2 (Original Motion Picture Soundtrack)" /></div>
+                <div class="field"><label for="msLabel">Music Label</label><input type="text" id="msLabel" class="input" maxlength="100" placeholder="T-Series / Zee Music" /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="msSongName">Song Name *</label><input type="text" id="msSongName" class="input" maxlength="140" placeholder="Tum Hi Ho" required /></div>
+                <div class="field"><label for="msArtist">Artist *</label><input type="text" id="msArtist" class="input" maxlength="140" placeholder="Arijit Singh" required /></div>
+                <div class="field"><label for="msTrackNum">Track #</label><input type="number" id="msTrackNum" class="input" min="1" max="99" value="1" /></div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="msSource">Music Source</label>
+                  <select id="msSource" class="select">
+                    <option value="youtube_official">Official YouTube Visible Embed</option>
+                    <option value="audius">Audius Licensed Direct</option>
+                    <option value="jamendo">Jamendo Licensed Direct</option>
+                    <option value="artist_licensed">Artist Authorized Direct Audio</option>
+                    <option value="metadata_only">Metadata Only (Rights Unavailable)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="msStatus">Verification Status</label>
+                  <select id="msStatus" class="select">
+                    <option value="verified">Verified (Live)</option>
+                    <option value="pending">Pending Review</option>
+                    <option value="rights_unavailable">Rights Unavailable</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="msOfficialLink">Official Song Link (HTTPS)</label><input type="url" id="msOfficialLink" class="input" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." /></div>
+                <div class="field"><label for="msAudioUrl">Licensed Direct Audio URL (optional)</label><input type="url" id="msAudioUrl" class="input" maxlength="500" placeholder="https://..." /></div>
+                <div class="field"><label for="msCoverUrl">Artwork URL (auto-filled for YouTube)</label><input type="url" id="msCoverUrl" class="input" maxlength="500" placeholder="https://..." /></div>
+              </div>
+              <div class="row">
+                <button type="submit" class="btn btn-primary" id="btnSaveMovieOst">Save Soundtrack Song</button>
+                <button type="button" class="btn btn-secondary hidden" id="btnCancelMsEdit">Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card stack">
+            <div class="filter-bar">
+              <input type="search" id="msFilterInput" class="input input-sm" placeholder="Filter movies or songs..." />
+              <button type="button" class="chip active" data-msfilter="all">All Languages</button>
+              <button type="button" class="chip" data-msfilter="hindi">Hindi</button>
+              <button type="button" class="chip" data-msfilter="punjabi">Punjabi</button>
+              <button type="button" class="chip" data-msfilter="gujarati">Gujarati</button>
+              <button type="button" class="chip" data-msfilter="bhojpuri">Bhojpuri</button>
+              <button type="button" class="chip" data-msfilter="english">English</button>
+            </div>
+            <div class="stack" id="admMovieGroupsHost"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 6: REGIONAL MUSIC CATALOGUE
+             ================================================================== -->
+        <section id="secRegional" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Regional Music Catalogue</h2>
+              <p class="page-sub" id="regYtQuotaLine">Manage verified regional music across Marwadi, Rajasthani, Gujarati, Folk, Garba &amp; all Indian languages.</p>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title" id="regFormHeading">Add / Edit Regional Track</h3>
+            <form id="admRegionalForm" class="stack" autocomplete="off">
+              <input type="hidden" id="regEditId" value="" />
+              <div class="row">
+                <div class="field"><label for="regTitle">Song Title *</label><input type="text" id="regTitle" class="input" maxlength="120" required /></div>
+                <div class="field"><label for="regArtist">Artist Name *</label><input type="text" id="regArtist" class="input" maxlength="120" required /></div>
+                <div class="field"><label for="regYear">Release Year</label><input type="number" id="regYear" class="input" min="0" max="2099" placeholder="2025" /></div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="regLanguage">Language</label>
+                  <select id="regLanguage" class="select">
+                    <option value="marwadi">Marwadi</option><option value="rajasthani">Rajasthani</option><option value="gujarati">Gujarati</option>
+                    <option value="punjabi">Punjabi</option><option value="bhojpuri">Bhojpuri</option><option value="haryanvi">Haryanvi</option>
+                    <option value="marathi">Marathi</option><option value="bengali">Bengali</option><option value="tamil">Tamil</option>
+                    <option value="telugu">Telugu</option><option value="malayalam">Malayalam</option><option value="kannada">Kannada</option>
+                    <option value="assamese">Assamese</option><option value="odia">Odia</option><option value="kashmiri">Kashmiri</option>
+                    <option value="hindi">Hindi</option><option value="english">English</option><option value="classical">Indian Classical</option>
+                    <option value="sufi">Sufi</option><option value="devotional">Devotional / Bhajan</option><option value="folk">Folk</option><option value="indie">Indie</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="regRegion">Region</label>
+                  <select id="regRegion" class="select">
+                    <option value="Rajasthan">Rajasthan</option><option value="Gujarat">Gujarat</option><option value="Punjab">Punjab</option>
+                    <option value="Bihar/UP">Bihar / UP</option><option value="Haryana">Haryana</option><option value="Maharashtra">Maharashtra</option>
+                    <option value="West Bengal">West Bengal</option><option value="South India">South India</option><option value="Northeast">Northeast</option>
+                    <option value="Pan-India">Pan-India</option><option value="International">International</option>
+                  </select>
+                </div>
+                <div class="field"><label for="regCategory">Category</label><input type="text" id="regCategory" class="input" maxlength="60" value="Folk" /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="regAlbum">Album</label><input type="text" id="regAlbum" class="input" maxlength="100" /></div>
+                <div class="field"><label for="regMovie">Movie</label><input type="text" id="regMovie" class="input" maxlength="100" /></div>
+                <div class="field"><label for="regLabel">Music Label</label><input type="text" id="regLabel" class="input" maxlength="100" /></div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="regSourceType">Playback Source</label>
+                  <select id="regSourceType" class="select">
+                    <option value="youtube_official">Official YouTube Visible Embed</option>
+                    <option value="audius">Audius Licensed Direct</option>
+                    <option value="jamendo">Jamendo Licensed Direct</option>
+                    <option value="artist_licensed">Artist Authorized Direct Audio</option>
+                    <option value="metadata_only">Metadata Only</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="regVerification">Verification Status</label>
+                  <select id="regVerification" class="select">
+                    <option value="verified">Verified (Live)</option>
+                    <option value="pending">Pending Review</option>
+                    <option value="rights_unavailable">Rights Unavailable</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="regOfficialUrl">Official Link (HTTPS)</label><input type="url" id="regOfficialUrl" class="input" maxlength="500" /></div>
+                <div class="field"><label for="regAudioUrl">Direct Licensed Audio URL</label><input type="url" id="regAudioUrl" class="input" maxlength="500" /></div>
+                <div class="field"><label for="regCoverUrl">Cover Artwork URL</label><input type="url" id="regCoverUrl" class="input" maxlength="500" /></div>
+              </div>
+              <label class="checkbox-line"><input type="checkbox" id="regFeatured" checked /><span>Feature in Regional Homepage Shelf</span></label>
+              <div class="row">
+                <button type="submit" class="btn btn-primary" id="btnSaveRegional">Save Regional Track</button>
+                <button type="button" class="btn btn-secondary hidden" id="btnCancelRegEdit">Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card stack">
+            <div class="filter-bar">
+              <input type="search" id="regSearchInput" class="input input-sm" placeholder="Filter regional tracks..." />
+              <button type="button" class="chip active" data-regfilter="all">All</button>
+              <button type="button" class="chip" data-regfilter="marwadi">Marwadi</button>
+              <button type="button" class="chip" data-regfilter="rajasthani">Rajasthani</button>
+              <button type="button" class="chip" data-regfilter="gujarati">Gujarati</button>
+              <button type="button" class="chip" data-regfilter="other">Other Languages</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Track &amp; Artist</th><th>Language / Region</th><th>Category</th><th>Source</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="admRegionalBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" id="regionalPagination"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 7: PLAYLISTS, CATALOG & HOMEPAGE CONTENT MANAGER
+             ================================================================== -->
+        <section id="secContent" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Playlists, Catalog &amp; Homepage Manager</h2>
+              <p class="page-sub">Manage Featured Playlists, Trending Collections, Artists, Albums, Categories, Homepage Banners &amp; Section Ordering.</p>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title" id="catFormHeading">Add Curated Playlist / Artist / Album / Category</h3>
+            <form id="admCatalogForm" class="stack" autocomplete="off">
+              <input type="hidden" id="catEditId" value="" />
+              <div class="row">
+                <div class="field">
+                  <label for="catItemType">Content Type</label>
+                  <select id="catItemType" class="select">
+                    <option value="playlist">Public / Featured Playlist</option>
+                    <option value="artist">Featured Artist</option>
+                    <option value="album">Featured Album</option>
+                    <option value="category">Music Category</option>
+                  </select>
+                </div>
+                <div class="field"><label for="catName">Title / Name *</label><input type="text" id="catName" class="input" maxlength="80" placeholder="e.g. Weekly Bollywood Hits" required /></div>
+                <div class="field"><label for="catTag">Collection / Language Tag</label><input type="text" id="catTag" class="input" maxlength="24" value="hindi" placeholder="trending, weekly, hindi, punjabi" /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="catSubtitle">Description / Subtitle</label><input type="text" id="catSubtitle" class="input" maxlength="140" placeholder="Handpicked weekly recommendations" /></div>
+                <div class="field"><label for="catQuery">Search Seed / Query</label><input type="text" id="catQuery" class="input" maxlength="200" placeholder="latest hindi hits 2026" /></div>
+                <div class="field"><label for="catCover">Cover Image HTTPS URL</label><input type="url" id="catCover" class="input" maxlength="500" /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="catSortOrder">Sort Order (smaller = top)</label><input type="number" id="catSortOrder" class="input" min="0" max="9999" value="100" /></div>
+                <label class="checkbox-line"><input type="checkbox" id="catVisible" checked /><span>Public &amp; Visible on Homepage (unchecked = Private/Draft)</span></label>
+              </div>
+              <div class="row">
+                <button type="submit" class="btn btn-primary" id="btnSaveCatalogItem">Save Content Item</button>
+                <button type="button" class="btn btn-secondary hidden" id="btnCancelCatEdit">Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card stack">
+            <div class="filter-bar">
+              <button type="button" class="chip active" data-catfilter="all">All</button>
+              <button type="button" class="chip" data-catfilter="playlist">Playlists</button>
+              <button type="button" class="chip" data-catfilter="artist">Artists</button>
+              <button type="button" class="chip" data-catfilter="album">Albums</button>
+              <button type="button" class="chip" data-catfilter="category">Categories</button>
+              <button type="button" class="chip" data-catfilter="private">Private / Hidden</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Item</th><th>Type</th><th>Tag &amp; Query</th><th>Visibility</th><th>Order</th><th>Actions</th></tr></thead>
+                <tbody id="admCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack">
+              <h3 class="card-title">Homepage Promo Banner</h3>
+              <label class="checkbox-line"><input type="checkbox" id="cfgPromoEnabled" /><span>Enable Homepage Promo Banner</span></label>
+              <div class="field"><label for="cfgPromoTitle">Banner Title</label><input type="text" id="cfgPromoTitle" class="input" maxlength="80" /></div>
+              <div class="field"><label for="cfgPromoSub">Banner Subtitle</label><input type="text" id="cfgPromoSub" class="input" maxlength="160" /></div>
+              <div class="row">
+                <div class="field"><label for="cfgPromoBtnText">Button Label</label><input type="text" id="cfgPromoBtnText" class="input" maxlength="30" /></div>
+                <div class="field"><label for="cfgPromoLink">Target HTTPS URL</label><input type="url" id="cfgPromoLink" class="input" maxlength="500" /></div>
+              </div>
+              <div class="field"><label for="cfgPromoImg">Banner Thumbnail URL</label><input type="url" id="cfgPromoImg" class="input" maxlength="500" /></div>
+              <button type="button" class="btn btn-primary" id="btnSaveHomepageContent">Save Homepage Banners &amp; Order</button>
+            </div>
+
+            <div class="card stack">
+              <h3 class="card-title">Homepage Sections Order &amp; Visibility</h3>
+              <p class="card-sub">Move sections Up/Down or toggle visibility for Web &amp; APK</p>
+              <div class="stack-sm" id="sectionOrderList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 8: NOTIFICATION MANAGEMENT (100% FREE LOCAL SCHEDULING)
+             ================================================================== -->
+        <section id="secNotifications" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Daily Notification Management</h2>
+              <p class="page-sub">100% Free local on-device scheduling (zero paid push services). Respects user consent, preferences &amp; quiet hours.</p>
+            </div>
+            <div class="page-actions">
+              <span class="pill pill-green" id="admNotifStatusBadge">ACTIVE</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAdmTestNotif">🔔 Send Test Notification</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnSaveNotifSettings">Publish Live</button>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card"><div class="kpi-lbl">Opted-In Devices</div><div class="kpi-val accent" id="admNotifOptIn">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Opted-Out Devices</div><div class="kpi-val" id="admNotifOptOut">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Evening Slot (7 PM)</div><div class="kpi-val" id="admNotifEvening">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Morning / Custom Slots</div><div class="kpi-val" id="admNotifOtherSlots">0</div></div>
+          </div>
+
+          <div class="card stack">
+            <div class="row-between">
+              <div class="row">
+                <label class="checkbox-line"><input type="checkbox" id="admNotifEnabled" checked /><span>Enable Daily Music Notifications Globally</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="admNotifPaused" /><span>Pause Campaign Temporarily</span></label>
+              </div>
+              <div class="row">
+                <label for="admNotifDefaultTime">Default Time:</label>
+                <input type="time" id="admNotifDefaultTime" class="input input-sm" value="19:00" />
+              </div>
+            </div>
+            <div class="status-inline" id="admNotifModeBreakdown"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack">
+              <h3 class="card-title" id="admNotifFormTitle">Add / Edit Notification Template</h3>
+              <form id="admNotifTplForm" class="stack" autocomplete="off">
+                <input type="hidden" id="ntEditIdx" value="-1" />
+                <div class="row">
+                  <div class="field">
+                    <label for="ntCategory">Language / Category</label>
+                    <select id="ntCategory" class="select">
+                      <option value="discovery">Daily Music Discovery</option>
+                      <option value="hindi">Hindi Recommendation</option>
+                      <option value="punjabi">Punjabi Recommendation</option>
+                      <option value="gujarati">Gujarati Recommendation</option>
+                      <option value="bhojpuri">Bhojpuri Recommendation</option>
+                      <option value="marwadi">Marwadi / Rajasthani</option>
+                      <option value="trending">Trending Songs</option>
+                      <option value="playlists">Popular Playlists</option>
+                      <option value="favourites">Favourite Music Reminder</option>
+                      <option value="recent">Recently Played Reminder</option>
+                      <option value="new_music">New Music Collection</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="ntTone">Tone</label>
+                    <select id="ntTone" class="select">
+                      <option value="funny">Funny &amp; Relatable</option>
+                      <option value="professional">Professional &amp; Clean</option>
+                      <option value="mood">Mood &amp; Vibe</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field"><label for="ntTitle">Notification Title</label><input type="text" id="ntTitle" class="input" maxlength="70" placeholder="SANDIFY – Mood Upgrade Time" required /></div>
+                <div class="field"><label for="ntBody">Description (supports {artist}, {lang}, {song})</label><input type="text" id="ntBody" class="input" maxlength="150" placeholder="Aaj {lang} &amp; {artist} vibes play karo!" required /></div>
+                <div class="field"><label for="ntTarget">Song / Category Recommendation Link Target</label><input type="text" id="ntTarget" class="input" maxlength="60" value="home" placeholder="category:punjabi, liked, trending, play:Aashiqui 2" /></div>
+                <div class="row">
+                  <button type="submit" class="btn btn-primary" id="btnAddNotifTpl">Save Template</button>
+                  <button type="button" class="btn btn-secondary hidden" id="btnCancelNotifTpl">Cancel</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card stack">
+              <h3 class="card-title">Live Notification Preview</h3>
+              <div class="notif-preview-phone">
+                <img src="/icons/icon-192.png" alt="SANDIFY" class="notif-preview-ico" />
+                <div class="stack-sm">
+                  <div class="tbl-main-txt" id="ntPreviewTitle">SANDIFY – Mood Upgrade Time</div>
+                  <div class="tbl-sub-txt" id="ntPreviewBody">Type a title &amp; message on the left to preview how it appears on Android &amp; Desktop.</div>
+                  <span class="pill pill-cyan" id="ntPreviewTarget">Target: home</span>
+                </div>
+              </div>
+              <h3 class="card-title">Upcoming 7-Day Rotation</h3>
+              <div class="stack-sm" id="admNotifSchedulePreview"></div>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">Active Notification Templates</h3>
+            <div class="stack-sm" id="admNotifTemplatesList"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 9: COPYRIGHT, DMCA & MODERATION HISTORY
+             ================================================================== -->
+        <section id="secModeration" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Copyright, DMCA &amp; Content Moderation</h2>
+              <p class="page-sub">Review copyright complaints, verify ownership declarations, approve/reject community submissions &amp; track moderation history.</p>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card"><div class="kpi-lbl">Open DMCA Claims</div><div class="kpi-val danger" id="modOpenDmca">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Pending Submissions</div><div class="kpi-val amber" id="modPendingSongs">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Approved Songs</div><div class="kpi-val accent" id="modApprovedSongs">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Rejected Content</div><div class="kpi-val" id="modRejectedSongs">0</div></div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">DMCA &amp; Copyright Complaints (/dmca.html)</h3>
+            <div class="stack" id="dmcaCardsList"></div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">User-Submitted Songs &amp; Ownership Verification Queue</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Track</th><th>Submitted By</th><th>Ownership Confirmed</th><th>License</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="modSubmissionsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">Moderation History</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Status</th><th>Detail</th></tr></thead>
+                <tbody id="modHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 10: APK RELEASE MANAGEMENT & APP DISPLAY SETTINGS
+             ================================================================== -->
+        <section id="secApk" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">APK Release &amp; App Configuration</h2>
+              <p class="page-sub">Manage verified Android APK releases with SHA-256 integrity validation, release notes, feature toggles &amp; footer links.</p>
+            </div>
+            <div class="page-actions">
+              <span class="pill pill-green hidden" id="apkVerifiedPill">✓ Verified SHA-256</span>
+              <span class="pill pill-amber hidden" id="apkUnverifiedPill">⚠ Unverified Checksum</span>
+            </div>
+          </div>
+
+          <form id="configForm" class="stack" autocomplete="off">
+            <div class="card stack">
+              <h3 class="card-title">Android APK Release Metadata</h3>
+              <div class="row">
+                <div class="field"><label for="cfgVersion">Current APK Version *</label><input type="text" id="cfgVersion" class="input" maxlength="20" required /></div>
+                <div class="field"><label for="cfgVersionCode">Version Code *</label><input type="number" id="cfgVersionCode" class="input" min="1" max="999999" value="610" required /></div>
+                <div class="field"><label for="cfgSize">APK File Size *</label><input type="text" id="cfgSize" class="input" maxlength="20" required /></div>
+              </div>
+              <div class="row">
+                <div class="field"><label for="cfgApkReleaseDate">Release Date (YYYY-MM-DD)</label><input type="text" id="cfgApkReleaseDate" class="input" maxlength="32" placeholder="2026-12-05" /></div>
+                <div class="field"><label for="cfgApkMinAndroid">Minimum Android Version</label><input type="text" id="cfgApkMinAndroid" class="input" maxlength="40" value="Android 7.0 (API 24)+" /></div>
+                <div class="field"><label for="cfgManualDownloads">Adjust Download Counter (Optional)</label><input type="number" id="cfgManualDownloads" class="input" min="0" placeholder="Leave blank to keep live count" /></div>
+              </div>
+              <div class="field"><label for="cfgApkUrl">Direct HTTPS APK Download URL *</label><input type="url" id="cfgApkUrl" class="input" maxlength="500" required /></div>
+              <div class="field"><label for="cfgApkChangelog">Release Notes / Changelog</label><textarea id="cfgApkChangelog" class="textarea" rows="3" maxlength="300"></textarea></div>
+              <div class="field"><label for="cfgApkSha256">Verified SHA-256 Checksum (64 lowercase hex characters)</label><input type="text" id="cfgApkSha256" class="input mono" maxlength="64" placeholder="64-character SHA-256 hash from GitHub Release checksum" /></div>
+              <div class="row">
+                <label class="checkbox-line"><input type="checkbox" id="cfgRequireVerifiedApk" /><span>Block publish unless valid 64-char SHA-256 checksum is verified</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgApkUpdatePrompt" checked /><span>Enable In-App APK Update Prompt</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgApkForceUpdate" /><span>Force Mandatory Update</span></label>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <h3 class="card-title">Application Display &amp; Social Links</h3>
+              <div class="row">
+                <div class="field"><label for="cfgNotice">Public Banner Headline</label><input type="text" id="cfgNotice" class="input" maxlength="120" required /></div>
+                <div class="field"><label for="cfgAccent">Theme Accent (#RRGGBB)</label><input type="text" id="cfgAccent" class="input" maxlength="7" value="#1ed760" required /></div>
+              </div>
+              <div class="row">
+                <label class="checkbox-line"><input type="checkbox" id="cfgShowApkStrip" /><span>Show APK Download Strip</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgShowCommunityShelf" /><span>Show Community Shelf</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgShowSearchChips" /><span>Show Search Source Chips</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgShowAddSongInSearch" /><span>Show Add Song in Search</span></label>
+                <label class="checkbox-line"><input type="checkbox" id="cfgShowSearchCount" /><span>Show Search Result Count</span></label>
+              </div>
+              <div class="row">
+                <div class="field"><label for="cfgYoutube">YouTube URL</label><input type="url" id="cfgYoutube" class="input" maxlength="300" required /></div>
+                <div class="field"><label for="cfgInstagram">Instagram URL</label><input type="url" id="cfgInstagram" class="input" maxlength="300" required /></div>
+                <div class="field"><label for="cfgWebsite">Website URL</label><input type="url" id="cfgWebsite" class="input" maxlength="300" required /></div>
+                <div class="field"><label for="cfgWebsiteLabel">Website Label</label><input type="text" id="cfgWebsiteLabel" class="input" maxlength="50" required /></div>
+              </div>
+              <div>
+                <button type="submit" class="btn btn-primary" id="btnSaveConfig">Save &amp; Publish Configuration Live</button>
+              </div>
+            </div>
+          </form>
+
+          <div class="card stack">
+            <h3 class="card-title">Recent APK Download Logs (Latest 30)</h3>
+            <div class="table-wrap">
+              <table class="data-table"><thead><tr><th>Time (UTC)</th><th>Client</th><th>Origin</th></tr></thead><tbody id="downloadLogsBody"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 11: SECURITY, 5-ROLE RBAC & ADMIN ACTIVITY LOGS
+             ================================================================== -->
+        <section id="secSecurity" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">Security &amp; Role-Based Access Control</h2>
+              <p class="page-sub">Create least-privilege admin accounts (Super Admin, Content Manager, Moderator, Support Manager, Analyst) with PBKDF2-100k + MFA.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportActivityCsv">⬇ Export Activity CSV</button>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">Create Team Admin Account</h3>
+            <form id="admRoleForm" class="stack" autocomplete="off">
+              <div class="row">
+                <div class="field"><label for="roleNameInput">Full Name *</label><input type="text" id="roleNameInput" class="input" maxlength="80" required /></div>
+                <div class="field"><label for="roleEmailInput">Admin Email (receives MFA OTP) *</label><input type="email" id="roleEmailInput" class="input" maxlength="160" required /></div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="roleTypeSelect">RBAC Role</label>
+                  <select id="roleTypeSelect" class="select">
+                    <option value="content_manager">Content Manager (Songs, Movies, Regional, Home, Notifications)</option>
+                    <option value="moderator">Moderator (Submissions, DMCA, Movies, Regional)</option>
+                    <option value="support_manager">Support Manager (User Details, Suspend/Reactivate, Guest Reset)</option>
+                    <option value="analyst">Analyst (Read-Only Dashboard, Charts, Search &amp; Logs)</option>
+                    <option value="super_admin">Super Admin (Full Platform Control)</option>
+                  </select>
+                </div>
+                <div class="field"><label for="rolePassInput">Strong Passphrase (min 10 chars) *</label><input type="password" id="rolePassInput" class="input" minlength="10" maxlength="80" required /></div>
+              </div>
+              <div><button type="submit" class="btn btn-primary" id="btnAddAdminRole">+ Create Role Account</button></div>
+            </form>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">Active Admin Team Accounts</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Admin</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+                <tbody id="admRolesBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-head">
+              <div><h3 class="card-title">Persistent Admin Activity Logs (D1)</h3><p class="card-sub">Tracks logins, song changes, user suspensions, notification updates &amp; APK releases</p></div>
+              <input type="search" id="actLogFilterInput" class="input input-sm" placeholder="Filter by actor or action..." />
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Role</th><th>Action</th><th>Status</th><th>Detail</th></tr></thead>
+                <tbody id="activityLogsBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" id="activityPagination"></div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 12: BACKUP, SYSTEM MONITORING & ERROR LOGS
+             ================================================================== -->
+        <section id="secSystem" class="stack hidden">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title">System Health, Monitoring &amp; Backup</h2>
+              <p class="page-sub">Live Cloudflare Worker status, D1 database latency, API health, playback failures, error logs &amp; sanitized config backup/restore.</p>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card"><div class="kpi-lbl">Worker Version</div><div class="kpi-val accent" id="sysWorkerVer">v6.5.0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">DB Response Time</div><div class="kpi-val" id="sysDbLatency">-- ms</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Last Config Backup</div><div class="kpi-val" id="sysLastBackup">Not recorded</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Logged Errors</div><div class="kpi-val amber" id="sysErrorCount">0</div></div>
+          </div>
+
+          <div class="card stack">
+            <h3 class="card-title">API &amp; Infrastructure Health</h3>
+            <div class="health-grid" id="apiHealthGrid"></div>
+          </div>
+
+          <div class="card stack" id="backupCardBox">
+            <h3 class="card-title">Safe Configuration Backup &amp; Restore</h3>
+            <p class="card-sub">Automatically strips all secrets, passwords, salts and API keys. Full D1 SQL backup command: <span class="mono">npx wrangler d1 export sandify-db --remote --output=backup.sql</span></p>
+            <div class="row">
+              <button type="button" class="btn btn-primary" id="btnExportBackup">⬇ Export Sanitized JSON Backup</button>
+              <label class="btn btn-secondary">
+                ⬆ Load Backup JSON
+                <input type="file" id="restoreFileInput" accept="application/json" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack">
+              <h3 class="card-title">Playback Failures (Latest 30)</h3>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Song</th><th>Source</th><th>User</th></tr></thead><tbody id="failedPlaybacksBody"></tbody></table></div>
+            </div>
+            <div class="card stack">
+              <div class="card-head">
+                <h3 class="card-title">Application Error Logs (Latest 50)</h3>
+                <button type="button" class="btn btn-danger btn-sm hidden" id="btnClearErrorLogs">Clear Logs</button>
+              </div>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Source</th><th>Code</th><th>Message</th></tr></thead><tbody id="errorLogsBody"></tbody></table></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODALS (ZERO window.alert / confirm / prompt!)
+       ====================================================================== -->
+  <!-- 1. Custom Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="admConfirmModal" role="dialog" aria-modal="true" aria-label="Confirm Action">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="confirmModalTitle">Confirm Action</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnConfirmCancelX">✕</button>
+      </div>
+      <p class="page-sub" id="confirmModalMessage"></p>
+      <div class="field hidden" id="confirmReasonWrap">
+        <label for="confirmReasonInput" id="confirmReasonLabel">Reason (optional)</label>
+        <input type="text" id="confirmReasonInput" class="input" maxlength="200" placeholder="Enter reason..." />
+      </div>
+      <div class="row-between">
+        <button type="button" class="btn btn-secondary" id="btnConfirmCancel">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Edit Song Modal -->
   <div class="modal-backdrop hidden" id="admEditSongModal" role="dialog" aria-modal="true" aria-label="Edit Song">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Edit Song Metadata</h2>
-        <button type="button" class="sp-act-btn" id="btnCloseEditSong">Close</button>
+        <h3>Edit Song Metadata</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseEditSong">Close</button>
       </div>
       <form id="admEditSongForm" class="stack" autocomplete="off">
         <input type="hidden" id="editSongId" value="" />
-        <label for="editSongTitle">Song Title</label>
-        <input type="text" id="editSongTitle" class="input" maxlength="120" required />
-        <label for="editSongArtist">Artist</label>
-        <input type="text" id="editSongArtist" class="input" maxlength="100" required />
-        <label for="editSongCover">Cover URL (HTTPS)</label>
-        <input type="url" id="editSongCover" class="input" maxlength="500" />
-        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <div class="field"><label for="editSongTitle">Song Title *</label><input type="text" id="editSongTitle" class="input" maxlength="120" required /></div>
+        <div class="field"><label for="editSongArtist">Artist *</label><input type="text" id="editSongArtist" class="input" maxlength="100" required /></div>
+        <div class="field"><label for="editSongCover">Cover Artwork URL (HTTPS)</label><input type="url" id="editSongCover" class="input" maxlength="500" /></div>
+        <button type="submit" class="btn btn-primary">Save Metadata Changes</button>
       </form>
     </div>
   </div>
+
+  <!-- 3. User Account Details & Activity Modal -->
+  <div class="modal-backdrop hidden" id="admUserDetailModal" role="dialog" aria-modal="true" aria-label="User Details">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="udTitle">User Account Details</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseUserDetail">Close</button>
+      </div>
+      <div class="stack" id="udBody"></div>
+    </div>
+  </div>
+
+  <!-- 4. Bulk Add Movie + Multiple Songs Modal -->
+  <div class="modal-backdrop hidden" id="admMovieBulkModal" role="dialog" aria-modal="true" aria-label="Add Movie and Multiple Songs">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>Add Movie Soundtrack (Multiple Songs)</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseMovieBulk">Close</button>
+      </div>
+      <form id="admMovieBulkForm" class="stack" autocomplete="off">
+        <div class="row">
+          <div class="field"><label for="mbMovieName">Movie Name *</label><input type="text" id="mbMovieName" class="input" maxlength="120" placeholder="e.g. Kabir Singh" required /></div>
+          <div class="field"><label for="mbAltName">Alternative Names</label><input type="text" id="mbAltName" class="input" maxlength="160" placeholder="कबीर सिंह, Kabir Sing" /></div>
+          <div class="field"><label for="mbYear">Release Year</label><input type="number" id="mbYear" class="input" min="1930" max="2099" placeholder="2019" /></div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="mbLang">Language</label>
+            <select id="mbLang" class="select">
+              <option value="hindi">Hindi</option><option value="punjabi">Punjabi</option><option value="gujarati">Gujarati</option>
+              <option value="bhojpuri">Bhojpuri</option><option value="english">English</option><option value="tamil">Tamil</option><option value="telugu">Telugu</option>
+            </select>
+          </div>
+          <div class="field"><label for="mbAlbum">Album / OST Name</label><input type="text" id="mbAlbum" class="input" maxlength="140" /></div>
+          <div class="field"><label for="mbLabel">Music Label</label><input type="text" id="mbLabel" class="input" maxlength="100" /></div>
+        </div>
+        <div class="field">
+          <label for="mbSongsLines">Songs List (one per line: Song Name | Artist | Official YouTube/Audio URL)</label>
+          <textarea id="mbSongsLines" class="textarea mono" rows="6" placeholder="Bekhayali | Sachet Tandon | https://www.youtube.com/watch?v=...&#10;Tujhe Kitna Chahne Lage | Arijit Singh | https://www.youtube.com/watch?v=..." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" id="btnSubmitMovieBulk">Publish All Movie Soundtrack Songs</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. Edit Movie Metadata Modal -->
+  <div class="modal-backdrop hidden" id="admMovieEditModal" role="dialog" aria-modal="true" aria-label="Edit Movie Metadata">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Edit Movie Metadata</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseMovieEdit">Close</button>
+      </div>
+      <form id="admMovieEditForm" class="stack" autocomplete="off">
+        <input type="hidden" id="meOldName" value="" />
+        <div class="field"><label for="meNewName">Movie Name *</label><input type="text" id="meNewName" class="input" maxlength="120" required /></div>
+        <div class="field"><label for="meAltName">Alternative Movie Names</label><input type="text" id="meAltName" class="input" maxlength="160" /></div>
+        <div class="row">
+          <div class="field"><label for="meYear">Release Year</label><input type="number" id="meYear" class="input" min="1930" max="2099" /></div>
+          <div class="field"><label for="meLang">Language</label><input type="text" id="meLang" class="input" maxlength="40" /></div>
+        </div>
+        <div class="field"><label for="meAlbum">Album Name</label><input type="text" id="meAlbum" class="input" maxlength="140" /></div>
+        <div class="field"><label for="meLabel">Music Label</label><input type="text" id="meLabel" class="input" maxlength="100" /></div>
+        <button type="submit" class="btn btn-primary">Update All Tracks for This Movie</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION HOST -->
+  <div class="toast-host" id="admToastHost" aria-live="polite"></div>
 
   <script src="/security.js" defer></script>
   <script src="/ops-portal-9x4k/admin.js" defer></script>
