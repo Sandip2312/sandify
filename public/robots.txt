@@ -1,8 +1,5 @@
 User-agent: *
 Allow: /
-Allow: /about.html
-Allow: /privacy.html
-Allow: /terms.html
-Allow: /dmca.html
+Disallow: /ops-portal-9x4k/
 
 Sitemap: https://sandify-sandip2312.pages.dev/sitemap.xml
