@@ -371,6 +371,9 @@
     dailyNotifications: { enabled: true, paused: false, defaultTime: '19:00', templates: [] },
     promoBanner: { enabled: false, title: '', subtitle: '', buttonText: 'Open', linkUrl: '', imageUrl: '' },
     sectionOrder: [],
+    visibleHomeCategories: ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'],
+    showAllCategoryChip: false,
+    filterBrowseGridCategories: true,
     socialLinks: {},
     googleClientId: ''
   };
@@ -911,6 +914,7 @@
   function renderRegionalHomeShelves() {
     const host = $('regionalHomeShelves');
     if (!host) return;
+    host.classList.toggle('hidden', isSectionHiddenByAdmin('regional_shelves'));
     host.textContent = '';
     // Only show shelves that have genuine verified tracks (NEVER fake cards!)
     const populated = (regionalHomeShelvesData || []).filter((sh) => Array.isArray(sh.tracks) && sh.tracks.length > 0);
@@ -1333,15 +1337,59 @@
     if ($('profHistCount')) $('profHistCount').textContent = String(readLocalJson(LS_HISTORY, []).length);
   }
 
+  function getVisibleHomeCategoriesList() {
+    const raw = Array.isArray(publicConfig.visibleHomeCategories) && publicConfig.visibleHomeCategories.length
+      ? publicConfig.visibleHomeCategories
+      : ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'];
+    const map = new Map(SANDIFY_CATEGORIES.map((c) => [c.id, c]));
+    const ordered = [];
+    raw.forEach((id) => {
+      if (map.has(id)) ordered.push(map.get(id));
+    });
+    return ordered.length ? ordered : SANDIFY_CATEGORIES.slice(0, 6);
+  }
+
+  function applyHomeCategoryVisibility() {
+    const bar = $('homeCategoryBar');
+    const visList = getVisibleHomeCategoriesList();
+    const visSet = new Set(visList.map((c) => c.id));
+    const showAllChip = publicConfig.showAllCategoryChip === true;
+    if (bar) {
+      const allBtn = bar.querySelector('[data-homefilter="all"]');
+      if (allBtn) {
+        allBtn.classList.toggle('hidden', !showAllChip);
+        bar.prepend(allBtn);
+      }
+      visList.forEach((cat) => {
+        const btn = bar.querySelector(`[data-homefilter="${cat.id}"]`);
+        if (btn) {
+          btn.classList.remove('hidden');
+          bar.appendChild(btn);
+        }
+      });
+      bar.querySelectorAll('[data-homefilter]').forEach((btn) => {
+        const key = btn.dataset.homefilter;
+        if (key === 'all') return;
+        btn.classList.toggle('hidden', !visSet.has(key));
+      });
+    }
+    renderBrowseCategoriesGrid();
+  }
+
   function renderBrowseCategoriesGrid() {
     const grid = $('browseCategoriesGrid');
     const quick = $('searchQuickChips');
+    const filterGrid = publicConfig.filterBrowseGridCategories !== false;
+    const baseCats = filterGrid ? getVisibleHomeCategoriesList() : SANDIFY_CATEGORIES;
+    if ($('activeCategoryPill') && activeHomeFilter === 'all') {
+      $('activeCategoryPill').textContent = filterGrid ? `${baseCats.length} Main Categories` : 'All Categories';
+    }
     if (grid) {
       grid.textContent = '';
       const customCats = (homeFeed.managedCategories || []).map((mc) => ({
         id: mc.id, label: mc.label, sub: mc.sub || 'Curated Category', query: mc.query || mc.label, cls: 'cat-hindi', isCustom: true
       }));
-      [...SANDIFY_CATEGORIES, ...customCats].forEach((cat) => {
+      [...baseCats, ...customCats].forEach((cat) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `sp-cat-tile ${cat.cls}${activeHomeFilter === cat.id ? ' active' : ''}`;
@@ -1372,7 +1420,8 @@
   }
 
   function selectHomeCategory(catId) {
-    activeHomeFilter = catId || 'all';
+    const nextFilter = (catId && catId !== 'all' && activeHomeFilter === catId) ? 'all' : (catId || 'all');
+    activeHomeFilter = nextFilter;
     document.querySelectorAll('[data-homefilter]').forEach((c) => {
       const isAct = c.dataset.homefilter === activeHomeFilter;
       c.classList.toggle('active', isAct);
@@ -1380,7 +1429,10 @@
     });
     const catMeta = SANDIFY_CATEGORIES.find((c) => c.id === activeHomeFilter);
     if ($('activeCategoryPill')) {
-      $('activeCategoryPill').textContent = catMeta ? `${catMeta.label} Selected` : 'All Categories';
+      const filterGrid = publicConfig.filterBrowseGridCategories !== false;
+      $('activeCategoryPill').textContent = catMeta
+        ? `${catMeta.label} Selected`
+        : (filterGrid ? `${getVisibleHomeCategoriesList().length} Main Categories` : 'All Categories');
     }
     renderBrowseCategoriesGrid();
     if (catMeta) {
@@ -3512,6 +3564,11 @@
         dailyNotifications: (data.dailyNotifications && typeof data.dailyNotifications === 'object') ? data.dailyNotifications : { enabled: true, paused: false, defaultTime: '19:00', templates: [] },
         promoBanner: data.promoBanner || { enabled: false },
         sectionOrder: Array.isArray(data.sectionOrder) ? data.sectionOrder : [],
+        visibleHomeCategories: Array.isArray(data.visibleHomeCategories) && data.visibleHomeCategories.length
+          ? data.visibleHomeCategories
+          : ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'],
+        showAllCategoryChip: data.showAllCategoryChip === true,
+        filterBrowseGridCategories: data.filterBrowseGridCategories !== false,
         socialLinks: data.socialLinks || {},
         googleClientId: Sec.cleanUserInputText(data.googleClientId || '', 140)
       };
@@ -3793,6 +3850,9 @@
         }
       });
     }
+
+    // 3b. Apply Main Language Filter Chips & Browse Categories Visibility
+    applyHomeCategoryVisibility();
 
     // 4. Apply Dynamic Footer & Social Links
     const soc = publicConfig.socialLinks || {};
