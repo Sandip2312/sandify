@@ -130,6 +130,8 @@
   let voiceListening = false;
   let selectedVoiceLangCode = 'hi-IN';
   let selectedVoiceLangLabel = 'Hindi';
+  let apkKeyboardVoiceUntilMs = 0;
+  let apkKeyboardVoiceTimer = null;
 
   function hasNativeMedia3Bridge() {
     return Boolean(
@@ -3333,7 +3335,9 @@
   }
 
   async function executeSearch(rawQuery) {
-    const q = Sec.cleanUserInputText(rawQuery, 100);
+    if (apkKeyboardVoiceTimer) { clearTimeout(apkKeyboardVoiceTimer); apkKeyboardVoiceTimer = null; }
+    apkKeyboardVoiceUntilMs = 0;
+    const q = cleanVoiceSpokenQuery(Sec.cleanUserInputText(rawQuery, 100));
     if (!q) return;
     $('desktopSearchInput').value = q;
     $('mobileSearchInput').value = q;
@@ -5704,7 +5708,42 @@
     }
   }
 
+  function triggerDirectKeyboardVoiceTyping() {
+    switchView('search');
+    const isMob = window.innerWidth <= 900 || inAndroidApk;
+    const inp = isMob ? $('mobileSearchInput') : $('desktopSearchInput');
+    apkKeyboardVoiceUntilMs = Date.now() + 20000;
+    if (inp) {
+      inp.value = '';
+      inp.placeholder = 'Tap Keyboard Mic & speak song, artist, or movie...';
+      inp.focus();
+      try { inp.click(); } catch { /* ignore */ }
+    }
+    showToast('Tap the Mic icon on your keyboard to speak in Hindi, Gujarati, Punjabi & more!');
+  }
+
+  function hasNativeVoiceBridge() {
+    return Boolean(
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeVoiceSearch === 'function' &&
+      window.SandifyAndroid.hasNativeVoiceSearch() === true
+    );
+  }
+
   function openVoiceSearchModal() {
+    // Option 2 (Zero APK Reinstall): Existing installed APK lacks RECORD_AUDIO permission,
+    // so bypass error modal completely and open Search + Android Keyboard (Gboard) Voice Typing directly!
+    if (inAndroidApk && !hasNativeVoiceBridge()) {
+      triggerDirectKeyboardVoiceTyping();
+      return;
+    }
+
+    const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!hasSpeechApi) {
+      triggerDirectKeyboardVoiceTyping();
+      return;
+    }
+
     const savedV = readLocalJson(LS_VOICE_LANG, { code: 'hi-IN', label: 'Hindi' });
     selectedVoiceLangCode = (savedV && savedV.code) || 'hi-IN';
     selectedVoiceLangLabel = (savedV && savedV.label) || 'Hindi';
@@ -5716,12 +5755,6 @@
       $('voiceSearchModal').classList.remove('hidden');
       pushBrowserNavEntry('modal-voice');
       syncNativeBackAvailability();
-    }
-    const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (!hasSpeechApi) {
-      if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Use your Android Keyboard Microphone (Gboard) for 14-language voice search!';
-      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
-      return;
     }
     startBrowserVoiceRecognition();
   }
@@ -6463,12 +6496,30 @@
     if ($('btnVoiceUseKeyboardMic')) {
       $('btnVoiceUseKeyboardMic').addEventListener('click', () => {
         closeVoiceSearchModal();
-        switchView('search');
-        const inp = window.innerWidth <= 900 ? $('mobileSearchInput') : $('desktopSearchInput');
-        if (inp) { inp.focus(); }
-        showToast('Tap the Microphone icon on your keyboard to speak in any language!');
+        triggerDirectKeyboardVoiceTyping();
       });
     }
+    ['mobileSearchInput', 'desktopSearchInput'].forEach((inpId) => {
+      const inpEl = $(inpId);
+      if (!inpEl) return;
+      inpEl.addEventListener('input', () => {
+        if (Date.now() > apkKeyboardVoiceUntilMs) return;
+        const val = inpEl.value.trim();
+        if (apkKeyboardVoiceTimer) clearTimeout(apkKeyboardVoiceTimer);
+        if (val.length < 2) return;
+        // Auto-start search ~1.1s after Gboard voice typing finishes speaking
+        apkKeyboardVoiceTimer = setTimeout(() => {
+          const latest = inpEl.value.trim();
+          if (latest.length >= 2 && Date.now() <= apkKeyboardVoiceUntilMs + 2500) {
+            const cleaned = cleanVoiceSpokenQuery(latest);
+            if (cleaned) {
+              inpEl.value = cleaned;
+              executeSearch(cleaned);
+            }
+          }
+        }, 1150);
+      });
+    });
 
     if ($('btnSplashRetry')) {
       $('btnSplashRetry').addEventListener('click', () => {
