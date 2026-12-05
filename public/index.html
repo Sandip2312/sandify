@@ -98,37 +98,6 @@
     <main class="sp-main" id="mainScroll">
       <!-- VIEW 1: HOME (Premium Dark-Mode Music Experience) -->
       <section id="viewHome">
-        <div class="sp-filter-row" id="homeCategoryBar" role="tablist" aria-label="Music Categories">
-          <button type="button" class="sp-chip active" data-homefilter="all" role="tab" aria-selected="true">All</button>
-          <button type="button" class="sp-chip" data-homefilter="marwadi" role="tab" aria-selected="false">Marwadi</button>
-          <button type="button" class="sp-chip" data-homefilter="rajasthani" role="tab" aria-selected="false">Rajasthani</button>
-          <button type="button" class="sp-chip" data-homefilter="gujarati" role="tab" aria-selected="false">Gujarati</button>
-          <button type="button" class="sp-chip" data-homefilter="garba" role="tab" aria-selected="false">Garba</button>
-          <button type="button" class="sp-chip" data-homefilter="hindi" role="tab" aria-selected="false">Hindi</button>
-          <button type="button" class="sp-chip" data-homefilter="punjabi" role="tab" aria-selected="false">Punjabi</button>
-          <button type="button" class="sp-chip" data-homefilter="bhojpuri" role="tab" aria-selected="false">Bhojpuri</button>
-          <button type="button" class="sp-chip" data-homefilter="haryanvi" role="tab" aria-selected="false">Haryanvi</button>
-          <button type="button" class="sp-chip" data-homefilter="marathi" role="tab" aria-selected="false">Marathi</button>
-          <button type="button" class="sp-chip" data-homefilter="bengali" role="tab" aria-selected="false">Bengali</button>
-          <button type="button" class="sp-chip" data-homefilter="tamil" role="tab" aria-selected="false">Tamil</button>
-          <button type="button" class="sp-chip" data-homefilter="telugu" role="tab" aria-selected="false">Telugu</button>
-          <button type="button" class="sp-chip" data-homefilter="malayalam" role="tab" aria-selected="false">Malayalam</button>
-          <button type="button" class="sp-chip" data-homefilter="kannada" role="tab" aria-selected="false">Kannada</button>
-          <button type="button" class="sp-chip" data-homefilter="assamese" role="tab" aria-selected="false">Assamese</button>
-          <button type="button" class="sp-chip" data-homefilter="odia" role="tab" aria-selected="false">Odia</button>
-          <button type="button" class="sp-chip" data-homefilter="kashmiri" role="tab" aria-selected="false">Kashmiri</button>
-          <button type="button" class="sp-chip" data-homefilter="devotional" role="tab" aria-selected="false">Bhajan &amp; Devotional</button>
-          <button type="button" class="sp-chip" data-homefilter="folk" role="tab" aria-selected="false">Folk</button>
-          <button type="button" class="sp-chip" data-homefilter="classical" role="tab" aria-selected="false">Classical</button>
-          <button type="button" class="sp-chip" data-homefilter="sufi" role="tab" aria-selected="false">Sufi</button>
-          <button type="button" class="sp-chip" data-homefilter="english" role="tab" aria-selected="false">English</button>
-          <button type="button" class="sp-chip" data-homefilter="indie" role="tab" aria-selected="false">Indie</button>
-          <button type="button" class="sp-chip" data-homefilter="romantic" role="tab" aria-selected="false">Romantic</button>
-          <button type="button" class="sp-chip" data-homefilter="sad" role="tab" aria-selected="false">Sad</button>
-          <button type="button" class="sp-chip" data-homefilter="workout" role="tab" aria-selected="false">Workout</button>
-          <button type="button" class="sp-chip" data-homefilter="relaxation" role="tab" aria-selected="false">Relaxation</button>
-        </div>
-
         <div id="homeDynamicSections">
           <!-- Section: Homepage Hero Section -->
           <div class="sp-hero-card" id="homeHeroSection" data-secid="hero_banner">
@@ -159,6 +128,38 @@
 
           <!-- Section: Quick Access Grid -->
           <div class="sp-quick-grid" id="homeQuickGrid" data-secid="quick_grid"></div>
+
+          <!-- Section: Top Language Filter Chips Bar (Admin Configurable — Default 6 Main) -->
+          <div class="sp-filter-row" id="homeCategoryBar" data-secid="category_chips" role="tablist" aria-label="Music Categories">
+            <button type="button" class="sp-chip active hidden" data-homefilter="all" role="tab" aria-selected="true">All</button>
+            <button type="button" class="sp-chip" data-homefilter="hindi" role="tab" aria-selected="false">Hindi</button>
+            <button type="button" class="sp-chip" data-homefilter="punjabi" role="tab" aria-selected="false">Punjabi</button>
+            <button type="button" class="sp-chip" data-homefilter="bhojpuri" role="tab" aria-selected="false">Bhojpuri</button>
+            <button type="button" class="sp-chip" data-homefilter="gujarati" role="tab" aria-selected="false">Gujarati</button>
+            <button type="button" class="sp-chip" data-homefilter="english" role="tab" aria-selected="false">English</button>
+            <button type="button" class="sp-chip" data-homefilter="devotional" role="tab" aria-selected="false">Bhajan &amp; Devotional</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="marwadi" role="tab" aria-selected="false">Marwadi</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="rajasthani" role="tab" aria-selected="false">Rajasthani</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="garba" role="tab" aria-selected="false">Garba</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="haryanvi" role="tab" aria-selected="false">Haryanvi</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="marathi" role="tab" aria-selected="false">Marathi</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="bengali" role="tab" aria-selected="false">Bengali</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="tamil" role="tab" aria-selected="false">Tamil</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="telugu" role="tab" aria-selected="false">Telugu</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="malayalam" role="tab" aria-selected="false">Malayalam</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="kannada" role="tab" aria-selected="false">Kannada</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="assamese" role="tab" aria-selected="false">Assamese</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="odia" role="tab" aria-selected="false">Odia</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="kashmiri" role="tab" aria-selected="false">Kashmiri</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="folk" role="tab" aria-selected="false">Folk</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="classical" role="tab" aria-selected="false">Classical</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="sufi" role="tab" aria-selected="false">Sufi</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="indie" role="tab" aria-selected="false">Indie</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="romantic" role="tab" aria-selected="false">Romantic</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="sad" role="tab" aria-selected="false">Sad</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="workout" role="tab" aria-selected="false">Workout</button>
+            <button type="button" class="sp-chip hidden" data-homefilter="relaxation" role="tab" aria-selected="false">Relaxation</button>
+          </div>
 
           <!-- Section: Browse All 10 Language & Mood Categories -->
           <div class="sp-section" id="sectionBrowseCategories" data-secid="categories_grid">
