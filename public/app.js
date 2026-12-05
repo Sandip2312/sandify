@@ -61,6 +61,9 @@
   const LS_EXCLUDED_TASTE = 'sandify_excluded_taste_v43';
   const LS_SPOTIFY_OAUTH = 'sandify_sp_oauth_v43';
   const LS_DAILY_NOTIF_PREF = 'sandify_daily_notif_v63';
+  const LS_LAST_PLAYBACK = 'sandify_last_playback_v66';
+  const LS_RESUME_PREF = 'sandify_auto_resume_pref_v66';
+  const LS_VOICE_LANG = 'sandify_voice_lang_v66';
 
   // Runtime state
   let currentQueue = [];
@@ -119,6 +122,14 @@
   let nativeMedia3Playing = false;
   let nativeMedia3PosSec = 0;
   let nativeMedia3DurSec = 0;
+  let pendingRestoreSeekSec = 0;
+  let restoredTrackPendingLoad = false;
+  let restoredSavedDurationSec = 0;
+  let lastPlaybackPersistMs = 0;
+  let activeSpeechRecognition = null;
+  let voiceListening = false;
+  let selectedVoiceLangCode = 'hi-IN';
+  let selectedVoiceLangLabel = 'Hindi';
 
   function hasNativeMedia3Bridge() {
     return Boolean(
@@ -248,8 +259,16 @@
         return;
       }
       if (ev.type === 'play' || ev.type === 'pause' || ev.type === 'progress') {
-        if (ev.type === 'play') { nativeMedia3Playing = true; userPausedAudio = false; consecutiveAutoErrors = 0; clearPlaybackError(); }
-        if (ev.type === 'pause') { nativeMedia3Playing = false; }
+        if (ev.type === 'play') {
+          nativeMedia3Playing = true; userPausedAudio = false; consecutiveAutoErrors = 0; clearPlaybackError();
+          if (pendingRestoreSeekSec > 1 && window.SandifyAndroid && typeof window.SandifyAndroid.seekNative === 'function') {
+            const seekMs = Math.floor(pendingRestoreSeekSec * 1000);
+            pendingRestoreSeekSec = 0;
+            try { window.SandifyAndroid.seekNative(seekMs); } catch { /* ignore */ }
+          }
+          persistLastPlaybackState(true);
+        }
+        if (ev.type === 'pause') { nativeMedia3Playing = false; persistLastPlaybackState(true); }
         nativeMedia3PosSec = Math.max(0, (Number(ev.positionMs) || 0) / 1000);
         nativeMedia3DurSec = Math.max(0, (Number(ev.durationMs) || 0) / 1000);
         const pct = nativeMedia3DurSec > 0 ? Math.min(100, Math.floor((nativeMedia3PosSec / nativeMedia3DurSec) * 100)) : 0;
@@ -260,6 +279,8 @@
         if ($('sheetTimeCur')) $('sheetTimeCur').textContent = formatTime(nativeMedia3PosSec);
         if ($('timeTotal')) $('timeTotal').textContent = formatTime(nativeMedia3DurSec);
         if ($('sheetTimeTot')) $('sheetTimeTot').textContent = formatTime(nativeMedia3DurSec);
+        updateMiniPlayerTimeChip(nativeMedia3PosSec, nativeMedia3DurSec);
+        if (ev.type === 'progress') persistLastPlaybackState(false);
         updatePlayerButtons();
         const eng = getEngine();
         if (eng && currentTrack && nativeMedia3PosSec >= 10 && eng.state.telemetrySentForTrackId !== currentTrack.id) {
@@ -1987,7 +2008,7 @@
     loadAboutArtistCard(track);
   }
 
-  async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '', fromAutoAdvance = false) {
+  async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '', fromAutoAdvance = false, startAtSec = 0) {
     const mySeq = ++playRequestSeq;
     if (!tracks[index]) return;
     if (!isLifetimeUnlocked()) {
@@ -2003,6 +2024,8 @@
     currentIndex = index;
     const track = currentQueue[index];
     currentTrack = track;
+    restoredTrackPendingLoad = false;
+    pendingRestoreSeekSec = Math.max(0, Number(startAtSec) || 0);
 
     if (contextTitle) {
       playingContextLabel = isQueuePlaylistMode ? 'Playing from Playlist' : 'Playing from Sandify';
@@ -2023,14 +2046,18 @@
     let nativePlayableUri = '';
 
     // 1. User Local Device Audio (content:// or blob:) — works 100% even in Airplane Mode!
-    if (track.source === 'local' && track.audioUrl) {
-      if (track.audioUrl.startsWith('content://') || track.audioUrl.startsWith('file://')) {
+    if (track.source === 'local') {
+      if (track.audioUrl && (track.audioUrl.startsWith('content://') || track.audioUrl.startsWith('file://'))) {
         nativePlayableUri = track.audioUrl;
         playableSrc = track.audioUrl;
         $('playerArtist').textContent = `${track.artist} • Local File`;
-      } else if (track.audioUrl.startsWith('blob:')) {
+      } else if (track.audioUrl && track.audioUrl.startsWith('blob:')) {
         playableSrc = track.audioUrl;
         $('playerArtist').textContent = `${track.artist} • Local File`;
+      } else {
+        showToast('Local file needs to be re-selected from Offline & Local Music after restart.');
+        switchView('offline');
+        return;
       }
     }
 
@@ -2165,6 +2192,7 @@
       if (activeNativeMedia3) {
         saveToHistory(track);
         recordPlayForTasteAndAutoPlaylist(track);
+        persistLastPlaybackState(true);
         updatePlayerButtons();
         if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
         if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
@@ -2174,11 +2202,26 @@
 
     if (mySeq !== playRequestSeq) return;
     stopNativeMedia3IfActive();
+    const resumeSeekTarget = pendingRestoreSeekSec;
     audio.src = playableSrc;
     audio.load();
+    if (resumeSeekTarget > 1) {
+      const applyExactSeek = () => {
+        if (pendingRestoreSeekSec > 1 && Number.isFinite(audio.duration) && audio.duration > 2) {
+          audio.currentTime = Math.min(pendingRestoreSeekSec, Math.max(0, audio.duration - 1.5));
+          pendingRestoreSeekSec = 0;
+        }
+      };
+      audio.addEventListener('loadedmetadata', applyExactSeek, { once: true });
+      audio.addEventListener('canplay', applyExactSeek, { once: true });
+    }
     try {
       if (eng) await eng.resumeContextIfNeeded();
       await audio.play();
+      if (pendingRestoreSeekSec > 1 && Number.isFinite(audio.duration) && audio.duration > 2) {
+        audio.currentTime = Math.min(pendingRestoreSeekSec, Math.max(0, audio.duration - 1.5));
+        pendingRestoreSeekSec = 0;
+      }
       if (mySeq !== playRequestSeq) return;
       consecutiveAutoErrors = 0;
       if (eng) {
@@ -2222,6 +2265,7 @@
 
     saveToHistory(track);
     recordPlayForTasteAndAutoPlaylist(track);
+    persistLastPlaybackState(true);
     updatePlayerButtons();
     updateMediaSession(track);
 
@@ -2315,9 +2359,18 @@
     }
 
     const isOff = Boolean(currentTrack && offlineIds.has(currentTrack.id));
+    const canDownloadOffline = Boolean(
+      currentTrack &&
+      currentTrack.source !== 'local' &&
+      currentTrack.source !== 'youtube' &&
+      !currentTrack.youtubeId &&
+      !(currentTrack.source === 'spotify' && !currentTrack.audioUrl)
+    );
+    $('btnPlayerOffline').classList.toggle('hidden', !canDownloadOffline && !isOff);
     $('btnPlayerOffline').textContent = isOff ? '\u2713' : '\u2193';
     $('btnPlayerOffline').classList.toggle('active', isOff);
     if ($('btnSheetOffline')) {
+      $('btnSheetOffline').classList.toggle('hidden', !canDownloadOffline && !isOff);
       $('btnSheetOffline').textContent = isOff ? '\u2713 Saved Offline' : '\u2193 Save Offline';
       $('btnSheetOffline').classList.toggle('active', isOff);
     }
@@ -2413,7 +2466,7 @@
       const hasOverlay = Boolean(
         ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
         ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
-        ['apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+        ['voiceSearchModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
       );
       try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
     }
@@ -4592,7 +4645,7 @@
       }
       return 'CONSUMED';
     }
-    const modals = ['dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
+    const modals = ['voiceSearchModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
         lastHomeBackTapMs = 0;
@@ -5318,6 +5371,361 @@
     }
   }
 
+
+  // ==========================================================================
+  // PHASE 14 (v6.6.0): ZERO-REINSTALL OTA IMPROVEMENTS
+  //  1. Branded Web Splash Screen (Smooth Dismiss + Offline Recovery)
+  //  2. Multi-Language Free Voice Search (Web Speech API + Android Keyboard Fallback)
+  //  3. Last Played Song Automatic Restore & Exact Position Resume
+  // ==========================================================================
+  let webSplashDismissed = false;
+
+  function dismissWebSplash(forceNow = false) {
+    const el = $('sandifyWebSplash');
+    if (!el || webSplashDismissed) return;
+    if (!forceNow && !navigator.onLine && !homeFeed.popularAlbums.length && !offlineRecords.length && !currentTrack) {
+      if ($('webSplashLoader')) $('webSplashLoader').classList.add('hidden');
+      if ($('webSplashOfflineBox')) $('webSplashOfflineBox').classList.remove('hidden');
+      return;
+    }
+    webSplashDismissed = true;
+    el.classList.add('fade-out');
+    setTimeout(() => { el.classList.add('hidden'); }, 300);
+  }
+
+  function updateMiniPlayerTimeChip(curSec, durSec) {
+    const el = $('playerTimeCompact');
+    if (!el) return;
+    const c = Math.max(0, Math.floor(Number(curSec) || 0));
+    const d = Math.max(0, Math.floor(Number(durSec) || 0));
+    if (!currentTrack || (c === 0 && d === 0)) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = d > 0 ? `${formatTime(c)} / ${formatTime(d)}` : formatTime(c);
+    el.classList.remove('hidden');
+  }
+
+  function sanitizeTrackForPersistentStorage(rawTrack) {
+    const clean = sanitizeTrack(rawTrack || {});
+    // SECURITY & RELIABILITY: Never permanently store expiring online CDN audio URLs!
+    // Keep content:// URIs for persisted Android local files; clear online audioUrl & temporary blob: URLs
+    const keepAudioUrl = (clean.source === 'local' && (clean.audioUrl.startsWith('content://') || clean.audioUrl.startsWith('file://')))
+      ? clean.audioUrl
+      : '';
+    return {
+      id: clean.id,
+      title: clean.title,
+      artist: clean.artist,
+      album: clean.album,
+      movie: clean.movie,
+      cover: clean.cover,
+      artworkUri: clean.artworkUri,
+      audioUrl: keepAudioUrl,
+      youtubeId: clean.youtubeId,
+      youtubeUrl: clean.youtubeUrl,
+      spotifyUrl: clean.spotifyUrl,
+      externalUrl: clean.externalUrl,
+      sourcePlatform: clean.sourcePlatform,
+      language: clean.language,
+      year: clean.year,
+      source: clean.source
+    };
+  }
+
+  function persistLastPlaybackState(force = false) {
+    if (!currentTrack || !currentTrack.id) return;
+    const now = Date.now();
+    if (!force && (now - lastPlaybackPersistMs) < 10000) return;
+    lastPlaybackPersistMs = now;
+
+    const audio = $('audioEngine');
+    let posSec = 0;
+    let durSec = restoredSavedDurationSec || 0;
+    let isActivelyPlaying = false;
+
+    if (activeNativeMedia3) {
+      posSec = Math.max(0, nativeMedia3PosSec || 0);
+      durSec = Math.max(durSec, nativeMedia3DurSec || 0);
+      isActivelyPlaying = Boolean(nativeMedia3Playing);
+    } else if (restoredTrackPendingLoad) {
+      posSec = Math.max(0, pendingRestoreSeekSec || 0);
+      durSec = Math.max(0, restoredSavedDurationSec || 0);
+      isActivelyPlaying = false;
+    } else if (audio && audio.currentSrc) {
+      posSec = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
+      durSec = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durSec;
+      isActivelyPlaying = Boolean(!audio.paused && !audio.ended);
+    } else if (activeYtEmbedPlaying) {
+      isActivelyPlaying = !userPausedAudio;
+    }
+
+    const compactQueue = (Array.isArray(currentQueue) && currentQueue.length ? currentQueue : [currentTrack])
+      .slice(0, 40)
+      .map(sanitizeTrackForPersistentStorage);
+    const safeIdx = Math.max(0, Math.min(compactQueue.length - 1, currentIndex >= 0 ? currentIndex : 0));
+
+    writeLocalJson(LS_LAST_PLAYBACK, {
+      track: sanitizeTrackForPersistentStorage(currentTrack),
+      positionSec: Math.floor(posSec),
+      durationSec: Math.floor(durSec),
+      queue: compactQueue,
+      queueIndex: safeIdx,
+      isQueuePlaylistMode: Boolean(isQueuePlaylistMode),
+      playingContextLabel: Sec.cleanUserInputText(playingContextLabel || 'Playing from Sandify', 60),
+      playingContextName: Sec.cleanUserInputText(playingContextName || 'Last Played', 80),
+      playingPlaylistId: Sec.cleanUserInputText(playingPlaylistId || '', 80),
+      isShuffle: Boolean(isShuffle),
+      repeatMode: repeatMode || 'off',
+      wasPlaying: isActivelyPlaying,
+      savedAt: new Date().toISOString()
+    });
+  }
+
+  function isAutoResumeEnabled() {
+    const val = readLocalJson(LS_RESUME_PREF, { enabled: false });
+    return Boolean(val && val.enabled === true);
+  }
+
+  function clearLastPlayedState() {
+    localStorage.removeItem(LS_LAST_PLAYBACK);
+    const audio = $('audioEngine');
+    if (audio && !audio.paused) audio.pause();
+    if (audio) audio.removeAttribute('src');
+    stopNativeMedia3IfActive();
+    closeYouTubeAudioDock();
+    currentTrack = null;
+    currentQueue = [];
+    currentIndex = -1;
+    pendingRestoreSeekSec = 0;
+    restoredTrackPendingLoad = false;
+    restoredSavedDurationSec = 0;
+    $('playerTitle').textContent = 'Select a song to play';
+    $('playerArtist').textContent = 'Sandify Smart Audio Engine';
+    setSafeCoverImg($('playerCover'), '/icons/icon-192.png', '/icons/icon-192.png');
+    $('sheetTitle').textContent = 'Select a song';
+    $('sheetArtist').textContent = 'Sandify';
+    setSafeCoverImg($('sheetCover'), '/icons/icon-512.png', '/icons/icon-512.png');
+    $('seekBar').value = 0;
+    $('sheetSeekBar').value = 0;
+    if ($('miniProgressFill')) $('miniProgressFill').style.width = '0%';
+    $('timeCurrent').textContent = '0:00';
+    $('sheetTimeCur').textContent = '0:00';
+    $('timeTotal').textContent = '0:00';
+    $('sheetTimeTot').textContent = '0:00';
+    updateMiniPlayerTimeChip(0, 0);
+    updatePlayerButtons();
+    showToast('Cleared last played song.');
+  }
+
+  function restoreLastPlayedState() {
+    const saved = readLocalJson(LS_LAST_PLAYBACK, null);
+    let trackToRestore = (saved && saved.track && saved.track.id) ? sanitizeTrack(saved.track) : null;
+
+    // Fallback for existing users upgrading to v6.6.0: pull latest track from listening history
+    if (!trackToRestore) {
+      const hist = readLocalJson(LS_HISTORY, []);
+      if (Array.isArray(hist) && hist[0] && hist[0].id) {
+        trackToRestore = sanitizeTrack(hist[0]);
+      }
+    }
+    if (!trackToRestore) return;
+
+    const restoredQueue = (saved && Array.isArray(saved.queue) && saved.queue.length)
+      ? saved.queue.map(sanitizeTrack)
+      : [trackToRestore];
+    const restoredIdx = (saved && Number.isFinite(Number(saved.queueIndex)))
+      ? Math.max(0, Math.min(restoredQueue.length - 1, Math.floor(Number(saved.queueIndex))))
+      : 0;
+
+    currentQueue = restoredQueue;
+    currentIndex = restoredIdx;
+    currentTrack = currentQueue[currentIndex] || trackToRestore;
+    isQueuePlaylistMode = Boolean(saved && saved.isQueuePlaylistMode);
+    playingContextLabel = (saved && saved.playingContextLabel) || 'Last Played on Sandify';
+    playingContextName = (saved && saved.playingContextName) || (currentTrack.album || currentTrack.artist || 'Sandify');
+    playingPlaylistId = (saved && saved.playingPlaylistId) || '';
+
+    isShuffle = Boolean(saved && saved.isShuffle);
+    if ($('btnShuffle')) $('btnShuffle').classList.toggle('active', isShuffle);
+    if ($('btnSheetShuffle')) $('btnSheetShuffle').classList.toggle('active', isShuffle);
+    if (saved && ['off', 'all', 'one'].includes(saved.repeatMode)) {
+      repeatMode = saved.repeatMode;
+    }
+
+    const posSec = Math.max(0, Math.floor(Number(saved && saved.positionSec) || 0));
+    const durSec = Math.max(0, Math.floor(Number(saved && saved.durationSec) || 0));
+    pendingRestoreSeekSec = posSec;
+    restoredSavedDurationSec = durSec;
+    restoredTrackPendingLoad = true;
+    userPausedAudio = true;
+
+    updateNowPlayingVisuals(currentTrack);
+    const pct = durSec > 0 ? Math.min(100, Math.floor((posSec / durSec) * 100)) : 0;
+    if ($('seekBar')) $('seekBar').value = pct;
+    if ($('sheetSeekBar')) $('sheetSeekBar').value = pct;
+    if ($('miniProgressFill')) $('miniProgressFill').style.width = `${pct}%`;
+    if ($('timeCurrent')) $('timeCurrent').textContent = formatTime(posSec);
+    if ($('sheetTimeCur')) $('sheetTimeCur').textContent = formatTime(posSec);
+    if ($('timeTotal')) $('timeTotal').textContent = formatTime(durSec);
+    if ($('sheetTimeTot')) $('sheetTimeTot').textContent = formatTime(durSec);
+    updateMiniPlayerTimeChip(posSec, durSec);
+    updatePlayerButtons();
+
+    // Auto-resume ONLY if user opted into Resume Playback AND closed while playing AND source is permitted (NEVER YouTube/Spotify!)
+    const permittedForAutoResume = Boolean(
+      currentTrack.source !== 'youtube' &&
+      !currentTrack.youtubeId &&
+      currentTrack.source !== 'spotify'
+    );
+    if (saved && saved.wasPlaying && isAutoResumeEnabled() && permittedForAutoResume) {
+      setTimeout(() => {
+        if (restoredTrackPendingLoad && currentTrack) {
+          playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode, playingContextName, false, playingPlaylistId, false, pendingRestoreSeekSec);
+        }
+      }, 450);
+    }
+  }
+
+  // Free Multi-Language Voice Search Engine (Zero Paid APIs)
+  function cleanVoiceSpokenQuery(rawText) {
+    let s = Sec.cleanUserInputText(String(rawText || ''), 120).replace(/[.!?]+$/g, '').trim();
+    if (!s) return '';
+    s = s
+      .replace(/^(please\s+|hey\s+sandify\s+|ok\s+sandify\s+|sandify\s+)/i, '')
+      .replace(/^(play\s+me\s+|play\s+|search\s+for\s+|search\s+|find\s+me\s+|find\s+|listen\s+to\s+|i\s+want\s+to\s+listen\s+to\s+|i\s+want\s+to\s+hear\s+)/i, '')
+      .replace(/^(mujhe\s+|muze\s+|mujko\s+|humko\s+|hume\s+|mere\s+liye\s+|mare\s+|mane\s+)/i, '')
+      .replace(/\s+(sunna\s+hai|sunna\s+hain|suna\s+do|sunao|bajao|baja\s+do|chalao|chala\s+do|lagao|laga\s+do|play\s+karo|play\s+kr\s+do|play\s+kar\s+do|sambhalvu\s+che|sambhalva\s+che|vagado|chalavo|on\s+sandify|please)$/i, '')
+      .replace(/\b(ke\s+latest\s+songs?|ke\s+new\s+songs?|ke\s+hit\s+songs?|ke\s+all\s+songs?|ke\s+sabhi\s+gaane|ke\s+gaane|ke\s+gane|ka\s+gana|ka\s+song|ki\s+songs?|na\s+geet|na\s+songs?)\b/gi, ' songs ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return s.length >= 2 ? s : Sec.cleanUserInputText(String(rawText || ''), 120);
+  }
+
+  function setVoiceListeningUi(isListening) {
+    voiceListening = Boolean(isListening);
+    ['btnVoiceSearchDesktop', 'btnVoiceSearchMobile', 'btnVoiceOrbToggle'].forEach((id) => {
+      if ($(id)) $(id).classList.toggle('listening', voiceListening);
+    });
+  }
+
+  function stopVoiceRecognition() {
+    setVoiceListeningUi(false);
+    if (activeSpeechRecognition) {
+      try { activeSpeechRecognition.abort(); } catch { /* ignore */ }
+      activeSpeechRecognition = null;
+    }
+  }
+
+  function closeVoiceSearchModal() {
+    stopVoiceRecognition();
+    if ($('voiceSearchModal')) $('voiceSearchModal').classList.add('hidden');
+  }
+
+  function startBrowserVoiceRecognition() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Direct browser speech API is unavailable on this WebView.';
+      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
+      return;
+    }
+    if (!navigator.onLine) {
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Internet connection required for speech recognition.';
+      showToast('Connect to the internet to use voice search.');
+      return;
+    }
+
+    stopVoiceRecognition();
+    try {
+      const rec = new SpeechRec();
+      activeSpeechRecognition = rec;
+      rec.lang = selectedVoiceLangCode || 'hi-IN';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+
+      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.add('hidden');
+      if ($('voiceTranscriptText')) $('voiceTranscriptText').textContent = '';
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = `Listening (${selectedVoiceLangLabel})... Speak song, artist, or movie name`;
+      setVoiceListeningUi(true);
+
+      let finalSpoken = '';
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0] ? event.results[i][0].transcript : '';
+          if (event.results[i].isFinal) finalSpoken += ' ' + t;
+          else interim += t;
+        }
+        const liveText = (finalSpoken || interim).trim();
+        if ($('voiceTranscriptText')) $('voiceTranscriptText').textContent = liveText;
+        if (finalSpoken.trim()) {
+          const cleaned = cleanVoiceSpokenQuery(finalSpoken.trim());
+          stopVoiceRecognition();
+          closeVoiceSearchModal();
+          if (cleaned) {
+            if ($('desktopSearchInput')) $('desktopSearchInput').value = cleaned;
+            if ($('mobileSearchInput')) $('mobileSearchInput').value = cleaned;
+            showToast(`Voice Search: "${cleaned}"`);
+            executeSearch(cleaned);
+          }
+        }
+      };
+
+      rec.onerror = (ev) => {
+        const code = (ev && ev.error) || 'unknown';
+        setVoiceListeningUi(false);
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          if ($('voiceStatusText')) $('voiceStatusText').textContent = inAndroidApk
+            ? 'Microphone permission is not enabled in this installed APK.'
+            : 'Microphone permission was denied. Allow mic access in browser settings or use keyboard voice typing.';
+          if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
+        } else if (code === 'language-not-supported') {
+          if ($('voiceStatusText')) $('voiceStatusText').textContent = `${selectedVoiceLangLabel} is not supported by your device voice engine — try Hindi or English.`;
+        } else if (code === 'network') {
+          if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Voice recognition needs an active internet connection.';
+        } else if (code === 'no-speech') {
+          if ($('voiceStatusText')) $('voiceStatusText').textContent = 'No voice detected. Tap the microphone orb and speak clearly.';
+        } else {
+          if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Could not capture voice. Tap the mic orb to retry or use keyboard voice typing.';
+          if (inAndroidApk && $('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
+        }
+      };
+
+      rec.onend = () => {
+        setVoiceListeningUi(false);
+      };
+
+      rec.start();
+    } catch {
+      setVoiceListeningUi(false);
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Voice engine unavailable here — use Android Keyboard Voice Typing below.';
+      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
+    }
+  }
+
+  function openVoiceSearchModal() {
+    const savedV = readLocalJson(LS_VOICE_LANG, { code: 'hi-IN', label: 'Hindi' });
+    selectedVoiceLangCode = (savedV && savedV.code) || 'hi-IN';
+    selectedVoiceLangLabel = (savedV && savedV.label) || 'Hindi';
+    document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vlabel === selectedVoiceLangLabel);
+    });
+    if ($('voiceTranscriptText')) $('voiceTranscriptText').textContent = '';
+    if ($('voiceSearchModal')) {
+      $('voiceSearchModal').classList.remove('hidden');
+      pushBrowserNavEntry('modal-voice');
+      syncNativeBackAvailability();
+    }
+    const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!hasSpeechApi) {
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Use your Android Keyboard Microphone (Gboard) for 14-language voice search!';
+      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.remove('hidden');
+      return;
+    }
+    startBrowserVoiceRecognition();
+  }
+
   function registerSecureServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     const isHttps = window.location.protocol === 'https:';
@@ -5352,6 +5760,7 @@
   document.addEventListener('visibilitychange', () => {
     const audio = $('audioEngine');
     if (document.visibilityState === 'hidden') {
+      persistLastPlaybackState(true);
       if (unsyncedDeltaSec > 0) syncGuestDeviceWithServer();
       // Keep native audio running smoothly if WebView momentarily dips during screen lock
       if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
@@ -5499,6 +5908,11 @@
         updatePlayerButtons();
         return;
       }
+      if (restoredTrackPendingLoad && currentTrack) {
+        if (!checkGuestCanPlay(true)) return;
+        playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode, playingContextName, false, playingPlaylistId, false, pendingRestoreSeekSec);
+        return;
+      }
       if (!audio.src) return;
       if (!checkGuestCanPlay(true)) return;
       ensureWebAudioBooster();
@@ -5549,6 +5963,7 @@
     });
     audio.addEventListener('pause', () => {
       updatePlayerButtons();
+      persistLastPlaybackState(true);
       if ('mediaSession' in navigator) {
         try { navigator.mediaSession.playbackState = 'paused'; } catch { /* ignore */ }
       }
@@ -5591,6 +6006,8 @@
       if ($('miniProgressFill')) $('miniProgressFill').style.width = `${pct}%`;
       $('timeCurrent').textContent = formatTime(cur); $('sheetTimeCur').textContent = formatTime(cur);
       $('timeTotal').textContent = formatTime(dur); $('sheetTimeTot').textContent = formatTime(dur);
+      updateMiniPlayerTimeChip(cur, dur);
+      if (dur > 0 && !audio.paused) persistLastPlaybackState(false);
       if (dur > 0 && Math.floor(cur) % 5 === 0) updateMediaSessionPosition(cur, dur);
 
       const eng = getEngine();
@@ -5614,11 +6031,23 @@
     });
 
     const handleSeek = (val) => {
+      if (restoredTrackPendingLoad && restoredSavedDurationSec > 0) {
+        pendingRestoreSeekSec = Math.floor((Number(val) / 100) * restoredSavedDurationSec);
+        if ($('timeCurrent')) $('timeCurrent').textContent = formatTime(pendingRestoreSeekSec);
+        if ($('sheetTimeCur')) $('sheetTimeCur').textContent = formatTime(pendingRestoreSeekSec);
+        if ($('miniProgressFill')) $('miniProgressFill').style.width = `${Number(val)}%`;
+        updateMiniPlayerTimeChip(pendingRestoreSeekSec, restoredSavedDurationSec);
+        persistLastPlaybackState(true);
+        return;
+      }
       if (activeNativeMedia3 && nativeMedia3DurSec > 0 && window.SandifyAndroid) {
         window.SandifyAndroid.seekNative(Math.floor((Number(val) / 100) * nativeMedia3DurSec * 1000));
         return;
       }
-      if (audio.duration) audio.currentTime = (Number(val) / 100) * audio.duration;
+      if (audio.duration) {
+        audio.currentTime = (Number(val) / 100) * audio.duration;
+        persistLastPlaybackState(true);
+      }
     };
     $('seekBar').addEventListener('input', (e) => handleSeek(e.target.value));
     $('sheetSeekBar').addEventListener('input', (e) => handleSeek(e.target.value));
@@ -6001,6 +6430,69 @@
     }
     updateNotifBellUi();
     checkNotifQueryParamOnBoot();
+
+    // Phase 14 Bindings: Restore Last Played Song, Voice Search, Resume Pref & Branded Web Splash
+    restoreLastPlayedState();
+    if ($('chkAutoResumePlayback')) {
+      $('chkAutoResumePlayback').checked = isAutoResumeEnabled();
+      $('chkAutoResumePlayback').addEventListener('change', (ev) => {
+        writeLocalJson(LS_RESUME_PREF, { enabled: Boolean(ev.target.checked) });
+        showToast(ev.target.checked ? 'Auto-Resume Playback ON' : 'Auto-Resume Playback OFF (restores paused)');
+      });
+    }
+    if ($('btnClearLastPlayed')) $('btnClearLastPlayed').addEventListener('click', clearLastPlayedState);
+
+    if ($('btnVoiceSearchDesktop')) $('btnVoiceSearchDesktop').addEventListener('click', openVoiceSearchModal);
+    if ($('btnVoiceSearchMobile')) $('btnVoiceSearchMobile').addEventListener('click', openVoiceSearchModal);
+    if ($('btnCloseVoiceModal')) $('btnCloseVoiceModal').addEventListener('click', closeVoiceSearchModal);
+    if ($('btnVoiceOrbToggle')) {
+      $('btnVoiceOrbToggle').addEventListener('click', () => {
+        if (voiceListening) stopVoiceRecognition();
+        else startBrowserVoiceRecognition();
+      });
+    }
+    document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedVoiceLangCode = btn.dataset.vlang || 'hi-IN';
+        selectedVoiceLangLabel = btn.dataset.vlabel || 'Hindi';
+        writeLocalJson(LS_VOICE_LANG, { code: selectedVoiceLangCode, label: selectedVoiceLangLabel });
+        document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((b) => b.classList.toggle('active', b === btn));
+        if (window.SpeechRecognition || window.webkitSpeechRecognition) startBrowserVoiceRecognition();
+      });
+    });
+    if ($('btnVoiceUseKeyboardMic')) {
+      $('btnVoiceUseKeyboardMic').addEventListener('click', () => {
+        closeVoiceSearchModal();
+        switchView('search');
+        const inp = window.innerWidth <= 900 ? $('mobileSearchInput') : $('desktopSearchInput');
+        if (inp) { inp.focus(); }
+        showToast('Tap the Microphone icon on your keyboard to speak in any language!');
+      });
+    }
+
+    if ($('btnSplashRetry')) {
+      $('btnSplashRetry').addEventListener('click', () => {
+        if (navigator.onLine) {
+          loadDynamicHomeFeed();
+          dismissWebSplash(true);
+        } else {
+          showToast('Still offline — connect to Wi-Fi/Mobile data or open Offline Music.');
+        }
+      });
+    }
+    if ($('btnSplashOpenOffline')) {
+      $('btnSplashOpenOffline').addEventListener('click', () => {
+        dismissWebSplash(true);
+        switchView('offline');
+      });
+    }
+
+    window.addEventListener('pagehide', () => persistLastPlaybackState(true));
+    window.addEventListener('beforeunload', () => persistLastPlaybackState(true));
+
+    // Smoothly dismiss Web Splash once initial shell & last-played state are hydrated (never artificial 3-5s delay!)
+    setTimeout(() => dismissWebSplash(false), 380);
+    setTimeout(() => dismissWebSplash(true), 1800);
 
     if (window.SandifyAndroid && typeof window.SandifyAndroid.notifyAppReady === 'function') {
       try { window.SandifyAndroid.notifyAppReady(); } catch { /* ignore */ }

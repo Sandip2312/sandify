@@ -46,6 +46,33 @@
   </script>
 </head>
 <body>
+  <!-- BRANDED SANDIFY WEB SPLASH SCREEN (Zero APK Reinstall OTA — Matches Native Black Theme) -->
+  <div class="sp-web-splash" id="sandifyWebSplash" role="status" aria-label="Loading Sandify">
+    <div class="sp-splash-glow" aria-hidden="true"></div>
+    <div class="sp-splash-inner">
+      <div class="sp-splash-logo-wrap">
+        <img src="/icons/icon-512.png" alt="SANDIFY" width="112" height="112" class="sp-splash-logo" />
+      </div>
+      <div class="sp-splash-brand">SANDIFY</div>
+      <div class="sp-splash-tagline">YOUR MUSIC, YOUR WAVE</div>
+      <div class="sp-splash-eq" aria-hidden="true">
+        <span class="sp-eq-bar b1"></span>
+        <span class="sp-eq-bar b2"></span>
+        <span class="sp-eq-bar b3"></span>
+        <span class="sp-eq-bar b4"></span>
+        <span class="sp-eq-bar b5"></span>
+      </div>
+      <div class="sp-splash-loader" id="webSplashLoader"><div class="sp-splash-loader-fill"></div></div>
+      <div class="sp-splash-offline hidden" id="webSplashOfflineBox">
+        <p class="sp-splash-off-txt">You are currently offline. Connect to the internet or listen to your saved Offline &amp; Local Music.</p>
+        <div class="sp-splash-off-btns">
+          <button type="button" class="btn btn-primary" id="btnSplashRetry">Retry</button>
+          <button type="button" class="btn btn-secondary" id="btnSplashOpenOffline">Open Offline Music</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOP BAR (Spotify Web Style) -->
   <header class="sp-topbar">
     <div class="sp-top-left">
@@ -61,6 +88,9 @@
       <form class="sp-search-pill" id="desktopSearchForm" autocomplete="off">
         <span class="sp-search-icon">&#128269;</span>
         <input type="text" id="desktopSearchInput" maxlength="100" placeholder="What do you want to play?" aria-label="What do you want to play?" />
+        <button type="button" class="sp-mic-btn" id="btnVoiceSearchDesktop" title="Voice Search (Hindi, Gujarati, Punjabi, English &amp; more)" aria-label="Voice Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
+        </button>
         <button type="button" class="sp-icon-circle" id="btnOpenImportTop" title="Import Spotify Playlist">&#8681;</button>
       </form>
     </div>
@@ -380,8 +410,13 @@
       <section id="viewSearch" class="hidden">
         <button type="button" class="btn btn-secondary" id="btnBackFromSearch">&larr; Back</button>
         <div class="sp-panel-card sp-search-card">
-          <form id="mobileSearchForm" class="sp-form-row" autocomplete="off">
-            <input type="text" id="mobileSearchInput" class="sp-input" maxlength="100" placeholder="What do you want to play?" aria-label="Search music" />
+          <form id="mobileSearchForm" class="sp-form-row sp-mob-search-row" autocomplete="off">
+            <div class="sp-mob-input-wrap">
+              <input type="text" id="mobileSearchInput" class="sp-input sp-mob-input-field" maxlength="100" placeholder="What do you want to play?" aria-label="Search music" />
+              <button type="button" class="sp-mic-btn sp-mic-mob" id="btnVoiceSearchMobile" title="Voice Search" aria-label="Voice Search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
+              </button>
+            </div>
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
           <div class="sp-search-chips hidden" id="searchSourceChips" role="tablist" aria-label="Search Source">
@@ -544,10 +579,13 @@
       <img id="playerCover" class="sp-player-cover" src="/icons/icon-192.png" alt="Now Playing" width="54" height="54" />
       <div class="sp-player-meta" id="playerMetaTap">
         <div class="sp-player-title" id="playerTitle">Select a song to play</div>
-        <div class="sp-player-artist" id="playerArtist">Sandify Smart Audio Engine</div>
+        <div class="sp-player-subline">
+          <span class="sp-player-artist" id="playerArtist">Sandify Smart Audio Engine</span>
+          <span class="sp-player-time-chip hidden" id="playerTimeCompact">0:00 / 0:00</span>
+        </div>
       </div>
-      <button type="button" class="sp-act-btn" id="btnPlayerLike" title="Like">&#9825;</button>
-      <button type="button" class="sp-act-btn" id="btnPlayerOffline" title="Save Offline">&#8595;</button>
+      <button type="button" class="sp-act-btn" id="btnPlayerLike" title="Favourite">&#9825;</button>
+      <button type="button" class="sp-act-btn hidden" id="btnPlayerOffline" title="Save Offline">&#8595;</button>
       <button type="button" class="sp-bt-btn hidden" id="btnPlayerBoostMob" title="Bluetooth 300% Volume Booster">300%</button>
     </div>
 
@@ -934,6 +972,15 @@
         </div>
       </div>
 
+      <!-- Playback Restoration Preferences (Works for Both Members & Guests) -->
+      <div class="sp-audio-block stack">
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkAutoResumePlayback" />
+          <span><strong>Auto-Resume Playback:</strong> Continue from exact saved position when app re-opens (permitted audio &amp; local files only).</span>
+        </label>
+        <button type="button" class="btn btn-secondary" id="btnClearLastPlayed">Clear Last Played Song</button>
+      </div>
+
       <!-- Shown when ALREADY LOGGED IN -->
       <div id="accountLoggedInBox" class="stack hidden">
         <div class="verified-badge" id="accountProfileSummary">Free Member Active</div>
@@ -1176,6 +1223,54 @@
         <button type="button" class="btn btn-secondary" id="btnApkUpdLater">Later</button>
         <button type="button" class="btn btn-primary" id="btnApkUpdNow">Update Now</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FREE MULTI-LANGUAGE VOICE SEARCH (Web Speech API + Android Gboard Fallback) -->
+  <div class="modal-backdrop hidden" id="voiceSearchModal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="voiceModalTitle">Voice Search</h2>
+        <button type="button" class="sp-act-btn" id="btnCloseVoiceModal">Close</button>
+      </div>
+      <div class="sp-voice-stage">
+        <button type="button" class="sp-voice-orb" id="btnVoiceOrbToggle" aria-label="Start or stop listening">
+          <span class="sp-voice-ring r1" aria-hidden="true"></span>
+          <span class="sp-voice-ring r2" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
+        </button>
+        <div class="sp-voice-status" id="voiceStatusText">Tap the microphone and speak a song, artist, movie, or genre...</div>
+        <div class="sp-voice-transcript" id="voiceTranscriptText"></div>
+      </div>
+
+      <div class="sp-voice-lang-wrap">
+        <div class="sp-queue-section-label">Spoken Language (14 Supported)</div>
+        <div class="sp-boost-presets" id="voiceLangChips">
+          <button type="button" class="sp-preset-btn active" data-vlang="hi-IN" data-vlabel="Hindi">Hindi</button>
+          <button type="button" class="sp-preset-btn" data-vlang="en-IN" data-vlabel="English">English</button>
+          <button type="button" class="sp-preset-btn" data-vlang="gu-IN" data-vlabel="Gujarati">Gujarati</button>
+          <button type="button" class="sp-preset-btn" data-vlang="pa-IN" data-vlabel="Punjabi">Punjabi</button>
+          <button type="button" class="sp-preset-btn" data-vlang="hi-IN" data-vlabel="Marwadi">Marwadi</button>
+          <button type="button" class="sp-preset-btn" data-vlang="hi-IN" data-vlabel="Rajasthani">Rajasthani</button>
+          <button type="button" class="sp-preset-btn" data-vlang="hi-IN" data-vlabel="Bhojpuri">Bhojpuri</button>
+          <button type="button" class="sp-preset-btn" data-vlang="hi-IN" data-vlabel="Haryanvi">Haryanvi</button>
+          <button type="button" class="sp-preset-btn" data-vlang="mr-IN" data-vlabel="Marathi">Marathi</button>
+          <button type="button" class="sp-preset-btn" data-vlang="bn-IN" data-vlabel="Bengali">Bengali</button>
+          <button type="button" class="sp-preset-btn" data-vlang="ta-IN" data-vlabel="Tamil">Tamil</button>
+          <button type="button" class="sp-preset-btn" data-vlang="te-IN" data-vlabel="Telugu">Telugu</button>
+          <button type="button" class="sp-preset-btn" data-vlang="ml-IN" data-vlabel="Malayalam">Malayalam</button>
+          <button type="button" class="sp-preset-btn" data-vlang="kn-IN" data-vlabel="Kannada">Kannada</button>
+        </div>
+      </div>
+
+      <div class="sp-notif-cap-note hidden" id="voiceApkFallbackBox">
+        <strong>Android Keyboard Voice Typing Ready:</strong> Your current installed APK does not include native microphone permission yet. Tap below to focus the search bar and tap the <strong>Mic icon on your Android keyboard (Gboard)</strong> — it works 100% free in Hindi, Gujarati, Punjabi, Marwadi, Bhojpuri &amp; all regional languages with zero APK reinstall!
+        <div class="mt-10">
+          <button type="button" class="btn btn-primary" id="btnVoiceUseKeyboardMic">Open Keyboard Voice Typing</button>
+        </div>
+      </div>
+
+      <p class="sp-voice-privacy">Speech recognition uses your browser/device voice service (internet may be required). SANDIFY never records or stores microphone audio — only your recognized search text is used.</p>
     </div>
   </div>
 
