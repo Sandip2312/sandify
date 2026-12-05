@@ -874,6 +874,22 @@
           renderQueueModal();
           return fresh.length;
         }
+        // Fallback: if /api/recommend returned nothing fresh, query /api/search in the exact same language/artist!
+        const fbQ = seedLang !== 'hindi'
+          ? (primaryArtist ? `${primaryArtist} ${seedLang}` : `${seedLang} songs`)
+          : (primaryArtist || seedTitle || 'trending hindi songs');
+        const fbPage = ((Math.floor(sessionPlayedIds.length / 10)) % 10) + 1;
+        const fbRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(fbQ)}&limit=20&page=${fbPage}`);
+        if (fbRes.ok) {
+          const fbData = await fbRes.json();
+          const fbTracks = (fbData.tracks || []).map(sanitizeTrack);
+          const fbFresh = fbTracks.filter((t) => t.id && !existingIds.has(t.id) && t.id !== seedTrack.id && !isTrackExcludedFromTaste(t.id));
+          if (fbFresh.length) {
+            currentQueue = currentQueue.concat(fbFresh.slice(0, 15));
+            renderQueueModal();
+            return fbFresh.length;
+          }
+        }
       } catch { /* ignore */ }
       return 0;
     })();
@@ -2227,7 +2243,8 @@
               cover: qt.cover || ''
             });
           }
-          window.SandifyAndroid.playNativeQueue(JSON.stringify(nativeQueueItems), nativeStartIdx, repeatMode, isShuffle);
+          const safeNativeRepeat = (nativeQueueItems.length <= 1 && repeatMode === 'all') ? 'off' : repeatMode;
+          window.SandifyAndroid.playNativeQueue(JSON.stringify(nativeQueueItems), nativeStartIdx, safeNativeRepeat, isShuffle);
         } else {
           window.SandifyAndroid.playNativeTrack(nativePlayableUri, track.title, track.artist, track.artworkUri || track.cover);
         }
@@ -2358,14 +2375,21 @@
 
     if (shouldAutoContinueRelated) {
       if (!fromAutoEnd) showToast('Loading related next song...');
+      const seedId = currentTrack.id;
       refillTasteBasedAutoQueue(currentTrack).then(() => {
-        if (currentIndex + 1 < currentQueue.length) {
-          playFromQueue(currentQueue, currentIndex + 1, false, 'Related Songs', false, '', fromAutoEnd);
+        let targetIdx = currentIndex + 1;
+        while (targetIdx < currentQueue.length && currentQueue[targetIdx] && currentQueue[targetIdx].id === seedId) {
+          targetIdx++;
+        }
+        if (targetIdx < currentQueue.length) {
+          playFromQueue(currentQueue, targetIdx, false, 'Related Songs', false, '', fromAutoEnd);
         } else if (repeatMode === 'all' && currentQueue.length > 1) {
           playFromQueue(currentQueue, 0, isQueuePlaylistMode, '', false, '', fromAutoEnd);
         } else if (fromAutoEnd) {
           showToast('End of queue reached.');
           updatePlayerButtons();
+        } else {
+          showToast('No new related song available right now.');
         }
       });
       return;
@@ -2668,7 +2692,7 @@
     }
   }
 
-  async function loadMoreDynamicCollectionTracks(btn, wrap) {
+  async function loadMoreDynamicCollectionTracks(btn, wrap, skipStreak = 0) {
     if (!currentDetailState || !currentDetailState.isDynamic || !currentDetailState.dynHasMore || currentDetailState.dynLoading || !navigator.onLine) {
       if (wrap) wrap.remove();
       return;
@@ -2686,16 +2710,27 @@
       const existingIds = new Set(currentDetailState.tracks.map((t) => t.id));
       const fresh = incoming.filter((t) => t.id && !existingIds.has(t.id));
       currentDetailState.dynPage = nextPage;
-      currentDetailState.dynHasMore = Boolean(data.hasMore && nextPage < 20 && incoming.length > 0);
+      currentDetailState.dynHasMore = Boolean(data.hasMore && nextPage < 100 && incoming.length > 0);
 
       if (fresh.length) {
+        const startIdx = currentDetailState.tracks.length;
         currentDetailState.tracks = currentDetailState.tracks.concat(fresh);
+        // Also extend active queue seamlessly if user is currently playing this collection
+        if (isQueuePlaylistMode && playingPlaylistId === currentDetailState.id) {
+          const qIds = new Set(currentQueue.map((t) => t && t.id));
+          const qAdd = fresh.filter((t) => t.id && !qIds.has(t.id));
+          if (qAdd.length) currentQueue = currentQueue.concat(qAdd);
+        }
         $('detailDesc').textContent = `${currentDetailState.desc} • ${currentDetailState.tracks.length} songs`;
-        renderDetailTrackList(currentDetailState.tracks);
-      } else if (currentDetailState.dynHasMore && nextPage < 12) {
-        // Skip duplicate page seamlessly once
+        const listEl = $('detailTrackList');
+        if (wrap && wrap.parentNode) wrap.remove();
+        appendTrackRowsInto(listEl, fresh, startIdx, currentDetailState.tracks, true, false);
+        if (currentDetailState.dynHasMore && navigator.onLine) {
+          appendInfiniteLoadMoreFooter(listEl, loadMoreDynamicCollectionTracks, 'Load More Songs');
+        }
+      } else if (currentDetailState.dynHasMore && skipStreak < 4) {
         currentDetailState.dynLoading = false;
-        loadMoreDynamicCollectionTracks(btn, wrap);
+        loadMoreDynamicCollectionTracks(btn, wrap, skipStreak + 1);
         return;
       } else {
         currentDetailState.dynHasMore = false;
@@ -2854,6 +2889,142 @@
     }
   }
 
+  function createTrackRowElement(track, idx, tracksRef, isPlaylistMode, isOfflineList) {
+    const isPlaying = currentTrack && currentTrack.id === track.id;
+    const isSavedOff = offlineIds.has(track.id);
+    const row = document.createElement('div');
+    row.className = isPlaying ? 'sp-track-row playing' : 'sp-track-row';
+
+    const num = document.createElement('div');
+    num.className = 'sp-track-num';
+    num.textContent = isPlaying ? '\u25B6' : String(idx + 1);
+
+    const img = document.createElement('img');
+    img.className = 'sp-track-thumb';
+    img.dataset.trackid = track.id;
+    img.src = getSafeVisualUrl(track.cover) || '/icons/icon-192.png';
+    img.alt = track.title;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+
+    const info = document.createElement('div');
+    info.className = 'sp-track-info';
+    const title = document.createElement('div');
+    title.className = 'sp-track-title';
+    title.textContent = track.title;
+    const artist = document.createElement('div');
+    artist.className = 'sp-track-artist';
+    const isYtRow = Boolean((track.source === 'youtube' || track.sourcePlatform === 'youtube' || track.sourcePlatform === 'youtube_music') || (track.youtubeId && !track.audioUrl));
+    const baseArtistSub = (track.album && track.album.toLowerCase() !== track.title.toLowerCase()) ? `${track.artist} • ${track.album}` : track.artist;
+    artist.textContent = isYtRow ? `${baseArtistSub} • YouTube` : baseArtistSub;
+    info.append(title, artist);
+    info.addEventListener('click', () => {
+      const ctxName = (isPlaylistMode && currentDetailState && currentDetailState.title) ? currentDetailState.title : (isOfflineList ? 'Offline Downloads' : 'Search Results');
+      if (!isPlaylistMode && !isOfflineList && lastSearchQuery && navigator.onLine) {
+        fetch(`${API_BASE}/api/telemetry/search-click`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: lastSearchQuery }),
+          keepalive: true
+        }).catch(() => {});
+      }
+      const liveList = (isPlaylistMode && currentDetailState && Array.isArray(currentDetailState.tracks) && currentDetailState.tracks.length >= tracksRef.length)
+        ? currentDetailState.tracks
+        : tracksRef;
+      if (isPlaylistMode) playFromQueue(liveList, idx, true, ctxName, true, currentDetailState ? currentDetailState.id : '');
+      else playFromQueue([track], 0, false, ctxName, true);
+    });
+
+    const btns = document.createElement('div');
+    btns.className = 'sp-track-btns';
+    if (track.source === 'local') {
+      const locBadge = document.createElement('span');
+      locBadge.className = 'sp-badge-local';
+      locBadge.textContent = 'Local';
+      btns.appendChild(locBadge);
+    }
+    if (track.spotifyUrl) {
+      const spLink = document.createElement('a');
+      spLink.className = 'sp-badge-sp';
+      spLink.href = track.spotifyUrl;
+      spLink.target = '_blank';
+      spLink.rel = 'noopener noreferrer';
+      spLink.textContent = 'Spotify ↗';
+      spLink.title = 'Open in Spotify';
+      spLink.addEventListener('click', (ev) => ev.stopPropagation());
+      btns.appendChild(spLink);
+    }
+    if (isSavedOff) {
+      const badge = document.createElement('span');
+      badge.className = 'sp-badge-offline';
+      badge.textContent = 'Offline';
+      btns.appendChild(badge);
+    }
+    if (isPlaylistMode && playlistRemoveMode && currentDetailState && isEditablePlaylistId(currentDetailState.id)) {
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'sp-remove-pill';
+      rmBtn.textContent = 'Remove';
+      rmBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        removeTrackFromActivePlaylist(track, currentDetailState.id);
+      });
+      btns.appendChild(rmBtn);
+    } else if (isOfflineList) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'sp-act-btn';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', async () => {
+        await OffDB.deleteOfflineTrack(track.id);
+        await refreshOfflineCacheState();
+        showToast('Removed from offline storage.');
+      });
+      btns.appendChild(delBtn);
+    } else {
+      const offBtn = document.createElement('button');
+      offBtn.type = 'button';
+      offBtn.className = isSavedOff ? 'sp-act-btn active' : 'sp-act-btn';
+      offBtn.textContent = isSavedOff ? '\u2713' : '\u2193';
+      offBtn.title = 'Save for Offline Listening';
+      offBtn.addEventListener('click', () => saveTrackForOffline(track));
+
+      const likeBtn = document.createElement('button');
+      likeBtn.type = 'button';
+      const lk = isLiked(track.id);
+      likeBtn.className = lk ? 'sp-act-btn active' : 'sp-act-btn';
+      likeBtn.textContent = lk ? '\u2665' : '\u2661';
+      likeBtn.addEventListener('click', () => {
+        toggleLike(track);
+        const nowLk = isLiked(track.id);
+        likeBtn.className = nowLk ? 'sp-act-btn active' : 'sp-act-btn';
+        likeBtn.textContent = nowLk ? '\u2665' : '\u2661';
+      });
+      const dotsBtn = document.createElement('button');
+      dotsBtn.type = 'button';
+      dotsBtn.className = 'sp-row-dots';
+      dotsBtn.textContent = '\u22EE';
+      dotsBtn.title = 'More options';
+      dotsBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const plId = (isPlaylistMode && currentDetailState) ? currentDetailState.id : '';
+        openTrackOptionsMenu(track, plId);
+      });
+      btns.append(offBtn, likeBtn, dotsBtn);
+    }
+    row.append(num, img, info, btns);
+    return row;
+  }
+
+  function appendTrackRowsInto(container, newTracks, startIndex, fullTracksRef, isPlaylistMode, isOfflineList) {
+    if (!container || !Array.isArray(newTracks) || !newTracks.length) return;
+    const frag = document.createDocumentFragment();
+    newTracks.forEach((tr, offset) => {
+      frag.appendChild(createTrackRowElement(tr, startIndex + offset, fullTracksRef, isPlaylistMode, isOfflineList));
+    });
+    container.appendChild(frag);
+  }
+
   function renderTrackRowsInto(container, tracks, isPlaylistMode, isOfflineList, maxVisible = 100) {
     container.textContent = '';
     if (!tracks.length) {
@@ -2869,127 +3040,7 @@
     const visibleTracks = tracks.slice(0, maxVisible);
 
     visibleTracks.forEach((track, idx) => {
-      const isPlaying = currentTrack && currentTrack.id === track.id;
-      const isSavedOff = offlineIds.has(track.id);
-      const row = document.createElement('div');
-      row.className = isPlaying ? 'sp-track-row playing' : 'sp-track-row';
-
-      const num = document.createElement('div');
-      num.className = 'sp-track-num';
-      num.textContent = isPlaying ? '\u25B6' : String(idx + 1);
-
-      const img = document.createElement('img');
-      img.className = 'sp-track-thumb';
-      img.dataset.trackid = track.id;
-      img.src = getSafeVisualUrl(track.cover) || '/icons/icon-192.png';
-      img.alt = track.title;
-      img.loading = 'lazy';
-    img.decoding = 'async';
-
-      const info = document.createElement('div');
-      info.className = 'sp-track-info';
-      const title = document.createElement('div');
-      title.className = 'sp-track-title';
-      title.textContent = track.title;
-      const artist = document.createElement('div');
-      artist.className = 'sp-track-artist';
-      const isYtRow = Boolean((track.source === 'youtube' || track.sourcePlatform === 'youtube' || track.sourcePlatform === 'youtube_music') || (track.youtubeId && !track.audioUrl));
-      const baseArtistSub = (track.album && track.album.toLowerCase() !== track.title.toLowerCase()) ? `${track.artist} • ${track.album}` : track.artist;
-      artist.textContent = isYtRow ? `${baseArtistSub} • YouTube` : baseArtistSub;
-      info.append(title, artist);
-      info.addEventListener('click', () => {
-        const ctxName = (isPlaylistMode && currentDetailState && currentDetailState.title) ? currentDetailState.title : (isOfflineList ? 'Offline Downloads' : 'Search Results');
-        if (!isPlaylistMode && !isOfflineList && lastSearchQuery && navigator.onLine) {
-          fetch(`${API_BASE}/api/telemetry/search-click`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: lastSearchQuery }),
-            keepalive: true
-          }).catch(() => {});
-        }
-        if (isPlaylistMode) playFromQueue(tracks, idx, true, ctxName, true, currentDetailState ? currentDetailState.id : '');
-        else playFromQueue([track], 0, false, ctxName, true);
-      });
-
-      const btns = document.createElement('div');
-      btns.className = 'sp-track-btns';
-      if (track.source === 'local') {
-        const locBadge = document.createElement('span');
-        locBadge.className = 'sp-badge-local';
-        locBadge.textContent = 'Local';
-        btns.appendChild(locBadge);
-      }
-      if (track.spotifyUrl) {
-        const spLink = document.createElement('a');
-        spLink.className = 'sp-badge-sp';
-        spLink.href = track.spotifyUrl;
-        spLink.target = '_blank';
-        spLink.rel = 'noopener noreferrer';
-        spLink.textContent = 'Spotify ↗';
-        spLink.title = 'Open in Spotify';
-        spLink.addEventListener('click', (ev) => ev.stopPropagation());
-        btns.appendChild(spLink);
-      }
-      if (isSavedOff) {
-        const badge = document.createElement('span');
-        badge.className = 'sp-badge-offline';
-        badge.textContent = 'Offline';
-        btns.appendChild(badge);
-      }
-      if (isPlaylistMode && playlistRemoveMode && currentDetailState && isEditablePlaylistId(currentDetailState.id)) {
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'sp-remove-pill';
-        rmBtn.textContent = 'Remove';
-        rmBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          removeTrackFromActivePlaylist(track, currentDetailState.id);
-        });
-        btns.appendChild(rmBtn);
-      } else if (isOfflineList) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'sp-act-btn';
-        delBtn.textContent = 'Remove';
-        delBtn.addEventListener('click', async () => {
-          await OffDB.deleteOfflineTrack(track.id);
-          await refreshOfflineCacheState();
-          showToast('Removed from offline storage.');
-        });
-        btns.appendChild(delBtn);
-      } else {
-        const offBtn = document.createElement('button');
-        offBtn.type = 'button';
-        offBtn.className = isSavedOff ? 'sp-act-btn active' : 'sp-act-btn';
-        offBtn.textContent = isSavedOff ? '\u2713' : '\u2193';
-        offBtn.title = 'Save for Offline Listening';
-        offBtn.addEventListener('click', () => saveTrackForOffline(track));
-
-        const likeBtn = document.createElement('button');
-        likeBtn.type = 'button';
-        const lk = isLiked(track.id);
-        likeBtn.className = lk ? 'sp-act-btn active' : 'sp-act-btn';
-        likeBtn.textContent = lk ? '\u2665' : '\u2661';
-        likeBtn.addEventListener('click', () => {
-          toggleLike(track);
-          const nowLk = isLiked(track.id);
-          likeBtn.className = nowLk ? 'sp-act-btn active' : 'sp-act-btn';
-          likeBtn.textContent = nowLk ? '\u2665' : '\u2661';
-        });
-        const dotsBtn = document.createElement('button');
-        dotsBtn.type = 'button';
-        dotsBtn.className = 'sp-row-dots';
-        dotsBtn.textContent = '\u22EE';
-        dotsBtn.title = 'More options';
-        dotsBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const plId = (isPlaylistMode && currentDetailState) ? currentDetailState.id : '';
-          openTrackOptionsMenu(track, plId);
-        });
-        btns.append(offBtn, likeBtn, dotsBtn);
-      }
-      row.append(num, img, info, btns);
-      frag.appendChild(row);
+      frag.appendChild(createTrackRowElement(track, idx, tracks, isPlaylistMode, isOfflineList));
     });
 
     // Support viewing ALL 1,000+ imported songs via smooth Load More button!
@@ -3486,6 +3537,7 @@
       }
       const songBox = document.createElement('div');
       songBox.className = 'sp-track-table';
+      songBox.dataset.searchSongsBox = '1';
       renderTrackRowsInto(songBox, relatedOnly, false, false, Math.max(60, relatedOnly.length));
       host.appendChild(songBox);
       if (searchHasMorePages && navigator.onLine && (tabKey === 'all' || tabKey === 'songs')) {
@@ -3501,7 +3553,7 @@
     }
   }
 
-  async function loadMoreSearchResults(btn, wrap) {
+  async function loadMoreSearchResults(btn, wrap, skipStreak = 0) {
     if (!lastSearchQuery || !lastSearchPayload || !searchHasMorePages || searchLoadingMorePages || !navigator.onLine) {
       if (wrap) wrap.remove();
       return;
@@ -3520,11 +3572,15 @@
       const existingIds = new Set((lastSearchPayload.tracks || []).map((t) => t.id));
       const fresh = incoming.filter((t) => t.id && !existingIds.has(t.id));
       searchPageNum = nextPage;
-      searchHasMorePages = Boolean(data.hasMore && nextPage < 20 && incoming.length > 0);
+      searchHasMorePages = Boolean(data.hasMore && nextPage < 100 && incoming.length > 0);
       lastSearchPayload.loadedPages = searchPageNum;
       lastSearchPayload.hasMore = searchHasMorePages;
 
       if (fresh.length) {
+        const host = $('searchResultsList');
+        const songBox = host ? host.querySelector('[data-search-songs-box="1"]') : null;
+        const startIdx = songBox ? songBox.querySelectorAll('.sp-track-row').length : (lastSearchPayload.tracks || []).length;
+
         lastSearchPayload.tracks = (lastSearchPayload.tracks || []).concat(fresh);
         if (lastSearchPayload.categories && Array.isArray(lastSearchPayload.categories.songs)) {
           lastSearchPayload.categories.songs = lastSearchPayload.categories.songs.concat(fresh);
@@ -3534,10 +3590,19 @@
         }
         const statusEl = $('searchStatusMsg');
         if (statusEl) statusEl.textContent = `Showing ${lastSearchPayload.tracks.length} songs for "${qSnapshot}".`;
-        renderCategorizedSearchView(lastSearchPayload, activeSearchTab);
-      } else if (searchHasMorePages && nextPage < 12) {
+
+        if (songBox && host) {
+          if (wrap && wrap.parentNode) wrap.remove();
+          appendTrackRowsInto(songBox, fresh, startIdx, lastSearchPayload.tracks, false, false);
+          if (searchHasMorePages && navigator.onLine) {
+            appendInfiniteLoadMoreFooter(host, loadMoreSearchResults, 'Load More Songs');
+          }
+        } else {
+          renderCategorizedSearchView(lastSearchPayload, activeSearchTab);
+        }
+      } else if (searchHasMorePages && skipStreak < 4) {
         searchLoadingMorePages = false;
-        loadMoreSearchResults(btn, wrap);
+        loadMoreSearchResults(btn, wrap, skipStreak + 1);
         return;
       } else {
         searchHasMorePages = false;
