@@ -731,9 +731,9 @@
     const allKeys = ['hindi', 'marwadi', 'rajasthani', 'gujarati', 'garba', 'punjabi', 'bhojpuri', 'haryanvi', 'marathi', 'bengali', 'tamil', 'telugu', 'malayalam', 'kannada', 'assamese', 'odia', 'kashmiri', 'english', 'classical', 'sufi', 'devotional', 'folk', 'indie', 'romantic', 'sad', 'workout', 'relaxation'];
     if (allKeys.includes(l)) return l;
     const s = String(text || '').toLowerCase();
-    if (/marwadi|marwari|prakash mali|kalu ram|geeta goswami|twinkle vaishnav/.test(s)) return 'marwadi';
-    if (/rajasthani|rajsthani|mame khan|seema mishra|ghoomar|kesariya balam|chotu singh|gajendra ajmera/.test(s)) return 'rajasthani';
-    if (/gujarati|gujrati|garba|dandiya|lokgeet|dakla|aalap|sikotar|meldi|kinjal dave|geeta rabari|aditya gadhvi|jignesh kaviraj|kirtidan|sachin meldi/.test(s)) return 'gujarati';
+    if (/marwadi|marwari|marvadi|marwdi|prakash mali|kalu ram|geeta goswami|twinkle vaishnav/.test(s)) return 'marwadi';
+    if (/rajasthani|rajsthani|rajstani|rajastani|mame khan|seema mishra|ghoomar|kesariya balam|chotu singh|gajendra ajmera/.test(s)) return 'rajasthani';
+    if (/gujarati|gujrati|gujraati|gujju|garba|dandiya|lokgeet|dakla|aalap|sikotar|meldi|kinjal dave|geeta rabari|aditya gadhvi|jignesh kaviraj|kirtidan|sachin meldi/.test(s)) return 'gujarati';
     if (/marathi|lavani|ajay atul/.test(s)) return 'marathi';
     if (/bengali|bangla|rabindra|anupam roy/.test(s)) return 'bengali';
     if (/malayalam|mollywood/.test(s)) return 'malayalam';
@@ -746,9 +746,9 @@
     if (/bhajan|aarti|bhakti|devotional|hanuman|krishna|shiv|ram|mata/.test(s)) return 'devotional';
     if (/workout|gym|fitness|pump/.test(s)) return 'workout';
     if (/lofi|relax|calm|meditation|sleep|study/.test(s)) return 'relaxation';
-    if (/punjabi|diljit|sidhu|moose|karan aujla|shubh|ap dhillon|gurdas|ammy virk|harrdy/.test(s)) return 'punjabi';
-    if (/bhojpuri|pawan singh|khesari|neelkamal|shilpi raj|nirahua|ritesh pandey/.test(s)) return 'bhojpuri';
-    if (/haryanvi|masoom sharma|sapna|renuka panwar|khasa aala/.test(s)) return 'haryanvi';
+    if (/punjabi|panjabi|pajabi|diljit|sidhu|moose|karan aujla|shubh|ap dhillon|gurdas|ammy virk|harrdy/.test(s)) return 'punjabi';
+    if (/bhojpuri|bojpuri|bhojpri|bojpri|bhojpuria|bhojpuriya|pawan singh|khesari|neelkamal|shilpi raj|nirahua|dinesh lal|ritesh pandey|ankush raja|pramod premi|arvind akela|kallu|samar singh|gunjan singh|antra singh|akshara singh|amrapali|manoj tiwari|kalpana patowary|indu sonali|bharat sharma|golu gold|tuntun yadav|raushan rohi|tohar|hamar|balamua|kamariya|lahanga|saiya|devar|choliya|mummy kasam/.test(s)) return 'bhojpuri';
+    if (/haryanvi|haryanwi|hariyanvi|masoom sharma|sapna|renuka panwar|khasa aala/.test(s)) return 'haryanvi';
     if (/tamil|anirudh|kollywood|vijay|dhanush|yuvan/.test(s)) return 'tamil';
     if (/telugu|tollywood|sid sriram|devi sri|thaman/.test(s)) return 'telugu';
     if (/indie|anuv jain|prateek kuhad|when chai met toast|zaeden/.test(s)) return 'indie';
@@ -824,22 +824,65 @@
     }
   }
 
+  const sessionPlayedIds = [];
+  let refillInFlightPromise = null;
+
+  function markTrackPlayedInSession(trackId) {
+    if (!trackId) return;
+    const idx = sessionPlayedIds.indexOf(trackId);
+    if (idx >= 0) sessionPlayedIds.splice(idx, 1);
+    sessionPlayedIds.push(trackId);
+    if (sessionPlayedIds.length > 100) sessionPlayedIds.shift();
+  }
+
   async function refillTasteBasedAutoQueue(seedTrack) {
-    if (!navigator.onLine) return;
-    const primaryArtist = String((seedTrack && seedTrack.artist) || '').split(',')[0].trim();
-    const tasteStr = getTopTasteArtistsList(3).join(' ');
+    if (!navigator.onLine || !seedTrack) return 0;
+    if (refillInFlightPromise) return refillInFlightPromise;
+
+    refillInFlightPromise = (async () => {
+      const primaryArtist = String((seedTrack && seedTrack.artist) || '').split(',')[0].trim();
+      const seedTitle = String((seedTrack && seedTrack.title) || '').trim();
+      const seedContext = `${seedTitle} ${seedTrack.artist || ''} ${seedTrack.album || ''}`;
+      const seedLang = inferLanguageFromTrackOrQuery(seedContext, seedTrack.language || '');
+      // Only include general taste when playing Hindi/unspecified; NEVER let Hindi history hijack Bhojpuri/Gujarati/Punjabi autoplay!
+      const tasteStr = (seedLang === 'hindi') ? getTopTasteArtistsList(3).join(' ') : '';
+      const excludeList = Array.from(new Set([
+        ...sessionPlayedIds.slice(-40),
+        ...currentQueue.slice(-30).map((t) => t && t.id).filter(Boolean)
+      ])).slice(0, 60);
+
+      try {
+        const qs = new URLSearchParams({
+          artist: primaryArtist,
+          title: seedTitle.slice(0, 80),
+          lang: seedLang,
+          taste: tasteStr,
+          exclude: excludeList.join(',')
+        });
+        const res = await fetch(`${API_BASE}/api/recommend?${qs.toString()}`);
+        if (!res.ok) return 0;
+        const data = await res.json();
+        const recs = Array.isArray(data.tracks) ? data.tracks.map(sanitizeTrack) : [];
+        const existingIds = new Set(currentQueue.map((t) => t && t.id).filter(Boolean));
+        const playedSet = new Set(sessionPlayedIds);
+        let fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !playedSet.has(t.id) && !isTrackExcludedFromTaste(t.id));
+        if (!fresh.length) {
+          fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !isTrackExcludedFromTaste(t.id));
+        }
+        if (fresh.length) {
+          currentQueue = currentQueue.concat(fresh.slice(0, 15));
+          renderQueueModal();
+          return fresh.length;
+        }
+      } catch { /* ignore */ }
+      return 0;
+    })();
+
     try {
-      const res = await fetch(`${API_BASE}/api/recommend?artist=${encodeURIComponent(primaryArtist)}&taste=${encodeURIComponent(tasteStr)}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      const recs = Array.isArray(data.tracks) ? data.tracks.map(sanitizeTrack) : [];
-      const existingIds = new Set(currentQueue.map((t) => t.id));
-      const fresh = recs.filter((t) => !existingIds.has(t.id) && !isTrackExcludedFromTaste(t.id));
-      if (fresh.length) {
-        currentQueue = currentQueue.concat(fresh.slice(0, 12));
-        renderQueueModal();
-      }
-    } catch { /* ignore */ }
+      return await refillInFlightPromise;
+    } finally {
+      refillInFlightPromise = null;
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -2026,6 +2069,7 @@
     currentIndex = index;
     const track = currentQueue[index];
     currentTrack = track;
+    markTrackPlayedInSession(track.id);
     restoredTrackPendingLoad = false;
     pendingRestoreSeekSec = Math.max(0, Number(startAtSec) || 0);
 
@@ -2107,7 +2151,7 @@
           saveToHistory(track);
           recordPlayForTasteAndAutoPlaylist(track);
           updatePlayerButtons();
-          if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
+          if ((!isQueuePlaylistMode || currentQueue.length <= 2) && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
           return;
         }
         $('playerArtist').textContent = track.spotifyUrl ? `${track.artist} • Open in Spotify` : `${track.artist} • Stream unavailable`;
@@ -2196,7 +2240,7 @@
         recordPlayForTasteAndAutoPlaylist(track);
         persistLastPlaybackState(true);
         updatePlayerButtons();
-        if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
+        if ((!isQueuePlaylistMode || currentQueue.length <= 2) && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
         if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
         return;
       }
@@ -2271,7 +2315,7 @@
     updatePlayerButtons();
     updateMediaSession(track);
 
-    if (!isQueuePlaylistMode && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
+    if ((!isQueuePlaylistMode || currentQueue.length <= 2) && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
     if (currentQueue[currentIndex + 1] && !currentQueue[currentIndex + 1].audioUrl && navigator.onLine) {
       resolveTrackAudioIfNeeded(currentQueue[currentIndex + 1]).catch(() => {});
     }
@@ -2301,14 +2345,27 @@
       return;
     }
 
-    // Smart Radio Auto-Next: If user tapped a single song (!isQueuePlaylistMode) and queue has no next track yet,
-    // ALWAYS fetch next recommended songs first (even if Repeat: ALL is active!) so next song starts automatically!
-    if (delta > 0 && !isQueuePlaylistMode && currentIndex + 1 >= currentQueue.length && currentTrack && navigator.onLine) {
+    // Endless Smart Related Auto-Next:
+    // Whenever at the end of queue (whether single search song, 1-song movie soundtrack, or playlist end when Repeat:ALL is off),
+    // fetch fresh same-language / same-artist related tracks so Next (⏭) and song-end ALWAYS play a new related track!
+    const shouldAutoContinueRelated = Boolean(
+      delta > 0 &&
+      currentIndex + 1 >= currentQueue.length &&
+      currentTrack &&
+      navigator.onLine &&
+      (!isQueuePlaylistMode || currentQueue.length <= 1 || repeatMode === 'off')
+    );
+
+    if (shouldAutoContinueRelated) {
+      if (!fromAutoEnd) showToast('Loading related next song...');
       refillTasteBasedAutoQueue(currentTrack).then(() => {
         if (currentIndex + 1 < currentQueue.length) {
-          playFromQueue(currentQueue, currentIndex + 1, false, '', false, '', fromAutoEnd);
-        } else if (repeatMode === 'all') {
-          playFromQueue(currentQueue, 0, false, '', false, '', fromAutoEnd);
+          playFromQueue(currentQueue, currentIndex + 1, false, 'Related Songs', false, '', fromAutoEnd);
+        } else if (repeatMode === 'all' && currentQueue.length > 1) {
+          playFromQueue(currentQueue, 0, isQueuePlaylistMode, '', false, '', fromAutoEnd);
+        } else if (fromAutoEnd) {
+          showToast('End of queue reached.');
+          updatePlayerButtons();
         }
       });
       return;
@@ -2571,18 +2628,120 @@
     renderDetailTrackList(tracks);
   }
 
+  let activeInfiniteObserver = null;
+  let searchPageNum = 1;
+  let searchHasMorePages = false;
+  let searchLoadingMorePages = false;
+
+  function disconnectInfiniteObserver() {
+    if (activeInfiniteObserver) {
+      try { activeInfiniteObserver.disconnect(); } catch { /* ignore */ }
+      activeInfiniteObserver = null;
+    }
+  }
+
+  function appendInfiniteLoadMoreFooter(container, onLoadMore, labelText = 'Load More Songs') {
+    disconnectInfiniteObserver();
+    const wrap = document.createElement('div');
+    wrap.className = 'sp-load-more-wrap';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-secondary';
+    btn.textContent = labelText;
+    const trigger = () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Loading more songs...';
+      onLoadMore(btn, wrap);
+    };
+    btn.addEventListener('click', trigger);
+    wrap.appendChild(btn);
+    container.appendChild(wrap);
+
+    if ('IntersectionObserver' in window) {
+      activeInfiniteObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          trigger();
+        }
+      }, { rootMargin: '260px' });
+      activeInfiniteObserver.observe(wrap);
+    }
+  }
+
+  async function loadMoreDynamicCollectionTracks(btn, wrap) {
+    if (!currentDetailState || !currentDetailState.isDynamic || !currentDetailState.dynHasMore || currentDetailState.dynLoading || !navigator.onLine) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    const targetTitle = currentDetailState.title;
+    const nextPage = (currentDetailState.dynPage || 1) + 1;
+    currentDetailState.dynLoading = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(currentDetailState.dynQuery)}&limit=30&page=${nextPage}`);
+      if (!res.ok) throw new Error('HTTP error');
+      const data = await res.json();
+      if (!currentDetailState || currentDetailState.title !== targetTitle) return;
+
+      const incoming = (data.tracks || []).map(sanitizeTrack);
+      const existingIds = new Set(currentDetailState.tracks.map((t) => t.id));
+      const fresh = incoming.filter((t) => t.id && !existingIds.has(t.id));
+      currentDetailState.dynPage = nextPage;
+      currentDetailState.dynHasMore = Boolean(data.hasMore && nextPage < 20 && incoming.length > 0);
+
+      if (fresh.length) {
+        currentDetailState.tracks = currentDetailState.tracks.concat(fresh);
+        $('detailDesc').textContent = `${currentDetailState.desc} • ${currentDetailState.tracks.length} songs`;
+        renderDetailTrackList(currentDetailState.tracks);
+      } else if (currentDetailState.dynHasMore && nextPage < 12) {
+        // Skip duplicate page seamlessly once
+        currentDetailState.dynLoading = false;
+        loadMoreDynamicCollectionTracks(btn, wrap);
+        return;
+      } else {
+        currentDetailState.dynHasMore = false;
+        if (wrap) wrap.remove();
+      }
+    } catch {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Tap to Load More Songs';
+      }
+    } finally {
+      if (currentDetailState && currentDetailState.title === targetTitle) {
+        currentDetailState.dynLoading = false;
+      }
+    }
+  }
+
   async function openDynamicCollection(title, type, desc, query, gradClass, isCircle, coverUrl) {
+    disconnectInfiniteObserver();
     openStaticPlaylistView({
-      id: 'dyn_' + query, type, title, desc, gradClass, glyph: title.charAt(0), isCircle, coverUrl, tracks: [], canDelete: false
+      id: 'dyn_' + query,
+      type,
+      title,
+      desc,
+      gradClass,
+      glyph: title.charAt(0),
+      isCircle,
+      coverUrl,
+      tracks: [],
+      canDelete: false,
+      isDynamic: true,
+      dynQuery: query,
+      dynPage: 1,
+      dynHasMore: true,
+      dynLoading: false
     });
     if (!navigator.onLine) { $('detailStatusMsg').textContent = 'You are offline. Open Offline Downloads.'; return; }
     $('detailStatusMsg').textContent = `Loading "${title}"...`;
     try {
-      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}&limit=25`);
+      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}&limit=30&page=1`);
       const data = await res.json();
       const tracks = (data.tracks || []).map(sanitizeTrack);
       if (currentDetailState && currentDetailState.title === title) {
         currentDetailState.tracks = tracks;
+        currentDetailState.dynPage = 1;
+        currentDetailState.dynHasMore = Boolean(data.hasMore !== false && tracks.length > 0);
         const topEntry = navStack[navStack.length - 1];
         if (topEntry && topEntry.view === 'playlist' && topEntry.detailState && topEntry.detailState.title === title) {
           topEntry.detailState.tracks = tracks;
@@ -2855,7 +3014,12 @@
   }
 
   function renderDetailTrackList(tracks) {
-    renderTrackRowsInto($('detailTrackList'), tracks, true, false, 100);
+    const isDyn = Boolean(currentDetailState && currentDetailState.isDynamic);
+    const maxVis = isDyn ? Math.max(100, tracks.length) : 100;
+    renderTrackRowsInto($('detailTrackList'), tracks, true, false, maxVis);
+    if (isDyn && currentDetailState.dynHasMore && navigator.onLine) {
+      appendInfiniteLoadMoreFooter($('detailTrackList'), loadMoreDynamicCollectionTracks, 'Load More Songs');
+    }
     if (currentDetailState) {
       hydrateMissingOrDuplicateCovers(currentDetailState.id, tracks, $('detailTrackList'), true);
     }
@@ -3322,8 +3486,11 @@
       }
       const songBox = document.createElement('div');
       songBox.className = 'sp-track-table';
-      renderTrackRowsInto(songBox, relatedOnly, false, false, 50);
+      renderTrackRowsInto(songBox, relatedOnly, false, false, Math.max(60, relatedOnly.length));
       host.appendChild(songBox);
+      if (searchHasMorePages && navigator.onLine && (tabKey === 'all' || tabKey === 'songs')) {
+        appendInfiniteLoadMoreFooter(host, loadMoreSearchResults, 'Load More Songs');
+      }
     } else if (!hasOstSection) {
       host.appendChild(createEmptyStateCard(
         `No songs found for "${lastSearchQuery}"`,
@@ -3331,6 +3498,58 @@
         '+ Add Official YouTube Link',
         () => openAddSongModal()
       ));
+    }
+  }
+
+  async function loadMoreSearchResults(btn, wrap) {
+    if (!lastSearchQuery || !lastSearchPayload || !searchHasMorePages || searchLoadingMorePages || !navigator.onLine) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    const qSnapshot = lastSearchQuery;
+    const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
+    const nextPage = searchPageNum + 1;
+    searchLoadingMorePages = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(qSnapshot)}&limit=30&page=${nextPage}&source=${encodeURIComponent(srcParam)}`);
+      if (!res.ok) throw new Error('HTTP error');
+      const data = await res.json();
+      if (lastSearchQuery !== qSnapshot || !lastSearchPayload) return;
+
+      const incoming = (data.tracks || []).map(sanitizeTrack);
+      const existingIds = new Set((lastSearchPayload.tracks || []).map((t) => t.id));
+      const fresh = incoming.filter((t) => t.id && !existingIds.has(t.id));
+      searchPageNum = nextPage;
+      searchHasMorePages = Boolean(data.hasMore && nextPage < 20 && incoming.length > 0);
+      lastSearchPayload.loadedPages = searchPageNum;
+      lastSearchPayload.hasMore = searchHasMorePages;
+
+      if (fresh.length) {
+        lastSearchPayload.tracks = (lastSearchPayload.tracks || []).concat(fresh);
+        if (lastSearchPayload.categories && Array.isArray(lastSearchPayload.categories.songs)) {
+          lastSearchPayload.categories.songs = lastSearchPayload.categories.songs.concat(fresh);
+        }
+        if (Array.isArray(lastSearchPayload.relatedTracks)) {
+          lastSearchPayload.relatedTracks = lastSearchPayload.relatedTracks.concat(fresh);
+        }
+        const statusEl = $('searchStatusMsg');
+        if (statusEl) statusEl.textContent = `Showing ${lastSearchPayload.tracks.length} songs for "${qSnapshot}".`;
+        renderCategorizedSearchView(lastSearchPayload, activeSearchTab);
+      } else if (searchHasMorePages && nextPage < 12) {
+        searchLoadingMorePages = false;
+        loadMoreSearchResults(btn, wrap);
+        return;
+      } else {
+        searchHasMorePages = false;
+        if (wrap) wrap.remove();
+      }
+    } catch {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Tap to Load More Songs';
+      }
+    } finally {
+      if (lastSearchQuery === qSnapshot) searchLoadingMorePages = false;
     }
   }
 
@@ -3367,6 +3586,8 @@
     if (cachedHit && (Date.now() - cachedHit.ts) < 300000) {
       if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
       lastSearchPayload = cachedHit.payload;
+      searchPageNum = Number(cachedHit.payload.loadedPages) || 1;
+      searchHasMorePages = Boolean(cachedHit.payload.hasMore !== false && (cachedHit.payload.tracks || []).length > 0 && srcParam !== 'youtube');
       renderCategorizedSearchView(cachedHit.payload, 'all');
       statusEl.textContent = `Found ${(cachedHit.payload.tracks || []).length} songs for "${q}".`;
       statusEl.classList.toggle('hidden', !publicConfig.showSearchCount);
@@ -3387,14 +3608,20 @@
     statusEl.textContent = `Searching "${q}"...`;
     renderRowSkeletons($('searchResultsList'), 6);
     try {
+      disconnectInfiniteObserver();
+      searchPageNum = 1;
+      searchHasMorePages = false;
+      searchLoadingMorePages = false;
       const res = await fetch(
-        `${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=25&source=${encodeURIComponent(srcParam)}`,
+        `${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=30&page=1&source=${encodeURIComponent(srcParam)}`,
         { signal: ctrl.signal }
       );
       if (!res.ok) throw new Error('Search HTTP error');
       const data = await res.json();
       if (activeSearchAbortCtrl !== ctrl) return;
       const tracks = (data.tracks || []).map(sanitizeTrack);
+      searchPageNum = 1;
+      searchHasMorePages = Boolean(data.hasMore !== false && tracks.length > 0 && srcParam !== 'youtube');
       const payload = {
         ...data,
         tracks,
@@ -6048,6 +6275,10 @@
         // Real playback telemetry once user listens >= 10 seconds (no PII)
         if (cur >= 10 && eng.state.telemetrySentForTrackId !== currentTrack.id) {
           eng.reportTelemetry(currentTrack, isLifetimeUnlocked() ? 'member' : 'guest', cur, 'ok', '');
+        }
+        // Proactive related-queue refill at 60% so song-end transitions instantaneously with zero pause
+        if (pct >= 60 && currentIndex + 1 >= currentQueue.length && currentTrack && navigator.onLine && (!isQueuePlaylistMode || currentQueue.length <= 1 || repeatMode === 'off')) {
+          refillTasteBasedAutoQueue(currentTrack).catch(() => {});
         }
         // Gapless next-track pre-resolve at 60% progress
         if (pct >= 60 && currentQueue[currentIndex + 1] && preloadedNextTrackId !== currentQueue[currentIndex + 1].id && navigator.onLine) {
