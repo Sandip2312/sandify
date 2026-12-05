@@ -35,6 +35,17 @@
   let adminUsersState = [];
   let activityLogsState = [];
   let sectionOrderState = [];
+  let visibleHomeCategoriesState = ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'];
+  const HOME_CAT_OPTIONS = [
+    ['hindi', 'Hindi'], ['punjabi', 'Punjabi'], ['bhojpuri', 'Bhojpuri'], ['gujarati', 'Gujarati'],
+    ['english', 'English'], ['devotional', 'Bhajan & Devotional'], ['marwadi', 'Marwadi'], ['rajasthani', 'Rajasthani'],
+    ['garba', 'Gujarati Garba'], ['haryanvi', 'Haryanvi'], ['marathi', 'Marathi'], ['bengali', 'Bengali'],
+    ['tamil', 'Tamil'], ['telugu', 'Telugu'], ['malayalam', 'Malayalam'], ['kannada', 'Kannada'],
+    ['assamese', 'Assamese'], ['odia', 'Odia'], ['kashmiri', 'Kashmiri'], ['folk', 'Indian Folk'],
+    ['classical', 'Indian Classical'], ['sufi', 'Sufi'], ['indie', 'Indie Music'], ['romantic', 'Romantic'],
+    ['sad', 'Sad'], ['workout', 'Workout'], ['relaxation', 'Relaxation']
+  ];
+  const MAIN_6_CATS = ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'];
   let notifConfigState = { enabled: true, paused: false, defaultTime: '19:00', templates: [] };
 
   // Active Filters & Pagination
@@ -1932,8 +1943,41 @@
       $('cfgPromoLink').value = Sec.safeUrl(promo.linkUrl || '');
       $('cfgPromoImg').value = Sec.safeUrl(promo.imageUrl || '');
       sectionOrderState = Array.isArray(cfg.sectionOrder) ? cfg.sectionOrder.map((s) => ({ ...s })) : [];
+      visibleHomeCategoriesState = Array.isArray(cfg.visibleHomeCategories) && cfg.visibleHomeCategories.length
+        ? cfg.visibleHomeCategories.slice()
+        : MAIN_6_CATS.slice();
+      if ($('cfgShowAllCatChip')) $('cfgShowAllCatChip').checked = cfg.showAllCategoryChip === true;
+      if ($('cfgFilterBrowseGrid')) $('cfgFilterBrowseGrid').checked = cfg.filterBrowseGridCategories !== false;
       renderSectionOrderList();
+      renderHomeCategoryToggles();
     }
+  }
+
+  function renderHomeCategoryToggles() {
+    const host = $('homeCatToggleHost');
+    if (!host) return;
+    host.textContent = '';
+    const activeSet = new Set(visibleHomeCategoriesState);
+    HOME_CAT_OPTIONS.forEach(([id, label]) => {
+      const on = activeSet.has(id);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = on ? 'chip active' : 'chip';
+      chip.textContent = `${on ? '✓ ' : ''}${label}`;
+      chip.addEventListener('click', () => {
+        if (activeSet.has(id)) {
+          if (visibleHomeCategoriesState.length <= 1) {
+            showToast('At least 1 main language must remain visible.', 'warn');
+            return;
+          }
+          visibleHomeCategoriesState = visibleHomeCategoriesState.filter((x) => x !== id);
+        } else {
+          visibleHomeCategoriesState = [...visibleHomeCategoriesState, id];
+        }
+        renderHomeCategoryToggles();
+      });
+      host.appendChild(chip);
+    });
   }
 
   function renderCatalogTable() {
@@ -2051,11 +2095,14 @@
           linkUrl: $('cfgPromoLink').value.trim(),
           imageUrl: $('cfgPromoImg').value.trim()
         },
-        sectionOrder: sectionOrderState
+        sectionOrder: sectionOrderState,
+        visibleHomeCategories: visibleHomeCategoriesState,
+        showAllCategoryChip: $('cfgShowAllCatChip') ? $('cfgShowAllCatChip').checked : false,
+        filterBrowseGridCategories: $('cfgFilterBrowseGrid') ? $('cfgFilterBrowseGrid').checked : true
       })
     });
     const data = await res.json();
-    if (res.ok) { showToast('Homepage banners & section order published live!'); await loadAdminData(); }
+    if (res.ok) { showToast('Homepage layout, banners & languages published live (zero APK reinstall)!'); await loadAdminData(); }
     else showToast(data.error || 'Could not update homepage.', 'error');
   }
 
@@ -2379,6 +2426,9 @@
         imageUrl: $('cfgPromoImg').value.trim()
       },
       sectionOrder: sectionOrderState,
+      visibleHomeCategories: visibleHomeCategoriesState,
+      showAllCategoryChip: $('cfgShowAllCatChip') ? $('cfgShowAllCatChip').checked : false,
+      filterBrowseGridCategories: $('cfgFilterBrowseGrid') ? $('cfgFilterBrowseGrid').checked : true,
       socialLinks: {
         youtube: Sec.safeUrl($('cfgYoutube').value),
         instagram: Sec.safeUrl($('cfgInstagram').value),
@@ -2835,6 +2885,20 @@
       renderCatalogTable();
     }));
     $('btnSaveHomepageContent').addEventListener('click', saveHomepageContent);
+    $('btnSaveSectionOrderLive').addEventListener('click', saveHomepageContent);
+    $('btnSaveHomeCatsLive').addEventListener('click', saveHomepageContent);
+    $('btnPresetMainCats').addEventListener('click', () => {
+      visibleHomeCategoriesState = MAIN_6_CATS.slice();
+      if ($('cfgShowAllCatChip')) $('cfgShowAllCatChip').checked = false;
+      if ($('cfgFilterBrowseGrid')) $('cfgFilterBrowseGrid').checked = true;
+      renderHomeCategoryToggles();
+      showToast('Reset to 6 Main Languages — click "Save Languages Live" to publish.');
+    });
+    $('btnSelectAllCats').addEventListener('click', () => {
+      visibleHomeCategoriesState = HOME_CAT_OPTIONS.map(([id]) => id);
+      renderHomeCategoryToggles();
+      showToast('All 27 languages selected — click "Save Languages Live" to publish.');
+    });
 
     // Notifications
     $('admNotifTplForm').addEventListener('submit', handleNotifTplFormSubmit);

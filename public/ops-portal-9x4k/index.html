@@ -703,10 +703,34 @@
             </div>
 
             <div class="card stack">
-              <h3 class="card-title">Homepage Sections Order &amp; Visibility</h3>
-              <p class="card-sub">Move sections Up/Down or toggle visibility for Web &amp; APK</p>
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Homepage Sections Order &amp; Visibility</h3>
+                  <p class="card-sub">Move banners, shelves &amp; Regional Collections Up/Down or toggle Visible/Hidden (Zero APK Reinstall — updates live!)</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btnSaveSectionOrderLive">Save Layout Live</button>
+              </div>
               <div class="stack-sm" id="sectionOrderList"></div>
             </div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Homepage Main Languages &amp; Filter Chips Manager</h3>
+                <p class="card-sub">Control which main language chips appear on Homepage &amp; Browse grid (default: 6 Main Languages — hides All &amp; extra regional chips)</p>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnPresetMainCats">Reset 6 Main</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnSelectAllCats">Show All 27</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnSaveHomeCatsLive">Save Languages Live</button>
+              </div>
+            </div>
+            <div class="row">
+              <label class="checkbox-line"><input type="checkbox" id="cfgShowAllCatChip" /><span>Show "All" chip in Top Language Bar</span></label>
+              <label class="checkbox-line"><input type="checkbox" id="cfgFilterBrowseGrid" checked /><span>Only show selected main languages in "Browse by Language &amp; Mood" grid</span></label>
+            </div>
+            <div class="filter-bar" id="homeCatToggleHost"></div>
           </div>
         </section>
 
