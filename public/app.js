@@ -427,18 +427,23 @@
       id: Sec.cleanUserInputText(raw.id || `${raw.title}-${raw.artist}`, 80),
       title: Sec.cleanUserInputText(raw.title || 'Unknown Track', 120),
       artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
-      album: Sec.cleanUserInputText(raw.album || '', 100),
+      album: Sec.cleanUserInputText(raw.album || '', 120),
+      movie: Sec.cleanUserInputText(raw.movie || '', 120),
+      label: Sec.cleanUserInputText(raw.label || '', 100),
+      trackNumber: Number(raw.trackNumber) || 0,
+      metadataOnly: Boolean(raw.metadataOnly),
+      isMovieSoundtrackMatch: Boolean(raw.isMovieSoundtrackMatch),
       cover: (raw.source === 'local' && typeof raw.cover === 'string' && raw.cover.startsWith('data:image/jpeg;base64,')) ? raw.cover : (getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png'),
       artworkUri: (raw.source === 'local' && typeof raw.artworkUri === 'string' && raw.artworkUri.startsWith('file://')) ? raw.artworkUri : '',
       audioUrl: raw.source === 'local' ? String(raw.audioUrl || '') : Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
       youtubeId: Sec.cleanUserInputText(raw.youtubeId || '', 20),
       youtubeUrl: Sec.safeUrl(raw.youtubeUrl || '', ['www.youtube.com', 'youtube.com', 'youtu.be']),
       spotifyUrl: Sec.safeUrl(raw.spotifyUrl || '', ['open.spotify.com']),
-      externalUrl: Sec.safeUrl(raw.externalUrl || '', ['audius.co', 'www.jamendo.com', 'open.spotify.com', 'www.youtube.com']),
+      externalUrl: Sec.safeUrl(raw.externalUrl || '', ['audius.co', 'www.jamendo.com', 'open.spotify.com', 'www.youtube.com', 'music.apple.com']),
       sourcePlatform: Sec.cleanUserInputText(raw.sourcePlatform || '', 30),
       language: Sec.cleanUserInputText(raw.language || '', 24).toLowerCase(),
       year: Number(raw.year) || 0,
-      source: ['spotify', 'youtube', 'community', 'licensed_direct', 'local'].includes(raw.source) ? raw.source : 'stream'
+      source: ['spotify', 'youtube', 'community', 'licensed_direct', 'local', 'metadata_only'].includes(raw.source) ? raw.source : 'stream'
     };
   }
 
@@ -2628,6 +2633,14 @@
       info.append(title, artist);
       info.addEventListener('click', () => {
         const ctxName = (isPlaylistMode && currentDetailState && currentDetailState.title) ? currentDetailState.title : (isOfflineList ? 'Offline Downloads' : 'Search Results');
+        if (!isPlaylistMode && !isOfflineList && lastSearchQuery && navigator.onLine) {
+          fetch(`${API_BASE}/api/telemetry/search-click`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: lastSearchQuery }),
+            keepalive: true
+          }).catch(() => {});
+        }
         if (isPlaylistMode) playFromQueue(tracks, idx, true, ctxName, true, currentDetailState ? currentDetailState.id : '');
         else playFromQueue([track], 0, false, ctxName, true);
       });
@@ -3034,10 +3047,115 @@
       renderEntityCards(cats.playlists, 'Playlist', false);
       return;
     }
+    const renderMovieSoundtrackSection = (ost) => {
+      if (!ost || !ost.detected) return false;
+      const ostTracks = Array.isArray(ost.tracks) ? ost.tracks.map(sanitizeTrack) : [];
+      const unavailTracks = Array.isArray(ost.unavailableTracks) ? ost.unavailableTracks.map(sanitizeTrack) : [];
+      const card = document.createElement('div');
+      card.className = 'sp-ost-card';
+
+      const head = document.createElement('div');
+      head.className = 'sp-ost-head';
+      const cover = document.createElement('img');
+      cover.className = 'sp-ost-cover';
+      cover.src = getSafeVisualUrl(ost.cover || '') || (ostTracks[0] && ostTracks[0].cover) || '/icons/icon-192.png';
+      cover.alt = ost.movieName || 'Movie Soundtrack';
+
+      const meta = document.createElement('div');
+      meta.className = 'sp-ost-meta';
+      const ey = document.createElement('div');
+      ey.className = 'sp-ost-eyebrow';
+      ey.textContent = ostTracks.length
+        ? `VERIFIED MOVIE SOUNDTRACK • ${ostTracks.length} SONG${ostTracks.length === 1 ? '' : 'S'}`
+        : 'MOVIE SOUNDTRACK DISCOVERY';
+      const ttl = document.createElement('div');
+      ttl.className = 'sp-ost-title';
+      ttl.textContent = `Movie Soundtrack – ${ost.movieName || lastSearchQuery}`;
+
+      const subParts = [];
+      if (ost.albumName && ost.albumName.toLowerCase() !== String(ost.movieName || '').toLowerCase()) subParts.push(`Album: ${ost.albumName}`);
+      if (ost.releaseYear) subParts.push(String(ost.releaseYear));
+      if (ost.language) subParts.push(String(ost.language).toUpperCase());
+      if (ost.musicLabel) subParts.push(ost.musicLabel);
+      const sub = document.createElement('div');
+      sub.className = 'sp-ost-sub';
+      sub.textContent = subParts.join(' • ') || 'Official Movie Soundtrack';
+
+      meta.append(ey, ttl, sub);
+      if (ost.metadataAttribution) {
+        const attr = document.createElement('div');
+        attr.className = 'sp-ost-attr';
+        attr.textContent = `Verified via: ${ost.metadataAttribution}`;
+        meta.appendChild(attr);
+      }
+      head.append(cover, meta);
+
+      if (ostTracks.length) {
+        const playAllBtn = document.createElement('button');
+        playAllBtn.type = 'button';
+        playAllBtn.className = 'btn btn-primary';
+        playAllBtn.textContent = `▶ Play All (${ostTracks.length})`;
+        playAllBtn.addEventListener('click', () => {
+          playFromQueue(ostTracks, 0, true, `Movie Soundtrack – ${ost.movieName || lastSearchQuery}`, true);
+        });
+        head.appendChild(playAllBtn);
+      }
+      card.appendChild(head);
+
+      if (ost.statusMessage) {
+        const stBox = document.createElement('div');
+        stBox.className = 'sp-ost-status';
+        stBox.textContent = ost.statusMessage;
+        card.appendChild(stBox);
+      }
+
+      if (ostTracks.length) {
+        const ostList = document.createElement('div');
+        ostList.className = 'sp-track-table';
+        renderTrackRowsInto(ostList, ostTracks, true, false, 50);
+        card.appendChild(ostList);
+      }
+
+      if (unavailTracks.length) {
+        const mBox = document.createElement('div');
+        mBox.className = 'sp-ost-metaonly-box';
+        const mLbl = document.createElement('div');
+        mLbl.className = 'sp-queue-section-label';
+        mLbl.textContent = `Additional Soundtrack Tracks (${unavailTracks.length} — Metadata Only)`;
+        mBox.appendChild(mLbl);
+        unavailTracks.forEach((ut, idx) => {
+          const row = document.createElement('div');
+          row.className = 'sp-ost-metaonly-row';
+          const left = document.createElement('div');
+          const t = document.createElement('div');
+          t.className = 'sp-track-title';
+          t.textContent = `${ostTracks.length + idx + 1}. ${ut.title}`;
+          const a = document.createElement('div');
+          a.className = 'sp-track-artist';
+          a.textContent = ut.artist;
+          left.append(t, a);
+          const badge = document.createElement('span');
+          badge.className = 'sp-badge-metaonly';
+          badge.textContent = 'Streaming Rights Unavailable';
+          row.append(left, badge);
+          mBox.appendChild(row);
+        });
+        card.appendChild(mBox);
+      }
+
+      host.appendChild(card);
+      return true;
+    };
+
     if (tabKey === 'movies') {
+      const ost = payload && payload.movieSoundtrack;
+      if (ost && ost.detected) {
+        renderMovieSoundtrackSection(ost);
+        return;
+      }
       const mov = cats.movies || [];
       if (mov.length && mov[0].audioUrl !== undefined) {
-        renderTrackRowsInto(host, mov.map(sanitizeTrack), false, false);
+        renderTrackRowsInto(host, mov.map(sanitizeTrack), true, false, 50);
       } else {
         renderEntityCards(mov, 'Movie Soundtrack', false);
       }
@@ -3058,7 +3176,13 @@
     }
 
     // 'all' or 'songs'
+    const ost = payload && payload.movieSoundtrack;
+    const hasOstSection = (tabKey === 'all') && ost && ost.detected && renderMovieSoundtrackSection(ost);
     const tracks = (tabKey === 'songs' ? (cats.songs || []) : ((payload && payload.tracks) || [])).map(sanitizeTrack);
+    const relatedOnly = hasOstSection
+      ? ((payload && Array.isArray(payload.relatedTracks)) ? payload.relatedTracks.map(sanitizeTrack) : [])
+      : tracks;
+
     if (tabKey === 'all' && cats.artists && cats.artists.length) {
       const artHead = document.createElement('div');
       artHead.className = 'sp-queue-section-label';
@@ -3082,12 +3206,18 @@
       host.appendChild(artCarousel);
     }
 
-    if (tracks.length) {
+    if (relatedOnly.length) {
+      if (hasOstSection) {
+        const relHead = document.createElement('div');
+        relHead.className = 'sp-related-head';
+        relHead.textContent = 'Related Results';
+        host.appendChild(relHead);
+      }
       const songBox = document.createElement('div');
       songBox.className = 'sp-track-table';
-      renderTrackRowsInto(songBox, tracks, false, false);
+      renderTrackRowsInto(songBox, relatedOnly, false, false, 50);
       host.appendChild(songBox);
-    } else {
+    } else if (!hasOstSection) {
       host.appendChild(createEmptyStateCard(
         `No songs found for "${lastSearchQuery}"`,
         (payload && payload.notice) || 'Try another spelling, artist name, or regional language — or submit an official YouTube link.',
@@ -3159,10 +3289,12 @@
       const payload = {
         ...data,
         tracks,
+        movieSoundtrack: data.movieSoundtrack || null,
+        relatedTracks: Array.isArray(data.relatedTracks) ? data.relatedTracks.map(sanitizeTrack) : [],
         categories: data.categories || { songs: tracks, artists: [], albums: [], movies: [], regional: [], playlists: [] }
       };
       lastSearchPayload = payload;
-      if (tracks.length) {
+      if (tracks.length || (payload.movieSoundtrack && payload.movieSoundtrack.detected)) {
         if (searchLruCache.size >= 40) {
           const oldestKey = searchLruCache.keys().next().value;
           if (oldestKey) searchLruCache.delete(oldestKey);
