@@ -15,6 +15,9 @@ const schema = read('backend/schema.sql');
 const mig1 = read('backend/migrations/001_phase2_compliance.sql');
 const mig2 = read('backend/migrations/002_phase5_admin_rbac_catalog.sql');
 const mig3 = read('backend/migrations/003_regional_catalogue.sql');
+const mig4 = read('backend/migrations/004_daily_notifications.sql');
+const mig5 = read('backend/migrations/005_movie_soundtracks.sql');
+const mig6 = read('backend/migrations/006_admin_panel_v65.sql');
 const genHash = read('backend/generate-admin-hash.mjs');
 const indexHtml = read('public/index.html');
 const appJs = read('public/app.js');
@@ -52,19 +55,19 @@ const checks = [
   ['Legal: Official YouTube Data API v3 + Spotify OAuth + DMCA + DPDP pages present', worker.includes('googleapis.com/youtube/v3/search') && exists('public/dmca.html') && exists('public/privacy.html') && exists('public/terms.html')],
   ['Player: Strictly ONE <audio> tag & PlayerController loaded', (indexHtml.match(/<audio[^>]*>/g) || []).length === 1 && indexHtml.includes('/player-controller.js') && playerJs.includes('SandifyPlayerEngine')],
   ['UI/UX: All 10 language/mood categories present', ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional', 'romantic', 'sad', 'workout', 'relaxation'].every((c) => appJs.includes(`id: '${c}'`))],
-  ['Admin RBAC: requireAdminRole + 3 roles + PII super_admin isolation', worker.includes('async function requireAdminRole') && worker.includes("VALID_ADMIN_ROLES = ['super_admin', 'moderator', 'analyst']") && worker.includes("if (role === 'super_admin')")],
+  ['Admin RBAC: requireAdminRole + 3 roles + PII super_admin isolation', worker.includes('async function requireAdminRole') && worker.includes("VALID_ADMIN_ROLES = ['super_admin', 'content_manager', 'moderator', 'support_manager', 'analyst']") && worker.includes("if (role === 'super_admin')") && worker.includes('canManageUsers')],
   ['Admin UX: Clean Edit Modal & 15-min idle auto-lock (zero window.prompt)', !adminJs.includes('window.prompt') && adminHtml.includes('id="admEditSongModal"') && adminJs.includes('ADMIN_IDLE_LOCK_MS')],
-  ['Database: Schema + Migrations 001 & 002 cover all tables', ['users', 'user_auth', 'guest_devices', 'community_songs', 'dmca_claims', 'playback_events', 'error_logs', 'admin_users', 'managed_catalog'].every((t) => schema.includes(t)) && mig1.includes('dmca_claims') && mig2.includes('admin_users') && mig3.includes('regional_catalogue') && mig3.includes('missing_song_queries')],
+  ['Database: Schema + Migrations 001 & 002 cover all tables', ['users', 'user_auth', 'guest_devices', 'community_songs', 'dmca_claims', 'playback_events', 'error_logs', 'admin_users', 'managed_catalog'].every((t) => schema.includes(t)) && mig1.includes('dmca_claims') && mig2.includes('admin_users') && mig3.includes('regional_catalogue') && mig3.includes('missing_song_queries') && mig4.includes('daily_notif_prefs') && mig5.includes('movie_soundtracks') && mig6.includes('search_logs') && mig6.includes('user_moderation') && mig6.includes('admin_activity_logs')],
   ['Security: PBKDF2-100k for users & admin generator + dual-key lockout + UA session binding', worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash')],
   ['Security: Zero raw request.json() remaining in Worker + global try/catch + /api/health', !worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500")],
   ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
   ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
-  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v62_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
+  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v670_') && worker.includes('movie_ost_v64_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
-  ['Versions: Consistent v6.1.0 / 610 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.1.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.2.0'") && indexHtml.includes('"6.0.0"') && swJs.includes('sandify-shell-v6-2') && mainJava.includes('"6.1.0"')]
+  ['Versions: Consistent v6.7.0 / 670 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.7.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.7.0'") && indexHtml.includes('"6.7.0"') && swJs.includes('sandify-shell-v6-7-0') && mainJava.includes('"6.7.0"')]
 ];
 
 let failed = 0;
