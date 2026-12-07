@@ -1,25 +1,25 @@
-name: Build Sandify Android APK (v6.0.0)
+name: Build Sandify Android APK (Signed Release + SHA-256)
 
 on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'Build mode: release (keystore secrets needed) or debug (no secrets needed)'
+        description: 'Build mode: release (signed production APK) or debug (test only)'
         required: true
-        default: 'debug'
+        default: 'release'
         type: choice
         options:
           - release
           - debug
       version_name:
-        description: 'App versionName (e.g. 6.0.0)'
+        description: 'App versionName (e.g. 6.1.0)'
         required: true
-        default: '6.0.0'
+        default: '6.7.0'
         type: string
       version_code:
-        description: 'Monotonic integer versionCode (e.g. 600)'
+        description: 'Monotonic integer versionCode (e.g. 610)'
         required: true
-        default: '600'
+        default: '670'
         type: string
 
 permissions:
@@ -40,17 +40,19 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if ! [[ "${{ inputs.version_name }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "ERROR: version_name must match X.Y.Z (e.g. 6.0.0)"
+            echo "ERROR: version_name must match X.Y.Z (e.g. 6.1.0)"
             exit 1
           fi
           if ! [[ "${{ inputs.version_code }}" =~ ^[0-9]+$ ]]; then
-            echo "ERROR: version_code must be a positive integer (e.g. 600)"
+            echo "ERROR: version_code must be a positive integer (e.g. 610)"
             exit 1
           fi
           if [ "${{ inputs.build_type }}" = "release" ]; then
             if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
-              echo "ERROR: Release build requires 4 GitHub Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
-              echo "Select build_type=debug if keystore secrets are not configured yet."
+              echo "ERROR: Release build requires all 4 GitHub Secrets:"
+              echo "  ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD"
+              echo "Follow android-apk/README_ANDROID_RELEASE.md to generate and upload your keystore secrets."
+              echo "Or dispatch with build_type=debug for unsigned internal testing."
               exit 1
             fi
           fi
@@ -59,6 +61,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Run Full-System Regression & Security Verification Gate
+        run: node scripts/verify-release.mjs
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -73,7 +78,7 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      - name: Apply Sandify v6.0 Icons, Manifest, Media3 Service & Updater Resources
+      - name: Apply Sandify Icons, Network Security Config, Manifest & MainActivity
         run: |
           rm -rf android-apk/android/app/src/main/res/mipmap-anydpi-v26
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
@@ -88,11 +93,18 @@ jobs:
           mkdir -p android-apk/android/app/src/main/java/com/sandify/music
           cp android-apk/MainActivity.java android-apk/android/app/src/main/java/com/sandify/music/MainActivity.java
           cp android-apk/SandifyPlaybackService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyPlaybackService.java
+          cp android-apk/SandifyDailyNotificationReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationReceiver.java
+          cp android-apk/SandifyDailyNotificationScheduler.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationScheduler.java
+          cp android-apk/SandifyBootReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyBootReceiver.java
           mkdir -p android-apk/android/app/src/main/res/drawable android-apk/android/app/src/main/res/values
           cp android-apk/ic_stat_sandify.xml android-apk/android/app/src/main/res/drawable/ic_stat_sandify.xml
           cp android-apk/sandify_strings.xml android-apk/android/app/src/main/res/values/sandify_strings.xml
+          cp android-apk/sandify_styles.xml android-apk/android/app/src/main/res/values/sandify_styles.xml
+          mkdir -p android-apk/android/app/src/main/res/drawable-nodpi
+          cp public/icons/icon-512.png android-apk/android/app/src/main/res/drawable-nodpi/sandify_splash_logo.png
+          cp android-apk/sandify_splash_icon_inset.xml android-apk/android/app/src/main/res/drawable/sandify_splash_icon_inset.xml
 
-      - name: Configure Version, Media3 Dependencies & Signing in build.gradle
+      - name: Configure Version & Release Signing in build.gradle
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -110,28 +122,32 @@ jobs:
             "${{ inputs.version_name }}" \
             "${{ inputs.build_type }}"
 
-      - name: Build APK & Compute SHA-256 Checksum
+      - name: Build & Verify APK + Compute Real SHA-256 Checksum
         working-directory: android-apk/android
         run: |
           chmod +x gradlew
           mkdir -p dist
           if [ "${{ inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease
-            cp "app/build/outputs/apk/release/app-release.apk" "dist/Sandify.apk"
+            RAW_APK="app/build/outputs/apk/release/app-release.apk"
+            OUT_APK="dist/Sandify.apk"
+            cp "$RAW_APK" "$OUT_APK"
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-            "$APKSIGNER" verify --verbose "dist/Sandify.apk"
+            "$APKSIGNER" verify --verbose "$OUT_APK"
           else
             ./gradlew assembleDebug
-            cp "app/build/outputs/apk/debug/app-debug.apk" "dist/Sandify.apk"
+            RAW_APK="app/build/outputs/apk/debug/app-debug.apk"
+            OUT_APK="dist/Sandify-debug.apk"
+            cp "$RAW_APK" "$OUT_APK"
           fi
 
-          SHA256=$(sha256sum "dist/Sandify.apk" | awk '{print $1}')
-          SIZE_BYTES=$(stat -c%s "dist/Sandify.apk")
+          SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s "$OUT_APK")
           SIZE_MB=$(awk "BEGIN {printf \"%.2f MB\", $SIZE_BYTES/1048576}")
-          echo "$SHA256  Sandify.apk" > "dist/Sandify.apk.sha256"
+          echo "$SHA256  $(basename "$OUT_APK")" > "${OUT_APK}.sha256"
 
-          echo "APK_PATH=android-apk/android/dist/Sandify.apk" >> "$GITHUB_ENV"
-          echo "SHA_PATH=android-apk/android/dist/Sandify.apk.sha256" >> "$GITHUB_ENV"
+          echo "APK_PATH=android-apk/android/${OUT_APK}" >> "$GITHUB_ENV"
+          echo "SHA_PATH=android-apk/android/${OUT_APK}.sha256" >> "$GITHUB_ENV"
           echo "APK_SHA256=${SHA256}" >> "$GITHUB_ENV"
           echo "APK_SIZE_MB=${SIZE_MB}" >> "$GITHUB_ENV"
 
@@ -140,7 +156,9 @@ jobs:
             echo "- **Build Type:** ${{ inputs.build_type }}"
             echo "- **Version:** v${{ inputs.version_name }} (versionCode ${{ inputs.version_code }})"
             echo "- **File Size:** ${SIZE_MB}"
-            echo "- **SHA-256 Checksum:** \`${SHA256}\`"
+            echo "- **Real SHA-256 Checksum:** \`${SHA256}\`"
+            echo ""
+            echo "Copy the SHA-256 checksum above into **Admin Portal -> APK & App Settings -> Verified Signed APK SHA-256 Checksum**."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wipe Ephemeral Keystore Files from Runner
@@ -148,7 +166,7 @@ jobs:
         run: |
           rm -f android-apk/android/app/sandify-release.keystore android-apk/android/keystore.properties
 
-      - name: Upload Build Artifact & SHA-256
+      - name: Upload Build Artifact & SHA-256 Checksum
         uses: actions/upload-artifact@v4
         with:
           name: Sandify-${{ inputs.build_type }}-v${{ inputs.version_name }}
@@ -156,14 +174,23 @@ jobs:
             ${{ env.APK_PATH }}
             ${{ env.SHA_PATH }}
 
-      - name: Auto-Publish APK to GitHub Releases (For 1-Tap In-App Update)
+      - name: Auto-Publish Signed Release APK + Checksum to GitHub Releases
+        if: inputs.build_type == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${{ inputs.version_name }}"
-          NOTES="Sandify Android APK ($TAG / versionCode ${{ inputs.version_code }}) - Size: ${{ env.APK_SIZE_MB }} - SHA-256: \`${{ env.APK_SHA256 }}\`"
+          NOTES=$(cat <<EOF
+          Sandify Official Signed Android Release ($TAG / versionCode ${{ inputs.version_code }})
+          - File Size: ${{ env.APK_SIZE_MB }}
+          - SHA-256 Checksum: \`${{ env.APK_SHA256 }}\`
+          - Minimum Android: Android 7.0 (API 24)+
+          - Permissions: INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK
+          - Highlights: Unified PlayerController, 5-Band Equalizer, 3-State Repeat, Queue Reorder, 10 Categories, Headphones Disconnect Auto-Pause, Native Network Observer, Back-Button Exit Guard.
+          EOF
+          )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" "$SHA_PATH" --clobber
           else
-            gh release create "$TAG" "$APK_PATH" "$SHA_PATH" --title "Sandify Android APK ($TAG)" --notes "$NOTES" --latest
+            gh release create "$TAG" "$APK_PATH" "$SHA_PATH" --title "Sandify Official Android APK ($TAG Signed Release)" --notes "$NOTES" --latest
           fi
