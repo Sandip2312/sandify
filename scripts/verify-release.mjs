@@ -75,7 +75,7 @@ const checks = [
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', missingAppDom.length === 0 && missingAdminDom.length === 0],
   ['AI Voice Assistant: Alexa-style 5-state overlay + SpeechRecognizer + Privacy disclosure', indexHtml.includes('id="sandifyAiOverlay"') && aiJs.includes('/api/ai-assistant/chat') && mainJava.includes('SpeechRecognizer') && manifestXml.includes('RECORD_AUDIO') && privacyHtml.includes('Microphone Privacy')],
-  ['Versions: Consistent v6.8.0 / 680 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.8.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.8.0'")) && indexHtml.includes('"6.8.0"') && swJs.includes('sandify-shell-v6-8-0') && mainJava.includes('"6.8.0"')]
+  ['Versions: Consistent v6.9.0 / 690 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.9.0'")) && indexHtml.includes('"6.9.0"') && swJs.includes('sandify-shell-v6-9-0') && mainJava.includes('"6.9.0"')]
 ];
 
 let failed = 0;
