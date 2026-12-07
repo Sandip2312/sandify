@@ -75,7 +75,8 @@ const checks = [
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', missingAppDom.length === 0 && missingAdminDom.length === 0],
   ['AI Voice Assistant: Alexa-style 5-state overlay + SpeechRecognizer + Privacy disclosure', indexHtml.includes('id="sandifyAiOverlay"') && aiJs.includes('/api/ai-assistant/chat') && mainJava.includes('SpeechRecognizer') && manifestXml.includes('RECORD_AUDIO') && privacyHtml.includes('Microphone Privacy')],
-  ['Versions: Consistent v6.9.3 / 693 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.3' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.9.3'")) && indexHtml.includes('"6.9.3"') && swJs.includes('sandify-shell-v6-9-3') && mainJava.includes('"6.9.3"')]
+  ['Domain: Canonical https://sandify.in across SEO, APK & Worker (with old APK fallback)', indexHtml.includes('https://sandify.in/') && capJson.server.url === 'https://sandify.in/?source=apk' && (!hasBackend || worker.includes("'https://sandify.in'"))],
+  ['Versions: Consistent v6.9.4 / 694 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.4' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.9.4'")) && indexHtml.includes('"6.9.4"') && swJs.includes('sandify-shell-v6-9-4') && mainJava.includes('"6.9.4"')]
 ];
 
 let failed = 0;
