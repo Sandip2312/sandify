@@ -311,18 +311,21 @@
       const voices = (synth && typeof synth.getVoices === 'function') ? synth.getVoices() : [];
       if (!voices.length) return null;
       const lc = String(langCode || 'hi-IN').toLowerCase();
-      if (lc.startsWith('gu')) {
-        const gu = voices.find((v) => /gu[-_]?in/i.test(v.lang));
-        if (gu) return gu;
-      }
-      if (lc.startsWith('en')) {
-        return voices.find((v) => /en[-_]?in/i.test(v.lang)) || voices.find((v) => /^en[-_](gb|us)/i.test(v.lang)) || voices[0];
-      }
+      const base = lc.split(/[-_]/)[0] || 'hi';
+      const exactRegex = new RegExp(`^${base}([-_]?in)?$`, 'i');
+      const prefixRegex = new RegExp(`^${base}[-_]?`, 'i');
+
+      // 1. Prefer high-quality Indian voice in exact selected language (hi, en, gu, pa, mr, bn, ta, te)
+      const bestExact = voices.find((v) => exactRegex.test(v.lang || '') && /natural|google|neural|swara|lekha|dhwani|shruti|tanishaa|pallavi|valluvar/i.test(v.name || ''))
+        || voices.find((v) => exactRegex.test(v.lang || ''))
+        || voices.find((v) => prefixRegex.test(v.lang || ''));
+      if (bestExact) return bestExact;
+
+      // 2. Graceful Indian English / Hindi fallback if device lacks that regional TTS pack
       return (
-        voices.find((v) => /hi[-_]?in/i.test(v.lang) && /natural|google|neural|swara|lekha/i.test(v.name || '')) ||
-        voices.find((v) => /hi[-_]?in/i.test(v.lang)) ||
-        voices.find((v) => /en[-_]?in/i.test(v.lang)) ||
-        voices.find((v) => /^en[-_](gb|us)/i.test(v.lang)) ||
+        voices.find((v) => /hi[-_]?in/i.test(v.lang || '')) ||
+        voices.find((v) => /en[-_]?in/i.test(v.lang || '')) ||
+        voices.find((v) => /^en[-_](gb|us)/i.test(v.lang || '')) ||
         voices.find((v) => v.default) ||
         voices[0]
       );
@@ -448,6 +451,8 @@
     preferredLang: 'auto',
     muted: false,
     history: [],
+    playedTrackIds: [],
+    playedTrackTitles: [],
     sessionState: { mood: '', language: '', artist: '' },
     lastAiReply: '',
     lastAiReplyLang: 'hi-IN',
@@ -582,7 +587,11 @@
         $('aiLangSelect').addEventListener('change', (ev) => {
           this.preferredLang = ev.target.value || 'auto';
           try { localStorage.setItem(LS_AI_LANG, this.preferredLang); } catch { /* ignore */ }
-          this.setLiveCaption(`Language: ${ev.target.options[ev.target.selectedIndex].text}`);
+          const lbl = ev.target.options[ev.target.selectedIndex].text;
+          this.setLiveCaption(`Language switched to ${lbl}`);
+          if (this.state === 'listening') {
+            this.beginListening();
+          }
         });
       }
 
@@ -818,8 +827,22 @@
       if (typeof window.sandifySyncBackBridge === 'function') window.sandifySyncBackBridge();
     },
 
+    recordPlayedTrack(track) {
+      if (!track || !track.id) return;
+      if (!this.playedTrackIds.includes(track.id)) {
+        this.playedTrackIds.push(track.id);
+        if (this.playedTrackIds.length > 50) this.playedTrackIds.shift();
+      }
+      if (track.title && !this.playedTrackTitles.includes(track.title)) {
+        this.playedTrackTitles.push(track.title);
+        if (this.playedTrackTitles.length > 50) this.playedTrackTitles.shift();
+      }
+    },
+
     endConversation() {
       this.history = [];
+      this.playedTrackIds = [];
+      this.playedTrackTitles = [];
       this.sessionState = { mood: '', language: '', artist: '' };
       this.setCompactActiveChatMode(false);
       if ($('aiChatStream')) $('aiChatStream').textContent = '';
@@ -906,6 +929,7 @@
       const actualTrack = (res && res.track) || (tracks && tracks[0]) || null;
 
       if (started && actualTrack) {
+        this.recordPlayedTrack(actualTrack);
         this.refreshNowPlayingCard();
         this.setVisualState('playing');
         const shortArtist = String(actualTrack.artist || '').split(',')[0].trim();
@@ -993,6 +1017,8 @@
               isPlaying: Boolean(np.isPlaying)
             } : null,
             preferredLang: this.preferredLang,
+            excludeTrackIds: this.playedTrackIds.slice(-45),
+            excludeTitles: this.playedTrackTitles.slice(-45),
             userName
           })
         });
@@ -1013,9 +1039,15 @@
         const reply = Sec.cleanUserInputText(data.reply || 'Main aapke liye music ready kar rahi hoon.', 280);
         const replyLang = data.replyLang || (this.preferredLang !== 'auto' ? this.preferredLang : 'hi-IN');
 
-        // 1. REAL SONG / ARTIST / MOOD MIX / SIMILAR PLAYBACK (Verify Playback FIRST, Then Confirm!)
-        if (['play_song', 'play_artist', 'play_mood_mix', 'play_similar'].includes(data.intent)) {
-          const tracks = Array.isArray(data.tracks) ? data.tracks : [];
+        // 1. REAL SONG / ARTIST / MOOD MIX / ANOTHER / SIMILAR PLAYBACK (Verify Playback FIRST, Never Repeat!)
+        if (['play_song', 'play_artist', 'play_mood_mix', 'play_another', 'play_similar'].includes(data.intent)) {
+          let tracks = Array.isArray(data.tracks) ? data.tracks : [];
+          if (data.intent !== 'play_song' && tracks.length > 1) {
+            const playedSet = new Set(this.playedTrackIds);
+            if (np && np.track && np.track.id) playedSet.add(np.track.id);
+            const unseen = tracks.filter((t) => t && t.id && !playedSet.has(t.id));
+            if (unseen.length) tracks = unseen;
+          }
           if (tracks.length) {
             const mixTitle = data.song_title
               ? data.song_title

@@ -85,14 +85,59 @@
     }
 
     // Single Web Audio DSP Graph (lazy initialized on user gesture)
+    // v6.9.3 Pro Loudness Booster: Perceptual Loudness Contour + Soft-Clip Saturator + Brickwall Ceiling
     let ctx = null;
     let sourceNode = null;
     let eqNodes = [];
     let bassNode = null;
+    let loudnessLowNode = null;
+    let loudnessPresenceNode = null;
     let xfadeGainNode = null;
     let masterGainNode = null;
+    let softClipNode = null;
     let limiterNode = null;
     let graphReady = false;
+
+    function buildSoftClipCurve(amount) {
+      const n = 2048;
+      const curve = new Float32Array(n);
+      const drive = Math.max(0.01, Number(amount) || 1.0);
+      const norm = Math.tanh(drive);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        curve[i] = drive <= 1.02 ? x : (Math.tanh(x * drive) / norm);
+      }
+      return curve;
+    }
+
+    function computeBoostGain(pct) {
+      if (pct <= 0) return 0;
+      if (pct <= 100) return pct / 100;
+      // Nonlinear pro-loudness drive curve so 175% / 250% / 300% / 350% sound unmistakably louder!
+      const over = (pct - 100) / 100; // 0..2.5
+      return 1.0 + Math.pow(over, 1.15) * 2.25;
+    }
+
+    function applyBoostContour(pct) {
+      if (!graphReady || !ctx) return;
+      const now = ctx.currentTime;
+      const gainVal = state.muted ? 0 : computeBoostGain(pct);
+      if (masterGainNode) {
+        masterGainNode.gain.setTargetAtTime(gainVal, now, 0.02);
+      }
+      const boostRatio = pct > 100 ? Math.min(1, (pct - 100) / 200) : 0;
+      if (loudnessLowNode) {
+        loudnessLowNode.gain.setTargetAtTime(boostRatio * 4.5, now, 0.03);
+      }
+      if (loudnessPresenceNode) {
+        loudnessPresenceNode.gain.setTargetAtTime(boostRatio * 3.8, now, 0.03);
+      }
+      if (softClipNode) {
+        const satDrive = pct > 100 ? (1.0 + boostRatio * 2.4) : 1.0;
+        softClipNode.curve = buildSoftClipCurve(satDrive);
+      }
+      if (audioEl) audioEl.volume = 1.0;
+    }
 
     function ensureGraph() {
       if (graphReady) {
@@ -117,20 +162,38 @@
         bassNode = ctx.createBiquadFilter();
         bassNode.type = 'lowshelf';
         bassNode.frequency.value = 85;
-        bassNode.gain.value = state.bassBoost ? 7 : 0;
+        bassNode.gain.value = state.bassBoost ? 8 : 0;
+
+        // Perceptual Loudness Contour (active ONLY above 100% for real Bluetooth speaker loudness!)
+        loudnessLowNode = ctx.createBiquadFilter();
+        loudnessLowNode.type = 'lowshelf';
+        loudnessLowNode.frequency.value = 100;
+        loudnessLowNode.gain.value = 0;
+
+        loudnessPresenceNode = ctx.createBiquadFilter();
+        loudnessPresenceNode.type = 'peaking';
+        loudnessPresenceNode.frequency.value = 2600;
+        loudnessPresenceNode.Q.value = 0.85;
+        loudnessPresenceNode.gain.value = 0;
 
         xfadeGainNode = ctx.createGain();
         xfadeGainNode.gain.value = 1.0;
 
         masterGainNode = ctx.createGain();
-        masterGainNode.gain.value = state.muted ? 0 : Math.max(0, Math.min(3.5, state.boostPct / 100));
+        masterGainNode.gain.value = 1.0;
 
+        // Musical Soft-Clip Saturator prevents harsh digital crackling while maximizing loudness!
+        softClipNode = ctx.createWaveShaper();
+        softClipNode.oversample = '2x';
+        softClipNode.curve = buildSoftClipCurve(1.0);
+
+        // True Brickwall Safety Ceiling (-0.6 dB) — NEVER crushes boosted volume back down to -6 dB!
         limiterNode = ctx.createDynamicsCompressor();
-        limiterNode.threshold.value = -6;
-        limiterNode.knee.value = 18;
-        limiterNode.ratio.value = 10;
-        limiterNode.attack.value = 0.003;
-        limiterNode.release.value = 0.18;
+        limiterNode.threshold.value = -0.6;
+        limiterNode.knee.value = 2;
+        limiterNode.ratio.value = 20;
+        limiterNode.attack.value = 0.001;
+        limiterNode.release.value = 0.06;
 
         // Wire single linear DSP chain
         let prev = sourceNode;
@@ -139,13 +202,17 @@
           prev = node;
         }
         prev.connect(bassNode);
-        bassNode.connect(xfadeGainNode);
+        bassNode.connect(loudnessLowNode);
+        loudnessLowNode.connect(loudnessPresenceNode);
+        loudnessPresenceNode.connect(xfadeGainNode);
         xfadeGainNode.connect(masterGainNode);
-        masterGainNode.connect(limiterNode);
+        masterGainNode.connect(softClipNode);
+        softClipNode.connect(limiterNode);
         limiterNode.connect(ctx.destination);
 
         audioEl.volume = 1.0;
         graphReady = true;
+        applyBoostContour(state.boostPct);
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         return true;
       } catch {
@@ -165,10 +232,12 @@
       state.boostPct = clamped;
       state.muted = clamped === 0;
       if (clamped > 0) state.preMutePct = clamped;
-      if (clamped > 100) ensureGraph();
+      if (clamped > 100) {
+        ensureGraph();
+        resumeContextIfNeeded();
+      }
       if (graphReady && masterGainNode && ctx) {
-        masterGainNode.gain.setTargetAtTime(clamped / 100, ctx.currentTime, 0.02);
-        audioEl.volume = 1.0;
+        applyBoostContour(clamped);
       } else if (audioEl) {
         audioEl.volume = Math.min(1, clamped / 100);
       }
@@ -187,7 +256,7 @@
       state.bassBoost = Boolean(enabled);
       ensureGraph();
       if (bassNode && ctx) {
-        bassNode.gain.setTargetAtTime(state.bassBoost ? 7 : 0, ctx.currentTime, 0.03);
+        bassNode.gain.setTargetAtTime(state.bassBoost ? 8 : 0, ctx.currentTime, 0.03);
       }
       return state.bassBoost;
     }

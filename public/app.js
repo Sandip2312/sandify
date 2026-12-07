@@ -2348,6 +2348,11 @@
           if (eng && typeof window.SandifyAndroid.setNativeEqGains === 'function') {
             try { window.SandifyAndroid.setNativeEqGains(JSON.stringify(eng.state.eqGains)); } catch { /* ignore */ }
           }
+          setTimeout(() => {
+            if (activeNativeMedia3 && window.SandifyAndroid && typeof window.SandifyAndroid.setNativeAudioFx === 'function') {
+              try { window.SandifyAndroid.setNativeAudioFx(boostVolumePct, bassBoostEnabled); } catch { /* ignore */ }
+            }
+          }, 450);
         } else {
           window.SandifyAndroid.playNativeTrack(nativePlayableUri, track.title, track.artist, track.artworkUri || track.cover);
         }
