@@ -1779,7 +1779,14 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setNativeAudioFx(int volumePct, boolean bassEnabled) {
             runOnUiThread(() -> {
-                int gainMb = volumePct > 100 ? Math.min(1800, (volumePct - 100) * 7) : 0;
+                int gainMb = volumePct > 100 ? Math.min(2800, (volumePct - 100) * 12) : 0;
+                try {
+                    getSharedPreferences("sandify_audio_fx_v693", Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt("gain_mb", gainMb)
+                        .putBoolean("bass_enabled", bassEnabled)
+                        .apply();
+                } catch (Exception ignored) {}
                 if (mediaController != null) {
                     float linearVol = Math.max(0.0f, Math.min(1.0f, volumePct / 100.0f));
                     mediaController.setVolume(linearVol);
@@ -1901,7 +1908,7 @@ public class MainActivity extends BridgeActivity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? pInfo.getLongVersionCode()
                     : (long) pInfo.versionCode;
-                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.9.0");
+                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.9.3");
                 obj.put("versionCode", vCode);
                 obj.put("sdkInt", Build.VERSION.SDK_INT);
                 obj.put("online", isCurrentlyOnline());

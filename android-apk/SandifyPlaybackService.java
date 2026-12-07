@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
@@ -54,12 +55,37 @@ public class SandifyPlaybackService extends MediaSessionService {
     private int[] pendingEqGainsDb = new int[]{0, 0, 0, 0, 0};
     private boolean fxReceiverRegistered = false;
 
+    private static final String PREFS_AUDIO_FX = "sandify_audio_fx_v693";
+
+    private void loadPersistedAudioFx() {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS_AUDIO_FX, Context.MODE_PRIVATE);
+            pendingGainMb = Math.max(0, Math.min(2800, sp.getInt("gain_mb", 0)));
+            pendingBassEnabled = sp.getBoolean("bass_enabled", false);
+            for (int i = 0; i < 5; i++) {
+                pendingEqGainsDb[i] = Math.max(-12, Math.min(12, sp.getInt("eq_" + i, 0)));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void persistAudioFx() {
+        try {
+            SharedPreferences.Editor ed = getSharedPreferences(PREFS_AUDIO_FX, Context.MODE_PRIVATE).edit();
+            ed.putInt("gain_mb", pendingGainMb);
+            ed.putBoolean("bass_enabled", pendingBassEnabled);
+            for (int i = 0; i < 5; i++) ed.putInt("eq_" + i, pendingEqGainsDb[i]);
+            ed.apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     private final BroadcastReceiver audioFxReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (ACTION_AUDIO_FX.equals(intent.getAction())) {
                 if (intent.hasExtra(EXTRA_GAIN_MB)) {
-                    pendingGainMb = intent.getIntExtra(EXTRA_GAIN_MB, 0);
+                    pendingGainMb = Math.max(0, Math.min(2800, intent.getIntExtra(EXTRA_GAIN_MB, 0)));
                 }
                 if (intent.hasExtra(EXTRA_BASS_ENABLED)) {
                     pendingBassEnabled = intent.getBooleanExtra(EXTRA_BASS_ENABLED, false);
@@ -70,6 +96,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                         pendingEqGainsDb = arr;
                     }
                 }
+                persistAudioFx();
                 applyAudioEffects();
             }
         }
@@ -107,7 +134,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                 if (loudnessEnhancer == null) {
                     loudnessEnhancer = new LoudnessEnhancer(sessionId);
                 }
-                loudnessEnhancer.setTargetGain(Math.min(1800, pendingGainMb));
+                loudnessEnhancer.setTargetGain(Math.min(2800, pendingGainMb));
                 loudnessEnhancer.setEnabled(true);
             } else if (loudnessEnhancer != null) {
                 loudnessEnhancer.setTargetGain(0);
@@ -122,7 +149,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                     bassBoostEffect = new BassBoost(0, sessionId);
                 }
                 if (bassBoostEffect.getStrengthSupported()) {
-                    bassBoostEffect.setStrength((short) 650);
+                    bassBoostEffect.setStrength((short) 850);
                 }
                 bassBoostEffect.setEnabled(true);
             } else if (bassBoostEffect != null) {
@@ -131,12 +158,14 @@ public class SandifyPlaybackService extends MediaSessionService {
         } catch (Exception ignored) {
         }
 
+        // Hardware Equalizer + Bluetooth Preamp Lift (guarantees real extra Bluetooth loudness even on OEMs that limit LoudnessEnhancer!)
         try {
             boolean hasNonZeroEq = false;
             for (int g : pendingEqGainsDb) {
                 if (g != 0) { hasNonZeroEq = true; break; }
             }
-            if (hasNonZeroEq) {
+            int btPreampMb = pendingGainMb > 0 ? Math.min(600, pendingGainMb / 4) : 0;
+            if (hasNonZeroEq || btPreampMb > 0) {
                 if (equalizerEffect == null) {
                     equalizerEffect = new Equalizer(0, sessionId);
                 }
@@ -147,7 +176,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                 for (short b = 0; b < numBands; b++) {
                     int mappedIdx = Math.min(pendingEqGainsDb.length - 1,
                         (int) Math.floor((b * (double) pendingEqGainsDb.length) / Math.max(1, numBands)));
-                    int targetMb = pendingEqGainsDb[mappedIdx] * 100;
+                    int targetMb = (pendingEqGainsDb[mappedIdx] * 100) + btPreampMb;
                     short clamped = (short) Math.max(minLvl, Math.min(maxLvl, targetMb));
                     equalizerEffect.setBandLevel(b, clamped);
                 }
@@ -185,11 +214,26 @@ public class SandifyPlaybackService extends MediaSessionService {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
 
+        loadPersistedAudioFx();
         exoPlayer.addListener(new Player.Listener() {
             @Override
             public void onAudioSessionIdChanged(int audioSessionId) {
                 releaseAudioEffects();
                 applyAudioEffects();
+            }
+
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (playbackState == Player.STATE_READY) {
+                    applyAudioEffects();
+                }
+            }
+
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                if (isPlaying) {
+                    applyAudioEffects();
+                }
             }
         });
 
