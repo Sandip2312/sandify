@@ -49,6 +49,8 @@ const getMissingDomIds = (jsSrc, htmlSrc) => {
   const defined = new Set([...htmlSrc.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
   return [...used].filter((id) => !defined.has(id));
 };
+const missingAppDom = getMissingDomIds(appJs, indexHtml);
+const missingAdminDom = getMissingDomIds(adminJs, adminHtml);
 
 const forbiddenPerms = ['CAMERA', 'RECORD_AUDIO', 'READ_CONTACTS', 'ACCESS_FINE_LOCATION', 'READ_SMS', 'WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE'];
 const prohibitedEndpoints = ['/api/yt-audio', '/api/yt-audio-info', '/api/yt-proxy'];
@@ -69,7 +71,7 @@ const checks = [
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
-  ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
+  ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', missingAppDom.length === 0 && missingAdminDom.length === 0],
   ['Versions: Consistent v6.7.0 / 670 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.7.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.7.0'")) && indexHtml.includes('"6.7.0"') && swJs.includes('sandify-shell-v6-7-0') && mainJava.includes('"6.7.0"')]
 ];
 
@@ -79,5 +81,8 @@ for (const [name, ok] of checks) {
   console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name}`);
   if (!ok) failed++;
 }
+if (missingAppDom.length) console.error('Missing app DOM IDs:', missingAppDom);
+if (missingAdminDom.length) console.error('Missing admin DOM IDs:', missingAdminDom);
+if (missingAppRoutes.length) console.error('Missing app API routes:', missingAppRoutes);
 console.log(`\nRESULT: ${checks.length - failed}/${checks.length} PASSED, ${failed} FAILED`);
 if (failed > 0) process.exit(1);
