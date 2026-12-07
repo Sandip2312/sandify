@@ -25,9 +25,15 @@ import android.os.Looper;
 import android.content.SharedPreferences;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.webkit.PermissionRequest;
 import java.util.Locale;
+import java.util.Set;
 import androidx.core.content.FileProvider;
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
@@ -80,6 +86,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_POST_NOTIFICATIONS = 4091;
+    private static final int REQ_RECORD_AUDIO = 4092;
     private static final String SITE_ORIGIN = "https://sandify-sandip2312.pages.dev";
 
     private boolean sandifyBridgeAttached = false;
@@ -95,6 +102,11 @@ public class MainActivity extends BridgeActivity {
     private boolean nativeTtsReady = false;
     private String pendingTtsText = "";
     private String pendingTtsLang = "hi-IN";
+    private SpeechRecognizer nativeSpeechRecognizer = null;
+    private boolean nativeSttActive = false;
+    private long lastRmsDispatchMs = 0L;
+    private boolean pendingStartSttAfterPerm = false;
+    private String pendingSttLang = "hi-IN";
 
     private ListenableFuture<MediaController> controllerFuture = null;
     private MediaController mediaController = null;
@@ -1006,13 +1018,32 @@ public class MainActivity extends BridgeActivity {
         if (requestCode == REQ_POST_NOTIFICATIONS) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             dispatchJs("if(typeof window.sandifyOnNotifPermissionResult==='function'){window.sandifyOnNotifPermissionResult(" + (granted ? "true" : "false") + ");}");
+        } else if (requestCode == REQ_RECORD_AUDIO) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            boolean permDenied = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO);
+            dispatchJs("if(typeof window.sandifyOnMicPermissionResult==='function'){window.sandifyOnMicPermissionResult(" + (granted ? "true" : "false") + "," + (permDenied ? "true" : "false") + ");}");
+            if (granted && pendingStartSttAfterPerm) {
+                pendingStartSttAfterPerm = false;
+                String langToUse = pendingSttLang;
+                progressHandler.postDelayed(() -> startNativeSpeechInternal(langToUse), 150);
+            } else {
+                pendingStartSttAfterPerm = false;
+            }
         }
+    }
+
+    @Override
+    public void onPause() {
+        // Privacy guarantee: NEVER keep microphone active when app moves to background
+        teardownNativeSpeechRecognizer();
+        super.onPause();
     }
 
     @Override
     public void onStop() {
         super.onStop();
         stopProgressTicker();
+        teardownNativeSpeechRecognizer();
     }
 
     @Override
@@ -1027,6 +1058,7 @@ public class MainActivity extends BridgeActivity {
                 receiversRegistered = false;
             }
         }
+        teardownNativeSpeechRecognizer();
         if (nativeTts != null) {
             try { nativeTts.stop(); nativeTts.shutdown(); } catch (Exception ignored) {}
             nativeTts = null;
@@ -1043,23 +1075,247 @@ public class MainActivity extends BridgeActivity {
         return new File(dir, safe + ".mp4");
     }
 
+    private void dispatchSttEvent(String type, String text, String code) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", type);
+            obj.put("text", text != null ? text : "");
+            obj.put("code", code != null ? code : "");
+            String quoted = JSONObject.quote(obj.toString());
+            dispatchJs("if(typeof window.sandifyOnNativeSttEvent==='function'){window.sandifyOnNativeSttEvent(" + quoted + ");}");
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void dispatchTtsEvent(String type, String utteranceId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", type);
+            obj.put("id", utteranceId != null ? utteranceId : "");
+            String quoted = JSONObject.quote(obj.toString());
+            dispatchJs("if(typeof window.sandifyOnNativeTtsEvent==='function'){window.sandifyOnNativeTtsEvent(" + quoted + ");}");
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void teardownNativeSpeechRecognizer() {
+        nativeSttActive = false;
+        if (nativeSpeechRecognizer != null) {
+            try { nativeSpeechRecognizer.stopListening(); } catch (Exception ignored) {}
+            try { nativeSpeechRecognizer.cancel(); } catch (Exception ignored) {}
+            try { nativeSpeechRecognizer.destroy(); } catch (Exception ignored) {}
+            nativeSpeechRecognizer = null;
+        }
+    }
+
+    private void startNativeSpeechInternal(String langCode) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            dispatchSttEvent("error", "Microphone permission required.", "permission");
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            dispatchSttEvent("error", "Native speech service unavailable on this device.", "unavailable");
+            return;
+        }
+        // Stop AI TTS immediately so assistant never listens to its own voice!
+        if (nativeTts != null) {
+            try { nativeTts.stop(); } catch (Exception ignored) {}
+        }
+        teardownNativeSpeechRecognizer();
+
+        try {
+            nativeSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            nativeSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                    nativeSttActive = true;
+                    dispatchSttEvent("ready", "", "");
+                }
+
+                @Override
+                public void onBeginningOfSpeech() {
+                    dispatchSttEvent("speech_start", "", "");
+                }
+
+                @Override
+                public void onRmsChanged(float rmsdB) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastRmsDispatchMs < 65L) return;
+                    lastRmsDispatchMs = now;
+                    float norm = Math.max(0.0f, Math.min(1.0f, (rmsdB + 2.0f) / 12.0f));
+                    dispatchJs("if(typeof window.sandifyOnNativeSttRms==='function'){window.sandifyOnNativeSttRms(" + String.format(Locale.US, "%.3f", norm) + ");}");
+                }
+
+                @Override public void onBufferReceived(byte[] buffer) {}
+
+                @Override
+                public void onEndOfSpeech() {
+                    nativeSttActive = false;
+                    dispatchSttEvent("speech_end", "", "");
+                }
+
+                @Override
+                public void onError(int error) {
+                    nativeSttActive = false;
+                    String code = "unknown";
+                    String msg = "Could not hear clearly. Tap logo to speak again.";
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH) {
+                        code = "no_match";
+                        msg = "Didn't catch that. Tap to speak again.";
+                    } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        code = "timeout";
+                        msg = "No speech heard. Tap logo to talk.";
+                    } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
+                        code = "network";
+                        msg = "Internet required for speech recognition.";
+                    } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        code = "permission";
+                        msg = "Microphone permission denied.";
+                    } else if (error == SpeechRecognizer.ERROR_AUDIO) {
+                        code = "audio";
+                        msg = "Microphone audio busy. Please retry.";
+                    } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        code = "busy";
+                        msg = "Speech recognizer busy. Retrying...";
+                    }
+                    teardownNativeSpeechRecognizer();
+                    dispatchSttEvent("error", msg, code);
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    nativeSttActive = false;
+                    ArrayList<String> matches = results != null ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                    String finalTxt = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0).trim() : "";
+                    teardownNativeSpeechRecognizer();
+                    if (!finalTxt.isEmpty()) {
+                        dispatchSttEvent("result", finalTxt, "");
+                    } else {
+                        dispatchSttEvent("error", "Didn't catch that.", "no_match");
+                    }
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> partial = partialResults != null ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                    String partialTxt = (partial != null && !partial.isEmpty() && partial.get(0) != null) ? partial.get(0).trim() : "";
+                    if (!partialTxt.isEmpty()) {
+                        dispatchSttEvent("partial", partialTxt, "");
+                    }
+                }
+
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+
+            String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
+            Intent sttIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, safeLang);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, safeLang);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            sttIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+            sttIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+            nativeSttActive = true;
+            nativeSpeechRecognizer.startListening(sttIntent);
+        } catch (Exception e) {
+            teardownNativeSpeechRecognizer();
+            dispatchSttEvent("error", "Could not start microphone.", "audio");
+        }
+    }
+
+    private Locale resolveBestLocale(String langCode) {
+        String lc = langCode == null ? "hi-IN" : langCode.trim().toLowerCase(Locale.US);
+        if (lc.startsWith("en")) return new Locale("en", "IN");
+        if (lc.startsWith("gu")) return new Locale("gu", "IN");
+        if (lc.startsWith("pa")) return new Locale("pa", "IN");
+        if (lc.startsWith("mr")) return new Locale("mr", "IN");
+        if (lc.startsWith("bn")) return new Locale("bn", "IN");
+        if (lc.startsWith("ta")) return new Locale("ta", "IN");
+        if (lc.startsWith("te")) return new Locale("te", "IN");
+        return new Locale("hi", "IN");
+    }
+
+    private void pickNaturalTtsVoice(Locale targetLocale) {
+        if (nativeTts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        try {
+            Set<Voice> voices = nativeTts.getVoices();
+            if (voices == null || voices.isEmpty()) return;
+            Voice best = null;
+            int bestScore = -1;
+            String wantLang = targetLocale.getLanguage();
+            for (Voice v : voices) {
+                if (v == null || v.getLocale() == null) continue;
+                if (!wantLang.equalsIgnoreCase(v.getLocale().getLanguage())) continue;
+                int score = 10;
+                if ("IN".equalsIgnoreCase(v.getLocale().getCountry())) score += 15;
+                if (v.getQuality() >= Voice.QUALITY_HIGH) score += 20;
+                if (!v.isNetworkConnectionRequired()) score += 4;
+                if (v.getName() != null && v.getName().toLowerCase(Locale.US).contains("network")) score += 6;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = v;
+                }
+            }
+            if (best != null) {
+                nativeTts.setVoice(best);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void attachTtsProgressListener() {
+        if (nativeTts == null) return;
+        nativeTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override
+            public void onStart(String utteranceId) {
+                dispatchTtsEvent("start", utteranceId);
+            }
+
+            @Override
+            public void onDone(String utteranceId) {
+                dispatchTtsEvent("done", utteranceId);
+            }
+
+            @Override
+            public void onError(String utteranceId) {
+                dispatchTtsEvent("error", utteranceId);
+            }
+
+            @Override
+            public void onError(String utteranceId, int errorCode) {
+                dispatchTtsEvent("error", utteranceId);
+            }
+        });
+    }
+
     private void applyTtsLocaleAndSpeak(String text, String langCode) {
         if (nativeTts == null || !nativeTtsReady || text == null || text.isEmpty()) return;
         try {
-            Locale target = "en-IN".equalsIgnoreCase(langCode)
-                ? new Locale("en", "IN")
-                : new Locale("hi", "IN");
+            // Never speak while mic is listening (prevents feedback echo)
+            teardownNativeSpeechRecognizer();
+            Locale target = resolveBestLocale(langCode);
             int res = nativeTts.setLanguage(target);
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                res = nativeTts.setLanguage(new Locale("en", "IN"));
+                target = new Locale("hi", "IN");
+                res = nativeTts.setLanguage(target);
             }
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                nativeTts.setLanguage(Locale.US);
+                target = new Locale("en", "IN");
+                res = nativeTts.setLanguage(target);
             }
-            nativeTts.setSpeechRate(1.0f);
-            nativeTts.setPitch(1.0f);
-            nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sandify_ai_dj_" + System.currentTimeMillis());
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                target = Locale.US;
+                nativeTts.setLanguage(target);
+            }
+            pickNaturalTtsVoice(target);
+            nativeTts.setSpeechRate(0.98f);
+            nativeTts.setPitch(1.02f);
+            String uttId = "sandify_ai_" + System.currentTimeMillis();
+            nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId);
         } catch (Exception ignored) {
+            dispatchTtsEvent("error", "");
         }
     }
 
@@ -1326,6 +1582,58 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasNativeSpeechRecognizer() {
+            return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean hasMicPermission() {
+            return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void requestMicPermission(boolean autoStartAfter, String langCode) {
+            runOnUiThread(() -> {
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                    dispatchJs("if(typeof window.sandifyOnMicPermissionResult==='function'){window.sandifyOnMicPermissionResult(true,false);}");
+                    if (autoStartAfter) startNativeSpeechInternal(langCode);
+                } else {
+                    pendingStartSttAfterPerm = autoStartAfter;
+                    pendingSttLang = (langCode != null && !langCode.isEmpty()) ? langCode : "hi-IN";
+                    ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        new String[]{Manifest.permission.RECORD_AUDIO},
+                        REQ_RECORD_AUDIO
+                    );
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppPermissionSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void startNativeSpeechRecognizer(String langCode) {
+            runOnUiThread(() -> startNativeSpeechInternal(langCode));
+        }
+
+        @JavascriptInterface
+        public void stopNativeSpeechRecognizer() {
+            runOnUiThread(MainActivity.this::teardownNativeSpeechRecognizer);
+        }
+
+        @JavascriptInterface
         public void speakNativeText(String text, String langCode) {
             if (text == null || text.trim().isEmpty()) return;
             final String safeText = text.trim().length() > 320 ? text.trim().substring(0, 320) : text.trim();
@@ -1338,6 +1646,7 @@ public class MainActivity extends BridgeActivity {
                         nativeTts = new TextToSpeech(MainActivity.this, status -> {
                             if (status == TextToSpeech.SUCCESS && nativeTts != null) {
                                 nativeTtsReady = true;
+                                attachTtsProgressListener();
                                 String toSpeak = pendingTtsText;
                                 String langToUse = pendingTtsLang;
                                 pendingTtsText = "";
@@ -1592,13 +1901,16 @@ public class MainActivity extends BridgeActivity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? pInfo.getLongVersionCode()
                     : (long) pInfo.versionCode;
-                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.7.0");
+                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.8.0");
                 obj.put("versionCode", vCode);
                 obj.put("sdkInt", Build.VERSION.SDK_INT);
                 obj.put("online", isCurrentlyOnline());
                 obj.put("media3", true);
                 obj.put("selfUpdater", true);
                 obj.put("nativeVoice", true);
+                obj.put("nativeStt", SpeechRecognizer.isRecognitionAvailable(MainActivity.this));
+                obj.put("nativeTts", true);
+                obj.put("micPermission", ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
                 obj.put("nativeEq", true);
                 obj.put("appendQueue", true);
             } catch (Exception ignored) {

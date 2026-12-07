@@ -1,6 +1,6 @@
 {
   "name": "sandify-android-app",
-  "version": "6.7.0",
+  "version": "6.8.0",
   "private": true,
   "description": "Sandify Music Android APK Wrapper (Capacitor + Signed Release + Native Audio/Network/Back Guards)",
   "scripts": {
