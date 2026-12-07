@@ -64,6 +64,8 @@
   const LS_LAST_PLAYBACK = 'sandify_last_playback_v66';
   const LS_RESUME_PREF = 'sandify_auto_resume_pref_v66';
   const LS_VOICE_LANG = 'sandify_voice_lang_v66';
+  const LS_RECENT_SEARCHES = 'sandify_recent_searches_v67';
+  const LS_AI_MOOD_PREF = 'sandify_ai_mood_pref_v67';
 
   // Runtime state
   let currentQueue = [];
@@ -205,6 +207,73 @@
     nativeMedia3DurSec = 0;
   }
 
+  let activeAiMoodLock = null; // { mood: 'romantic', lang: 'bhojpuri', label: 'Bhojpuri Romantic Mix' }
+  let pendingAiMoodResult = null;
+  let aiMoodSelectedMood = 'happy';
+  let aiMoodSelectedLang = '';
+  let aiMoodVoiceTarget = false;
+
+  function buildNativeQueuePayloadItem(qt, forcedUri = '') {
+    if (!qt) return null;
+    let qUri = forcedUri || '';
+    if (!qUri && qt.source === 'local' && qt.audioUrl && (qt.audioUrl.startsWith('content://') || qt.audioUrl.startsWith('file://'))) {
+      qUri = qt.audioUrl;
+    } else if (!qUri && qt.audioUrl && Sec.safeUrl(qt.audioUrl, ALLOWED_AUDIO_HOSTS)) {
+      qUri = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(Sec.safeUrl(qt.audioUrl, ALLOWED_AUDIO_HOSTS))}`;
+    } else if (!qUri && window.SandifyAndroid && typeof window.SandifyAndroid.getCachedOfflineUri === 'function') {
+      const cachedOff = window.SandifyAndroid.getCachedOfflineUri(qt.id);
+      if (cachedOff && cachedOff.startsWith('file://')) qUri = cachedOff;
+    }
+    if (!qUri) return null;
+    return {
+      id: qt.id,
+      url: qUri,
+      title: qt.title,
+      artist: qt.artist,
+      album: qt.album || '',
+      artworkUri: qt.artworkUri || '',
+      cover: qt.cover || ''
+    };
+  }
+
+  function appendTracksToLiveNativeQueue(freshTracks) {
+    if (!activeNativeMedia3 || !Array.isArray(freshTracks) || !freshTracks.length) return;
+    if (!window.SandifyAndroid || typeof window.SandifyAndroid.appendNativeQueue !== 'function') return;
+    const items = freshTracks.map((t) => buildNativeQueuePayloadItem(t)).filter(Boolean);
+    if (!items.length) return;
+    try {
+      window.SandifyAndroid.appendNativeQueue(JSON.stringify(items));
+    } catch { /* ignore */ }
+  }
+
+  window.sandifyOpenOfflineFromSplash = () => {
+    dismissWebSplash(true);
+    switchView('offline');
+  };
+
+  window.sandifyOnNativeVoiceResult = (spokenText) => {
+    const raw = Sec.cleanUserInputText(String(spokenText || ''), 160);
+    if (!raw) return;
+    if (aiMoodVoiceTarget || ($('aiMoodModal') && !$('aiMoodModal').classList.contains('hidden'))) {
+      aiMoodVoiceTarget = false;
+      if ($('aiMoodTextInput')) $('aiMoodTextInput').value = raw;
+      requestAiMoodMix(raw);
+      return;
+    }
+    const cleaned = cleanVoiceSpokenQuery(raw);
+    if (cleaned) {
+      if ($('desktopSearchInput')) $('desktopSearchInput').value = cleaned;
+      if ($('mobileSearchInput')) $('mobileSearchInput').value = cleaned;
+      showToast(`Voice Search: "${cleaned}"`);
+      executeSearch(cleaned);
+    }
+  };
+
+  window.sandifyOnNativeVoiceUnavailable = () => {
+    aiMoodVoiceTarget = false;
+    triggerDirectKeyboardVoiceTyping();
+  };
+
   window.sandifyOnNativePlayerEvent = (rawJson) => {
     try {
       const ev = typeof rawJson === 'string' ? JSON.parse(rawJson) : (rawJson || {});
@@ -240,9 +309,14 @@
           if (matchedIdx >= 0 && matchedIdx !== currentIndex) {
             currentIndex = matchedIdx;
             currentTrack = currentQueue[matchedIdx];
+            markTrackPlayedInSession(currentTrack.id);
             updateNowPlayingVisuals(currentTrack);
             saveToHistory(currentTrack);
             recordPlayForTasteAndAutoPlaylist(currentTrack);
+            persistLastPlaybackState(true);
+            if ((!isQueuePlaylistMode || currentQueue.length <= 2 || repeatMode === 'off') && (currentQueue.length - currentIndex <= 3) && navigator.onLine) {
+              refillTasteBasedAutoQueue(currentTrack).catch(() => {});
+            }
           }
         }
         nativeMedia3Playing = Boolean(ev.playing);
@@ -698,6 +772,9 @@
     if ($('btnSheetEq')) {
       $('btnSheetEq').classList.toggle('active', eng.state.eqPreset !== 'flat' || xf > 0);
     }
+    if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.setNativeEqGains === 'function') {
+      try { window.SandifyAndroid.setNativeEqGains(JSON.stringify(eng.state.eqGains)); } catch { /* ignore */ }
+    }
   }
 
   function showPlaybackError(msg) {
@@ -843,9 +920,11 @@
       const primaryArtist = String((seedTrack && seedTrack.artist) || '').split(',')[0].trim();
       const seedTitle = String((seedTrack && seedTrack.title) || '').trim();
       const seedContext = `${seedTitle} ${seedTrack.artist || ''} ${seedTrack.album || ''}`;
-      const seedLang = inferLanguageFromTrackOrQuery(seedContext, seedTrack.language || '');
+      const lockedLang = (activeAiMoodLock && activeAiMoodLock.lang) ? activeAiMoodLock.lang : '';
+      const lockedMood = (activeAiMoodLock && activeAiMoodLock.mood) ? activeAiMoodLock.mood : '';
+      const seedLang = lockedLang || inferLanguageFromTrackOrQuery(seedContext, seedTrack.language || '');
       // Only include general taste when playing Hindi/unspecified; NEVER let Hindi history hijack Bhojpuri/Gujarati/Punjabi autoplay!
-      const tasteStr = (seedLang === 'hindi') ? getTopTasteArtistsList(3).join(' ') : '';
+      const tasteStr = (!lockedMood && seedLang === 'hindi') ? getTopTasteArtistsList(3).join(' ') : '';
       const excludeList = Array.from(new Set([
         ...sessionPlayedIds.slice(-40),
         ...currentQueue.slice(-30).map((t) => t && t.id).filter(Boolean)
@@ -853,9 +932,10 @@
 
       try {
         const qs = new URLSearchParams({
-          artist: primaryArtist,
+          artist: lockedMood ? '' : primaryArtist,
           title: seedTitle.slice(0, 80),
           lang: seedLang,
+          mood: lockedMood,
           taste: tasteStr,
           exclude: excludeList.join(',')
         });
@@ -870,9 +950,11 @@
           fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !isTrackExcludedFromTaste(t.id));
         }
         if (fresh.length) {
-          currentQueue = currentQueue.concat(fresh.slice(0, 15));
+          const addedBatch = fresh.slice(0, 15);
+          currentQueue = currentQueue.concat(addedBatch);
+          appendTracksToLiveNativeQueue(addedBatch);
           renderQueueModal();
-          return fresh.length;
+          return addedBatch.length;
         }
         // Fallback: if /api/recommend returned nothing fresh, query /api/search in the exact same language/artist!
         const fbQ = seedLang !== 'hindi'
@@ -885,9 +967,11 @@
           const fbTracks = (fbData.tracks || []).map(sanitizeTrack);
           const fbFresh = fbTracks.filter((t) => t.id && !existingIds.has(t.id) && t.id !== seedTrack.id && !isTrackExcludedFromTaste(t.id));
           if (fbFresh.length) {
-            currentQueue = currentQueue.concat(fbFresh.slice(0, 15));
+            const addedFb = fbFresh.slice(0, 15);
+            currentQueue = currentQueue.concat(addedFb);
+            appendTracksToLiveNativeQueue(addedFb);
             renderQueueModal();
-            return fbFresh.length;
+            return addedFb.length;
           }
         }
       } catch { /* ignore */ }
@@ -2089,8 +2173,13 @@
     restoredTrackPendingLoad = false;
     pendingRestoreSeekSec = Math.max(0, Number(startAtSec) || 0);
 
+    if (contextTitle && !String(contextTitle).startsWith('AI Mood DJ') && contextTitle !== 'Related Songs') {
+      activeAiMoodLock = null;
+    }
     if (contextTitle) {
-      playingContextLabel = isQueuePlaylistMode ? 'Playing from Playlist' : 'Playing from Sandify';
+      playingContextLabel = String(contextTitle).startsWith('AI Mood DJ')
+        ? 'Playing from AI Mood DJ'
+        : (isQueuePlaylistMode ? 'Playing from Playlist' : 'Playing from Sandify');
       playingContextName = contextTitle;
     } else if (!isQueuePlaylistMode) {
       playingContextLabel = 'Playing from Smart Radio';
@@ -2244,7 +2333,16 @@
             });
           }
           const safeNativeRepeat = (nativeQueueItems.length <= 1 && repeatMode === 'all') ? 'off' : repeatMode;
-          window.SandifyAndroid.playNativeQueue(JSON.stringify(nativeQueueItems), nativeStartIdx, safeNativeRepeat, isShuffle);
+          const resumeMs = Math.max(0, Math.floor((pendingRestoreSeekSec || 0) * 1000));
+          pendingRestoreSeekSec = 0;
+          if (typeof window.SandifyAndroid.playNativeQueueAt === 'function') {
+            window.SandifyAndroid.playNativeQueueAt(JSON.stringify(nativeQueueItems), nativeStartIdx, safeNativeRepeat, isShuffle, resumeMs);
+          } else {
+            window.SandifyAndroid.playNativeQueue(JSON.stringify(nativeQueueItems), nativeStartIdx, safeNativeRepeat, isShuffle);
+          }
+          if (eng && typeof window.SandifyAndroid.setNativeEqGains === 'function') {
+            try { window.SandifyAndroid.setNativeEqGains(JSON.stringify(eng.state.eqGains)); } catch { /* ignore */ }
+          }
         } else {
           window.SandifyAndroid.playNativeTrack(nativePlayableUri, track.title, track.artist, track.artworkUri || track.cover);
         }
@@ -2549,7 +2647,7 @@
       const hasOverlay = Boolean(
         ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
         ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
-        ['voiceSearchModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+        ['aiMoodModal', 'voiceSearchModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
       );
       try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
     }
@@ -2664,8 +2762,16 @@
     }
   }
 
+  let activeInfiniteScrollEl = null;
+  let activeInfiniteScrollFn = null;
+
   function appendInfiniteLoadMoreFooter(container, onLoadMore, labelText = 'Load More Songs') {
     disconnectInfiniteObserver();
+    if (activeInfiniteScrollEl && activeInfiniteScrollFn) {
+      try { activeInfiniteScrollEl.removeEventListener('scroll', activeInfiniteScrollFn); } catch { /* ignore */ }
+      activeInfiniteScrollEl = null;
+      activeInfiniteScrollFn = null;
+    }
     const wrap = document.createElement('div');
     wrap.className = 'sp-load-more-wrap';
     const btn = document.createElement('button');
@@ -2673,7 +2779,7 @@
     btn.className = 'btn btn-secondary';
     btn.textContent = labelText;
     const trigger = () => {
-      if (btn.disabled) return;
+      if (btn.disabled || !wrap.isConnected) return;
       btn.disabled = true;
       btn.textContent = 'Loading more songs...';
       onLoadMore(btn, wrap);
@@ -2682,13 +2788,24 @@
     wrap.appendChild(btn);
     container.appendChild(wrap);
 
+    const scrollRoot = $('mainScroll') || null;
     if ('IntersectionObserver' in window) {
       activeInfiniteObserver = new IntersectionObserver((entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           trigger();
         }
-      }, { rootMargin: '260px' });
+      }, { root: scrollRoot, rootMargin: '420px 0px' });
       activeInfiniteObserver.observe(wrap);
+    }
+    // Dual-layer scroll fallback for Android WebView reliability inside #mainScroll
+    if (scrollRoot) {
+      activeInfiniteScrollEl = scrollRoot;
+      activeInfiniteScrollFn = () => {
+        if (btn.disabled || !wrap.isConnected) return;
+        const remaining = scrollRoot.scrollHeight - (scrollRoot.scrollTop + scrollRoot.clientHeight);
+        if (remaining < 480) trigger();
+      };
+      scrollRoot.addEventListener('scroll', activeInfiniteScrollFn, { passive: true });
     }
   }
 
@@ -3618,6 +3735,192 @@
     }
   }
 
+  const suggestLruCache = new Map();
+  let suggestDebounceTimer = null;
+
+  function getRecentSearches() {
+    const arr = readLocalJson(LS_RECENT_SEARCHES, []);
+    return Array.isArray(arr) ? arr.slice(0, 8) : [];
+  }
+
+  function saveRecentSearch(q) {
+    const clean = Sec.cleanUserInputText(String(q || ''), 80);
+    if (clean.length < 2) return;
+    const prev = getRecentSearches().filter((x) => String(x).toLowerCase() !== clean.toLowerCase());
+    prev.unshift(clean);
+    writeLocalJson(LS_RECENT_SEARCHES, prev.slice(0, 8));
+  }
+
+  function hideAllSearchSuggestions() {
+    if ($('desktopSearchSuggest')) $('desktopSearchSuggest').classList.add('hidden');
+    if ($('mobileSearchSuggest')) $('mobileSearchSuggest').classList.add('hidden');
+  }
+
+  function renderSearchSuggestBox(boxEl, data, queryText) {
+    if (!boxEl) return;
+    boxEl.textContent = '';
+    const q = String(queryText || '').trim();
+    const frag = document.createDocumentFragment();
+
+    if (q.length < 2) {
+      const recents = getRecentSearches();
+      if (!recents.length) { boxEl.classList.add('hidden'); return; }
+      const lbl = document.createElement('div');
+      lbl.className = 'sp-sug-sec-lbl';
+      lbl.textContent = 'Recent Searches';
+      frag.appendChild(lbl);
+      recents.forEach((rq) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sp-sug-row';
+        const ic = document.createElement('span');
+        ic.className = 'sp-sug-icon';
+        ic.textContent = '\u23F3';
+        const meta = document.createElement('div');
+        meta.className = 'sp-sug-meta';
+        const t = document.createElement('div');
+        t.className = 'sp-sug-title';
+        t.textContent = rq;
+        meta.appendChild(t);
+        row.append(ic, meta);
+        row.addEventListener('click', () => { hideAllSearchSuggestions(); executeSearch(rq); });
+        frag.appendChild(row);
+      });
+      boxEl.appendChild(frag);
+      boxEl.classList.remove('hidden');
+      return;
+    }
+
+    const queries = Array.isArray(data && data.queries) ? data.queries : [];
+    const artists = Array.isArray(data && data.artists) ? data.artists : [];
+    const tracks = Array.isArray(data && data.tracks) ? data.tracks.map(sanitizeTrack) : [];
+
+    if (!queries.length && !artists.length && !tracks.length) {
+      boxEl.classList.add('hidden');
+      return;
+    }
+
+    if (queries.length) {
+      const lbl = document.createElement('div');
+      lbl.className = 'sp-sug-sec-lbl';
+      lbl.textContent = 'Suggestions';
+      frag.appendChild(lbl);
+      queries.slice(0, 4).forEach((sq) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sp-sug-row';
+        const ic = document.createElement('span');
+        ic.className = 'sp-sug-icon';
+        ic.textContent = '\u2315';
+        const meta = document.createElement('div');
+        meta.className = 'sp-sug-meta';
+        const t = document.createElement('div');
+        t.className = 'sp-sug-title';
+        t.textContent = sq;
+        meta.appendChild(t);
+        row.append(ic, meta);
+        row.addEventListener('click', () => { hideAllSearchSuggestions(); executeSearch(sq); });
+        frag.appendChild(row);
+      });
+    }
+
+    if (artists.length) {
+      const lbl = document.createElement('div');
+      lbl.className = 'sp-sug-sec-lbl';
+      lbl.textContent = 'Singers & Artists';
+      frag.appendChild(lbl);
+      const pillRow = document.createElement('div');
+      pillRow.className = 'sp-sug-pill-row';
+      artists.slice(0, 4).forEach((art) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'sp-sug-artist-chip';
+        const img = document.createElement('img');
+        img.src = getSafeVisualUrl(art.cover) || '/icons/icon-192.png';
+        img.alt = art.name || 'Artist';
+        const sp = document.createElement('span');
+        sp.textContent = art.name || 'Artist';
+        chip.append(img, sp);
+        chip.addEventListener('click', () => {
+          hideAllSearchSuggestions();
+          openDynamicCollection(art.name, 'ARTIST', art.role || `Top songs by ${art.name}`, art.query || art.name, 'grad-radio-gold', true, art.cover || '');
+        });
+        pillRow.appendChild(chip);
+      });
+      frag.appendChild(pillRow);
+    }
+
+    if (tracks.length) {
+      const lbl = document.createElement('div');
+      lbl.className = 'sp-sug-sec-lbl';
+      lbl.textContent = 'Instant Play Songs';
+      frag.appendChild(lbl);
+      tracks.slice(0, 4).forEach((tr) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sp-sug-row';
+        const img = document.createElement('img');
+        img.className = 'sp-sug-thumb';
+        img.src = getSafeVisualUrl(tr.cover) || '/icons/icon-192.png';
+        img.alt = tr.title;
+        const meta = document.createElement('div');
+        meta.className = 'sp-sug-meta';
+        const t = document.createElement('div');
+        t.className = 'sp-sug-title';
+        t.textContent = tr.title;
+        const s = document.createElement('div');
+        s.className = 'sp-sug-sub';
+        s.textContent = tr.artist;
+        meta.append(t, s);
+        row.append(img, meta);
+        row.addEventListener('click', () => {
+          hideAllSearchSuggestions();
+          saveRecentSearch(tr.title);
+          playFromQueue([tr], 0, false, 'Search Suggestion', true);
+        });
+        frag.appendChild(row);
+      });
+    }
+
+    boxEl.appendChild(frag);
+    boxEl.classList.remove('hidden');
+  }
+
+  async function triggerLiveSearchSuggest(rawVal, boxEl) {
+    const q = Sec.cleanUserInputText(String(rawVal || ''), 80);
+    if (q.length < 2) {
+      renderSearchSuggestBox(boxEl, null, '');
+      return;
+    }
+    if (!navigator.onLine) {
+      boxEl.classList.add('hidden');
+      return;
+    }
+    const cacheKey = q.toLowerCase();
+    const hit = suggestLruCache.get(cacheKey);
+    if (hit && (Date.now() - hit.ts) < 300000) {
+      renderSearchSuggestBox(boxEl, hit.data, q);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/suggest?q=${encodeURIComponent(q)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (suggestLruCache.size >= 50) {
+        const firstK = suggestLruCache.keys().next().value;
+        if (firstK) suggestLruCache.delete(firstK);
+      }
+      suggestLruCache.set(cacheKey, { ts: Date.now(), data });
+      // Only show if user hasn't cleared the input
+      const curVal = boxEl && boxEl.id === 'desktopSearchSuggest'
+        ? ($('desktopSearchInput') ? $('desktopSearchInput').value.trim() : '')
+        : ($('mobileSearchInput') ? $('mobileSearchInput').value.trim() : '');
+      if (curVal.toLowerCase() === cacheKey) {
+        renderSearchSuggestBox(boxEl, data, q);
+      }
+    } catch { /* ignore */ }
+  }
+
   async function executeSearch(rawQuery) {
     if (apkKeyboardVoiceTimer) { clearTimeout(apkKeyboardVoiceTimer); apkKeyboardVoiceTimer = null; }
     apkKeyboardVoiceUntilMs = 0;
@@ -3625,6 +3928,8 @@
     if (!q) return;
     $('desktopSearchInput').value = q;
     $('mobileSearchInput').value = q;
+    hideAllSearchSuggestions();
+    saveRecentSearch(q);
     switchView('search');
 
     // Learn customer's language taste from searches too!
@@ -4941,7 +5246,7 @@
       }
       return 'CONSUMED';
     }
-    const modals = ['voiceSearchModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
+    const modals = ['aiMoodModal', 'voiceSearchModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
         lastHomeBackTapMs = 0;
@@ -5184,12 +5489,13 @@
   }
 
   function getDailyNotifPref() {
-    const def = { enabled: false, consented: false, slot: 'evening', customTime: '19:00', lastShownDate: '', dismissedDate: '' };
+    const def = { enabled: false, consented: false, explicitOff: false, slot: 'evening', customTime: '19:00', lastShownDate: '', dismissedDate: '' };
     const saved = readLocalJson(LS_DAILY_NOTIF_PREF, null);
     if (!saved || typeof saved !== 'object') return def;
     return {
       enabled: Boolean(saved.enabled),
       consented: Boolean(saved.consented),
+      explicitOff: Boolean(saved.explicitOff),
       slot: ['morning', 'afternoon', 'evening', 'custom'].includes(saved.slot) ? saved.slot : 'evening',
       customTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(saved.customTime || '')) ? String(saved.customTime) : '19:00',
       lastShownDate: String(saved.lastShownDate || ''),
@@ -5404,6 +5710,14 @@
   function refreshDailyNotificationSchedule(syncServer = false) {
     const pref = getDailyNotifPref();
     const adminNotif = publicConfig.dailyNotifications || {};
+    if (hasNativeDailyNotifications() && !pref.enabled && !pref.explicitOff && adminNotif.enabled !== false && !adminNotif.paused) {
+      const hasPerm = (typeof window.SandifyAndroid.hasNotificationPermission !== 'function') || window.SandifyAndroid.hasNotificationPermission();
+      if (hasPerm) {
+        pref.enabled = true;
+        pref.consented = true;
+        saveDailyNotifPref(pref);
+      }
+    }
     updateNotifBellUi();
 
     // Respect Admin Pause / Global Disable or User Opt-Out immediately!
@@ -5452,6 +5766,7 @@
     }
     if ($('btnNotifEnable')) $('btnNotifEnable').textContent = pref.enabled ? 'Refresh 7-Day Schedule' : 'Enable Daily Notifications';
     if ($('btnNotifDisable')) $('btnNotifDisable').classList.toggle('hidden', !pref.enabled);
+    if ($('btnNotifOsSettings')) $('btnNotifOsSettings').classList.toggle('hidden', !(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.openNotificationSettings === 'function'));
     if ($('notifSelectedTimeLbl')) $('notifSelectedTimeLbl').textContent = formatHHMM12h(hhmm);
     if ($('notifCustomTimeRow')) $('notifCustomTimeRow').classList.toggle('hidden', pref.slot !== 'custom');
     if ($('notifCustomTimeInput')) $('notifCustomTimeInput').value = pref.customTime || '19:00';
@@ -5564,6 +5879,7 @@
   function disableDailyNotifications() {
     const pref = getDailyNotifPref();
     pref.enabled = false;
+    pref.explicitOff = true;
     saveDailyNotifPref(pref);
     refreshDailyNotificationSchedule(true);
     renderDailyNotifModalUi();
@@ -6023,8 +6339,18 @@
   }
 
   function openVoiceSearchModal() {
-    // Option 2 (Zero APK Reinstall): Existing installed APK lacks RECORD_AUDIO permission,
-    // so bypass error modal completely and open Search + Android Keyboard (Gboard) Voice Typing directly!
+    const savedV0 = readLocalJson(LS_VOICE_LANG, { code: 'hi-IN', label: 'Hindi' });
+    selectedVoiceLangCode = (savedV0 && savedV0.code) || 'hi-IN';
+    selectedVoiceLangLabel = (savedV0 && savedV0.label) || 'Hindi';
+
+    // v6.7.0+ APK: 1-Tap Direct Phone Voice Mic (Android RecognizerIntent — zero extra permissions!)
+    if (inAndroidApk && hasNativeVoiceBridge() && typeof window.SandifyAndroid.startNativeVoiceSearch === 'function') {
+      aiMoodVoiceTarget = false;
+      window.SandifyAndroid.startNativeVoiceSearch(selectedVoiceLangCode, 'Speak song, singer, or mood...');
+      return;
+    }
+
+    // Existing older APK fallback: open Search + Android Keyboard (Gboard) Voice Typing directly!
     if (inAndroidApk && !hasNativeVoiceBridge()) {
       triggerDirectKeyboardVoiceTyping();
       return;
@@ -6770,6 +7096,265 @@
       });
     }
     if ($('btnClearLastPlayed')) $('btnClearLastPlayed').addEventListener('click', clearLastPlayedState);
+
+    // =========================================================================
+    // SANDIFY AI MOOD DJ CONTROLLER (v6.7.0 — 100% Free Hinglish Mood Engine)
+    // =========================================================================
+    function getAiMoodPref() {
+      const def = { askOnOpen: true, lastPromptMs: 0 };
+      const s = readLocalJson(LS_AI_MOOD_PREF, null);
+      if (!s || typeof s !== 'object') return def;
+      return { askOnOpen: s.askOnOpen !== false, lastPromptMs: Number(s.lastPromptMs) || 0 };
+    }
+
+    function saveAiMoodPref(p) {
+      writeLocalJson(LS_AI_MOOD_PREF, p);
+    }
+
+    function getTimeBasedHinglishGreeting() {
+      const hr = new Date().getHours();
+      const member = getMember();
+      const nm = member && member.name ? ` ${member.name.split(' ')[0]}` : '';
+      if (hr >= 5 && hr < 12) return `Good Morning${nm}! Aaj aapka mood kaisa hai aur subah kya sunne ki icha hai?`;
+      if (hr >= 12 && hr < 17) return `Namaste${nm}! Dopahar ka mood kaisa hai? Batai, kaunse gaane chalayein?`;
+      if (hr >= 17 && hr < 22) return `Good Evening${nm}! Aaj shaam aapka mood kaisa hai — kya sunne ki icha hai?`;
+      return `Late Night Vibes${nm}! Abhi aapka mood kaisa hai aur kaunse gaane sunne hain?`;
+    }
+
+    function resetAiMoodToAskStep() {
+      pendingAiMoodResult = null;
+      if ($('aiMoodStepAsk')) $('aiMoodStepAsk').classList.remove('hidden');
+      if ($('aiMoodStepConfirm')) $('aiMoodStepConfirm').classList.add('hidden');
+      if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = '';
+    }
+
+    function openAiMoodModal(fromAutoGreeting = false) {
+      if (!$('aiMoodModal')) return;
+      const pref = getAiMoodPref();
+      if (fromAutoGreeting) {
+        pref.lastPromptMs = Date.now();
+        saveAiMoodPref(pref);
+      }
+      if ($('chkAiMoodOnOpen')) $('chkAiMoodOnOpen').checked = pref.askOnOpen;
+      if ($('aiMoodGreeting')) $('aiMoodGreeting').textContent = getTimeBasedHinglishGreeting();
+      resetAiMoodToAskStep();
+      $('aiMoodModal').classList.remove('hidden');
+      pushBrowserNavEntry('modal-aimood');
+      syncNativeBackAvailability();
+    }
+
+    function closeAiMoodModal() {
+      aiMoodVoiceTarget = false;
+      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
+      if ($('aiMoodModal')) $('aiMoodModal').classList.add('hidden');
+      syncNativeBackAvailability();
+    }
+
+    function speakAiMoodIntro(text) {
+      if (!text || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'hi-IN';
+        u.rate = 1.02;
+        window.speechSynthesis.speak(u);
+      } catch { /* ignore */ }
+    }
+
+    async function requestAiMoodMix(customText = '') {
+      if (!navigator.onLine) {
+        if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Offline mode active — connect to internet for AI Mood DJ.';
+        return;
+      }
+      const typed = Sec.cleanUserInputText(customText || ($('aiMoodTextInput') ? $('aiMoodTextInput').value : ''), 160);
+      const member = getMember();
+      const userName = member && member.name ? member.name.split(' ')[0] : '';
+      const btn = $('btnAiMoodAskGo');
+      if (btn) { btn.disabled = true; btn.textContent = 'AI aapke liye gaane chun raha hai...'; }
+      if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Mood & language samajh raha hai...';
+
+      try {
+        const res = await fetch(`${API_BASE}/api/ai-mood-mix`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: typed,
+            mood: typed ? '' : aiMoodSelectedMood,
+            lang: aiMoodSelectedLang,
+            userName
+          })
+        });
+        if (!res.ok) throw new Error('AI Mood HTTP error');
+        const data = await res.json();
+        const tracks = Array.isArray(data.tracks) ? data.tracks.map(sanitizeTrack) : [];
+        if (!tracks.length) {
+          if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Koi song match nahi mila — kripya koi aur mood ya language try karein.';
+          return;
+        }
+        pendingAiMoodResult = { ...data, tracks };
+        if ($('aiMoodConfirmMsg')) $('aiMoodConfirmMsg').textContent = data.confirmationMessage || 'Aapka mood mix ready hai! Kya shuru karein?';
+        if ($('aiMoodMixTitle')) $('aiMoodMixTitle').textContent = `${data.mixTitle || 'AI Mood Mix'} • ${tracks.length} MP3 Songs`;
+
+        const prevBox = $('aiMoodPreviewList');
+        if (prevBox) {
+          prevBox.textContent = '';
+          tracks.slice(0, 3).forEach((tr) => {
+            const row = document.createElement('div');
+            row.className = 'sp-ai-preview-row';
+            const img = document.createElement('img');
+            img.src = getSafeVisualUrl(tr.cover) || '/icons/icon-192.png';
+            img.alt = tr.title;
+            const meta = document.createElement('div');
+            meta.className = 'sp-sug-meta';
+            const tt = document.createElement('div');
+            tt.className = 'sp-sug-title';
+            tt.textContent = tr.title;
+            const ar = document.createElement('div');
+            ar.className = 'sp-sug-sub';
+            ar.textContent = tr.artist;
+            meta.append(tt, ar);
+            row.append(img, meta);
+            prevBox.appendChild(row);
+          });
+        }
+
+        if ($('aiMoodStepAsk')) $('aiMoodStepAsk').classList.add('hidden');
+        if ($('aiMoodStepConfirm')) $('aiMoodStepConfirm').classList.remove('hidden');
+        if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = '';
+      } catch {
+        if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Network issue — please tap again.';
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '\u2728 Mere Mood Ke Gaane Ready Karo'; }
+      }
+    }
+
+    if ($('btnTopAiMood')) $('btnTopAiMood').addEventListener('click', () => openAiMoodModal(false));
+    if ($('btnHeroAiMood')) $('btnHeroAiMood').addEventListener('click', () => openAiMoodModal(false));
+    if ($('btnCloseAiMood')) $('btnCloseAiMood').addEventListener('click', closeAiMoodModal);
+    if ($('btnAiMoodReset')) $('btnAiMoodReset').addEventListener('click', resetAiMoodToAskStep);
+    if ($('btnAiMoodAskGo')) $('btnAiMoodAskGo').addEventListener('click', () => requestAiMoodMix());
+    if ($('aiMoodTextInput')) {
+      $('aiMoodTextInput').addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); requestAiMoodMix(); }
+      });
+    }
+    document.querySelectorAll('#aiMoodChips [data-aimood]').forEach((b) => {
+      b.addEventListener('click', () => {
+        aiMoodSelectedMood = b.dataset.aimood || 'happy';
+        document.querySelectorAll('#aiMoodChips [data-aimood]').forEach((x) => x.classList.toggle('active', x === b));
+        if ($('aiMoodTextInput')) $('aiMoodTextInput').value = '';
+      });
+    });
+    document.querySelectorAll('#aiMoodLangChips [data-ailang]').forEach((b) => {
+      b.addEventListener('click', () => {
+        aiMoodSelectedLang = b.dataset.ailang || '';
+        document.querySelectorAll('#aiMoodLangChips [data-ailang]').forEach((x) => x.classList.toggle('active', x === b));
+      });
+    });
+    if ($('chkAiMoodOnOpen')) {
+      $('chkAiMoodOnOpen').addEventListener('change', (ev) => {
+        const p = getAiMoodPref();
+        p.askOnOpen = Boolean(ev.target.checked);
+        saveAiMoodPref(p);
+        showToast(p.askOnOpen ? 'AI Mood Greeting ON' : 'AI Mood Auto-Popup OFF (kabhi bhi AI DJ button se kholein)');
+      });
+    }
+    if ($('btnAiMoodSpeak')) {
+      $('btnAiMoodSpeak').addEventListener('click', () => {
+        if (pendingAiMoodResult && pendingAiMoodResult.voiceIntro) speakAiMoodIntro(pendingAiMoodResult.voiceIntro);
+      });
+    }
+    if ($('btnAiMoodStartPlay')) {
+      $('btnAiMoodStartPlay').addEventListener('click', () => {
+        if (!pendingAiMoodResult || !pendingAiMoodResult.tracks.length) return;
+        const mix = pendingAiMoodResult;
+        activeAiMoodLock = {
+          mood: mix.mood || 'happy',
+          lang: mix.language || 'hindi',
+          label: mix.mixTitle || 'AI Mood Mix'
+        };
+        if (mix.language && mix.language !== 'hindi') boostLanguageTaste(mix.language, 2);
+        closeAiMoodModal();
+        showToast(`Playing ${mix.mixTitle}`);
+        playFromQueue(mix.tracks, 0, false, `AI Mood DJ • ${mix.mixTitle}`, true);
+      });
+    }
+    if ($('btnAiMoodVoice')) {
+      $('btnAiMoodVoice').addEventListener('click', () => {
+        if (inAndroidApk && hasNativeVoiceBridge() && typeof window.SandifyAndroid.startNativeVoiceSearch === 'function') {
+          aiMoodVoiceTarget = true;
+          window.SandifyAndroid.startNativeVoiceSearch('hi-IN', 'Apna mood aur song choice bolein...');
+          return;
+        }
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          if ($('aiMoodTextInput')) $('aiMoodTextInput').focus();
+          showToast('Keyboard mic dabakar apna mood bolein!');
+          return;
+        }
+        try {
+          const r = new SpeechRec();
+          r.lang = 'hi-IN';
+          r.interimResults = false;
+          if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Sun raha hai... apna mood aur language bolein!';
+          r.onresult = (ev) => {
+            const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+            if (spoken) {
+              if ($('aiMoodTextInput')) $('aiMoodTextInput').value = spoken;
+              requestAiMoodMix(spoken);
+            }
+          };
+          r.onerror = () => { if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Voice capture nahi hua — neeche se mood chip choose karein.'; };
+          r.start();
+        } catch {
+          if ($('aiMoodTextInput')) $('aiMoodTextInput').focus();
+        }
+      });
+    }
+
+    // Wire Live Search Autocomplete Dropdowns (Desktop + Mobile)
+    const wireSuggestInput = (inpId, boxId) => {
+      const inp = $(inpId);
+      const box = $(boxId);
+      if (!inp || !box) return;
+      inp.addEventListener('focus', () => {
+        if (inp.value.trim().length < 2) renderSearchSuggestBox(box, null, '');
+        else triggerLiveSearchSuggest(inp.value, box);
+      });
+      inp.addEventListener('input', () => {
+        if (suggestDebounceTimer) clearTimeout(suggestDebounceTimer);
+        const v = inp.value.trim();
+        if (v.length < 2) { renderSearchSuggestBox(box, null, ''); return; }
+        suggestDebounceTimer = setTimeout(() => triggerLiveSearchSuggest(v, box), 220);
+      });
+    };
+    wireSuggestInput('desktopSearchInput', 'desktopSearchSuggest');
+    wireSuggestInput('mobileSearchInput', 'mobileSearchSuggest');
+    document.addEventListener('click', (ev) => {
+      const t = ev.target;
+      if (!t || !t.closest) return;
+      if (!t.closest('.sp-search-wrap') && !t.closest('.sp-search-card')) {
+        hideAllSearchSuggestions();
+      }
+    });
+
+    if ($('btnNotifOsSettings')) {
+      $('btnNotifOsSettings').addEventListener('click', () => {
+        if (window.SandifyAndroid && typeof window.SandifyAndroid.openNotificationSettings === 'function') {
+          window.SandifyAndroid.openNotificationSettings();
+        }
+      });
+    }
+
+    // Smart App-Open AI Mood Greeting (4-hour cooldown, never interrupts active audio!)
+    setTimeout(() => {
+      const pref = getAiMoodPref();
+      const cooldownOk = (Date.now() - pref.lastPromptMs) > (4 * 60 * 60 * 1000);
+      const anyModalOpen = ['authModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'voiceSearchModal'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+      if (pref.askOnOpen && cooldownOk && navigator.onLine && !isAnyAudioPlaying() && !anyModalOpen && activeView === 'home') {
+        openAiMoodModal(true);
+      }
+    }, 1500);
 
     if ($('btnVoiceSearchDesktop')) $('btnVoiceSearchDesktop').addEventListener('click', openVoiceSearchModal);
     if ($('btnVoiceSearchMobile')) $('btnVoiceSearchMobile').addEventListener('click', openVoiceSearchModal);

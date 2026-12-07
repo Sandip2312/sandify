@@ -35,7 +35,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "6.0.0",
+    "softwareVersion": "6.7.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -84,19 +84,23 @@
 
     <div class="sp-top-center">
       <button type="button" class="sp-home-circle active" id="btnTopHome" title="Home" aria-label="Home">&#8962;</button>
-      <form class="sp-search-pill" id="desktopSearchForm" autocomplete="off">
-        <span class="sp-search-icon">&#128269;</span>
-        <input type="text" id="desktopSearchInput" maxlength="100" placeholder="What do you want to play?" aria-label="What do you want to play?" />
-        <button type="button" class="sp-mic-btn" id="btnVoiceSearchDesktop" title="Voice Search (Hindi, Gujarati, Punjabi, English &amp; more)" aria-label="Voice Search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
-        </button>
-        <button type="button" class="sp-icon-circle" id="btnOpenImportTop" title="Import Spotify Playlist">&#8681;</button>
-      </form>
+      <div class="sp-search-wrap">
+        <form class="sp-search-pill" id="desktopSearchForm" autocomplete="off">
+          <span class="sp-search-icon">&#128269;</span>
+          <input type="text" id="desktopSearchInput" maxlength="100" placeholder="What do you want to play?" aria-label="What do you want to play?" />
+          <button type="button" class="sp-mic-btn" id="btnVoiceSearchDesktop" title="Voice Search (Hindi, Gujarati, Punjabi, English &amp; more)" aria-label="Voice Search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
+          </button>
+          <button type="button" class="sp-icon-circle" id="btnOpenImportTop" title="Import Spotify Playlist">&#8681;</button>
+        </form>
+        <div class="sp-suggest-box hidden" id="desktopSearchSuggest" role="listbox" aria-label="Search suggestions"></div>
+      </div>
     </div>
 
     <div class="sp-top-right">
       <button type="button" class="sp-pill-white" id="btnDownloadApkTop">Download APK</button>
       <button type="button" class="sp-install-link hidden" id="btnInstallPwaTop">&#8595; Install App</button>
+      <button type="button" class="sp-ai-pill" id="btnTopAiMood" title="Sandify AI Mood DJ" aria-label="Sandify AI Mood DJ">&#10024; AI DJ</button>
       <button type="button" class="sp-notif-bell" id="btnOpenNotifSettings" title="Daily Music Notifications" aria-label="Daily Music Notifications">&#128276;</button>
       <button type="button" class="sp-trial-pill" id="btnTrialChip">30:00 left</button>
       <button type="button" class="sp-login-btn" id="btnLoginSignupTop">Login / Sign Up</button>
@@ -136,6 +140,7 @@
               <p class="sp-hero-sub" id="heroGreetingSub">Explore Hindi, Punjabi, Bhojpuri, Gujarati, English, Devotional &amp; mood mixes with 5-Band Equalizer and Local Audio support.</p>
               <div class="sp-hero-actions">
                 <button type="button" class="btn btn-primary" id="btnHeroPlayTrending">&#9654; Play Trending</button>
+                <button type="button" class="btn btn-ai-dj" id="btnHeroAiMood">&#10024; AI Mood DJ</button>
                 <button type="button" class="btn btn-secondary" id="btnHeroOpenSearch">Explore Search</button>
                 <button type="button" class="btn btn-secondary" id="btnHeroLocalMusic">Local &amp; Offline</button>
               </div>
@@ -421,6 +426,7 @@
             </div>
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
+          <div class="sp-suggest-box sp-suggest-mob hidden" id="mobileSearchSuggest" role="listbox" aria-label="Search suggestions"></div>
           <div class="sp-search-chips hidden" id="searchSourceChips" role="tablist" aria-label="Search Source">
             <button type="button" class="sp-chip active" data-searchsrc="all">All Songs (HD + YouTube)</button>
             <button type="button" class="sp-chip" data-searchsrc="licensed">Licensed Direct (Offline)</button>
@@ -1122,6 +1128,7 @@
           <button type="button" class="btn btn-primary" id="btnNotifEnable">Enable Daily Notifications</button>
           <button type="button" class="btn btn-danger hidden" id="btnNotifDisable">Turn Off Daily Notifications</button>
           <button type="button" class="btn btn-secondary" id="btnSendTestNotif">Send Test Notification</button>
+          <button type="button" class="btn btn-secondary hidden" id="btnNotifOsSettings">Phone Notification Settings</button>
         </div>
       </div>
 
@@ -1371,6 +1378,86 @@
         </div>
       </div>
       <div class="status-msg" id="boostStatusMsg">Single Web Audio DSP Engine Active: 5-Band EQ + Crossfade + Smart Limiter.</div>
+    </div>
+  </div>
+
+  <!-- MODAL: SANDIFY AI MOOD DJ (100% Free Hinglish/Hindi/Regional Conversational DJ) -->
+  <div class="modal-backdrop hidden" id="aiMoodModal" role="dialog" aria-modal="true" aria-labelledby="aiMoodTitle">
+    <div class="modal-card modal-card-wide sp-ai-card">
+      <div class="modal-head">
+        <div class="sp-ai-head-left">
+          <span class="sp-ai-orb-mini" aria-hidden="true">&#10024;</span>
+          <div>
+            <h2 id="aiMoodTitle">Sandify AI Mood DJ</h2>
+            <p class="sp-ai-sub-tag">Aapka Mood &bull; Aapki Language &bull; Nonstop Mix</p>
+          </div>
+        </div>
+        <button type="button" class="sp-act-btn" id="btnCloseAiMood">Close</button>
+      </div>
+
+      <div class="sp-ai-bubble" id="aiMoodGreeting">Namaste! Aaj aapka mood kaisa hai aur kaunse gaane sunne ki icha hai?</div>
+
+      <!-- STEP 1: ASK MOOD & LANGUAGE -->
+      <div id="aiMoodStepAsk" class="stack">
+        <div class="sp-ai-input-row">
+          <input type="text" id="aiMoodTextInput" class="sp-input" maxlength="160" placeholder="Jaise: Mood mast hai, Bhojpuri romantic song chalao..." aria-label="Tell AI your mood and music preference" />
+          <button type="button" class="sp-mic-btn" id="btnAiMoodVoice" title="Speak your mood" aria-label="Speak your mood">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg>
+          </button>
+        </div>
+
+        <div>
+          <div class="sp-queue-section-label">1. Mood Chunein</div>
+          <div class="sp-boost-presets" id="aiMoodChips">
+            <button type="button" class="sp-preset-btn active" data-aimood="happy">Mast / Happy</button>
+            <button type="button" class="sp-preset-btn" data-aimood="romantic">Romantic</button>
+            <button type="button" class="sp-preset-btn" data-aimood="party">Party / DJ</button>
+            <button type="button" class="sp-preset-btn" data-aimood="sad">Sad / Emotional</button>
+            <button type="button" class="sp-preset-btn" data-aimood="chill">Chill / Lo-Fi</button>
+            <button type="button" class="sp-preset-btn" data-aimood="devotional">Bhakti / Peace</button>
+            <button type="button" class="sp-preset-btn" data-aimood="workout">Workout / Gym</button>
+            <button type="button" class="sp-preset-btn" data-aimood="drive">Long Drive</button>
+            <button type="button" class="sp-preset-btn" data-aimood="retro">90s Retro</button>
+            <button type="button" class="sp-preset-btn" data-aimood="focus">Focus / Study</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sp-queue-section-label">2. Language Chunein</div>
+          <div class="sp-boost-presets" id="aiMoodLangChips">
+            <button type="button" class="sp-preset-btn active" data-ailang="">Auto</button>
+            <button type="button" class="sp-preset-btn" data-ailang="hindi">Hindi</button>
+            <button type="button" class="sp-preset-btn" data-ailang="bhojpuri">Bhojpuri</button>
+            <button type="button" class="sp-preset-btn" data-ailang="punjabi">Punjabi</button>
+            <button type="button" class="sp-preset-btn" data-ailang="gujarati">Gujarati</button>
+            <button type="button" class="sp-preset-btn" data-ailang="marwadi">Marwadi</button>
+            <button type="button" class="sp-preset-btn" data-ailang="rajasthani">Rajasthani</button>
+            <button type="button" class="sp-preset-btn" data-ailang="haryanvi">Haryanvi</button>
+            <button type="button" class="sp-preset-btn" data-ailang="english">English</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-ai-dj btn-full" id="btnAiMoodAskGo">&#10024; Mere Mood Ke Gaane Ready Karo</button>
+
+        <label class="sp-ai-opt-row">
+          <input type="checkbox" id="chkAiMoodOnOpen" checked />
+          <span>App open hone par AI mera mood puche</span>
+        </label>
+      </div>
+
+      <!-- STEP 2: AI CONFIRMATION + PREVIEW BEFORE PLAYING -->
+      <div id="aiMoodStepConfirm" class="stack hidden">
+        <div class="sp-ai-bubble sp-ai-confirm-bubble" id="aiMoodConfirmMsg"></div>
+        <div class="sp-ai-mix-badge" id="aiMoodMixTitle"></div>
+        <div class="sp-ai-preview-list" id="aiMoodPreviewList"></div>
+        <div class="sp-apk-btns">
+          <button type="button" class="btn btn-primary" id="btnAiMoodStartPlay">&#9654; Haan, Chalao!</button>
+          <button type="button" class="btn btn-secondary" id="btnAiMoodSpeak">&#128266; Voice Intro</button>
+          <button type="button" class="btn btn-secondary" id="btnAiMoodReset">Mood Change Karo</button>
+        </div>
+      </div>
+
+      <div class="status-msg" id="aiMoodStatusMsg"></div>
     </div>
   </div>
 
