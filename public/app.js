@@ -2160,10 +2160,10 @@
 
   async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '', fromAutoAdvance = false, startAtSec = 0) {
     const mySeq = ++playRequestSeq;
-    if (!tracks[index]) return;
+    if (!tracks[index]) return { ok: false, track: null, reason: 'Track not found in queue.' };
     if (!isLifetimeUnlocked()) {
       await syncGuestDeviceWithServer(0);
-      if (!checkGuestCanPlay(true)) return;
+      if (!checkGuestCanPlay(true)) return { ok: false, track: null, reason: 'Daily 30-minute guest limit reached.' };
     }
 
     ensureWebAudioBooster();
@@ -2238,7 +2238,7 @@
       if (!navigator.onLine) {
         $('playerArtist').textContent = `${track.artist} • Not saved offline`;
         showToast('You are offline. Play Offline Downloads or Local Files.');
-        return;
+        return { ok: false, track, reason: 'You are currently offline.' };
       }
       const isYouTubeTrack = Boolean(
         track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId) &&
@@ -2262,11 +2262,11 @@
           recordPlayForTasteAndAutoPlaylist(track);
           updatePlayerButtons();
           if ((!isQueuePlaylistMode || currentQueue.length <= 2) && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
-          return;
+          return { ok: true, track, source: 'youtube' };
         }
         $('playerArtist').textContent = track.spotifyUrl ? `${track.artist} • Open in Spotify` : `${track.artist} • Stream unavailable`;
         showToast(track.spotifyUrl ? 'Tap "Spotify" badge to open this track directly in Spotify.' : 'Playable audio unavailable for this track.');
-        return;
+        return { ok: false, track, reason: 'Playable audio stream unavailable for this track.' };
       }
       playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
       nativePlayableUri = playableSrc;
@@ -2362,7 +2362,7 @@
         updatePlayerButtons();
         if ((!isQueuePlaylistMode || currentQueue.length <= 2) && currentQueue.length - currentIndex <= 2) refillTasteBasedAutoQueue(track);
         if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
-        return;
+        return { ok: true, track, source: 'native_media3' };
       }
     }
 
@@ -2426,6 +2426,9 @@
           ? 'Tap Play to start audio (browser autoplay paused).'
           : 'Audio playback interrupted. Tap Retry or skip to next track.';
         showPlaybackError(msg);
+        saveToHistory(track);
+        updatePlayerButtons();
+        return { ok: false, track, reason: msg };
       }
     }
 
@@ -2440,6 +2443,7 @@
       resolveTrackAudioIfNeeded(currentQueue[currentIndex + 1]).catch(() => {});
     }
     if (activeView === 'playlist' && currentDetailState) renderDetailTrackList(currentDetailState.tracks);
+    return { ok: true, track, source: 'html5_audio' };
   }
 
   function playStep(delta, fromAutoEnd = false) {
@@ -6023,6 +6027,11 @@
   }
 
   function updateMiniPlayerTimeChip(curSec, durSec) {
+    try {
+      window.dispatchEvent(new CustomEvent('sandify:progress', {
+        detail: { curSec: Number(curSec) || 0, durSec: Number(durSec) || 0 }
+      }));
+    } catch { /* ignore */ }
     const el = $('playerTimeCompact');
     if (!el) return;
     const c = Math.max(0, Math.floor(Number(curSec) || 0));
@@ -7575,16 +7584,20 @@
       },
       getNowPlaying: () => {
         const paused = activeYtEmbedPlaying ? userPausedAudio : (activeNativeMedia3 ? !nativeMedia3Playing : audio.paused);
+        const curSec = activeNativeMedia3 ? nativeMedia3PosSec : (audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
+        const durSec = activeNativeMedia3 ? nativeMedia3DurSec : (audio && Number.isFinite(audio.duration) ? audio.duration : 0);
         return {
           track: currentTrack ? { ...currentTrack } : null,
           isPlaying: Boolean(currentTrack && !paused),
           isLiked: Boolean(currentTrack && isLiked(currentTrack.id)),
-          volumePct: boostVolumePct
+          volumePct: boostVolumePct,
+          curSec,
+          durSec
         };
       },
-      playTracks: (rawTracks, title, moodMeta) => {
+      playTracks: async (rawTracks, title, moodMeta) => {
         const cleanList = Array.isArray(rawTracks) ? rawTracks.map(sanitizeTrack).filter((t) => t && t.id) : [];
-        if (!cleanList.length) return false;
+        if (!cleanList.length) return { started: false, track: null, reason: 'No playable tracks found.' };
         if (moodMeta && (moodMeta.mood || moodMeta.lang)) {
           activeAiMoodLock = {
             mood: moodMeta.mood || '',
@@ -7592,9 +7605,38 @@
             label: title || 'Sandify AI Mix'
           };
           if (moodMeta.lang && moodMeta.lang !== 'hindi') boostLanguageTaste(moodMeta.lang, 2);
+        } else {
+          activeAiMoodLock = null;
         }
-        playFromQueue(cleanList, 0, false, `AI Mood DJ • ${title || 'Sandify AI'}`, false);
-        return true;
+        const res = await playFromQueue(cleanList, 0, false, `AI Mood DJ • ${title || 'Sandify AI'}`, false);
+        const ok = Boolean(res && res.ok);
+        return {
+          started: ok,
+          track: (res && res.track) || cleanList[0],
+          reason: (res && res.reason) || (ok ? '' : 'Playback could not start.')
+        };
+      },
+      repeatLast: async () => {
+        if (currentTrack) {
+          if (activeNativeMedia3 && window.SandifyAndroid) {
+            window.SandifyAndroid.seekNative(0);
+            window.SandifyAndroid.resumeNative();
+            return { started: true, track: currentTrack };
+          }
+          if (audio && audio.src) {
+            audio.currentTime = 0;
+            try { await audio.play(); return { started: true, track: currentTrack }; } catch { /* fallback */ }
+          }
+          const r = await playFromQueue(currentQueue, Math.max(0, currentIndex), isQueuePlaylistMode, playingContextName, false);
+          return { started: Boolean(r && r.ok), track: currentTrack };
+        }
+        const hist = readLocalJson(LS_HISTORY, []);
+        if (Array.isArray(hist) && hist[0]) {
+          const t = sanitizeTrack(hist[0]);
+          const r = await playFromQueue([t], 0, false, 'Repeat Last Played', false);
+          return { started: Boolean(r && r.ok), track: t };
+        }
+        return { started: false, track: null, reason: 'No recently played song found.' };
       },
       pause: () => {
         if (activeYtEmbedPlaying) { userPausedAudio = true; sendYtIframeCommand('pauseVideo'); updatePlayerButtons(); return; }

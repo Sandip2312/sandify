@@ -35,7 +35,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "6.8.0",
+    "softwareVersion": "6.9.0",
     "url": "https://sandify-sandip2312.pages.dev/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify-sandip2312.pages.dev/icons/icon-512.png",
@@ -1467,22 +1467,19 @@
     <img src="/icons/icon-192.png" alt="Sandify AI" width="34" height="34" />
   </button>
 
-  <!-- FULL-SCREEN SANDIFY AI VOICE ASSISTANT (Alexa-Style 5-State Conversational Mode) -->
-  <div class="ai-voice-overlay hidden" id="sandifyAiOverlay" data-aistate="idle" role="dialog" aria-modal="true" aria-labelledby="aiVoiceMainTitle">
+  <!-- FULL-SCREEN SANDIFY AI VOICE ASSISTANT (v6.9.0 — Large Chat UI + Compact Voice Orb + Auto Play) -->
+  <div class="ai-voice-overlay hidden" id="sandifyAiOverlay" data-aistate="idle" data-active-chat="false" role="dialog" aria-modal="true" aria-labelledby="aiVoiceMainTitle">
     <div class="ai-bg-aura" aria-hidden="true"></div>
 
     <div class="ai-voice-shell">
-      <!-- Top Header -->
+      <!-- 1. COMPACT SINGLE-LINE SANDIFY AI HEADER (Zero Vertical Wrapping!) -->
       <header class="ai-voice-header">
         <div class="ai-head-brand">
-          <img src="/icons/icon-192.png" alt="SANDIFY" width="28" height="28" />
-          <div>
-            <h2 id="aiVoiceMainTitle">SANDIFY AI</h2>
-            <span class="ai-head-sub">Your Conversational Music Companion</span>
-          </div>
+          <img src="/icons/icon-192.png" alt="SANDIFY" width="26" height="26" />
+          <h2 id="aiVoiceMainTitle">SANDIFY AI</h2>
         </div>
         <div class="ai-head-right">
-          <span class="ai-mic-live-dot hidden" id="aiMicPrivacyDot">&#9679; Mic Active</span>
+          <span class="ai-mic-live-dot hidden" id="aiMicPrivacyDot">&#9679; Mic</span>
           <select id="aiLangSelect" class="ai-lang-select" aria-label="Switch AI Language">
             <option value="auto">Auto (Hinglish)</option>
             <option value="hi-IN">Hindi</option>
@@ -1507,8 +1504,8 @@
         </div>
       </div>
 
-      <!-- CENTERPIECE: Original Sandify Logo + Animated Neon Rings + Live Audio Waveform -->
-      <div class="ai-orb-stage">
+      <!-- 2. COMPACT ANIMATED SANDIFY LOGO & MICROPHONE HEADER (Auto-Compacts When Chat Starts!) -->
+      <div class="ai-orb-stage" id="aiOrbStage">
         <button type="button" class="ai-orb-btn" id="btnAiCenterOrb" aria-label="Tap to talk to Sandify AI">
           <span class="ai-halo-ring r-outer" aria-hidden="true"></span>
           <span class="ai-halo-ring r-mid" aria-hidden="true"></span>
@@ -1521,54 +1518,68 @@
           </span>
         </button>
 
-        <div class="ai-state-pill" id="aiStateLabel">Tap to Talk</div>
-        <canvas id="aiWaveCanvas" class="ai-wave-canvas" width="360" height="72" aria-hidden="true"></canvas>
-        <div class="ai-live-caption" id="aiLiveCaption" aria-live="polite">Hello! Welcome to Sandify. Aaj aapka mood kaisa hai?</div>
-      </div>
-
-      <!-- STATE 5: INTEGRATED NOW PLAYING CARD (Connected to Existing Sandify Player!) -->
-      <div class="ai-np-card hidden" id="aiNowPlayingCard">
-        <img id="aiNpCover" src="/icons/icon-192.png" alt="Now Playing" class="ai-np-cover" />
-        <div class="ai-np-meta">
-          <div class="ai-np-title" id="aiNpTitle">No track playing</div>
-          <div class="ai-np-artist" id="aiNpArtist">Sandify Smart Audio Engine</div>
-        </div>
-        <div class="ai-np-ctrls">
-          <button type="button" class="ai-np-btn" id="btnAiPlayPrev" title="Previous" aria-label="Previous">&#9198;</button>
-          <button type="button" class="ai-np-btn main" id="btnAiPlayToggle" title="Play / Pause" aria-label="Play or Pause">&#9654;</button>
-          <button type="button" class="ai-np-btn" id="btnAiPlayNext" title="Next" aria-label="Next">&#9197;</button>
-          <button type="button" class="ai-np-btn" id="btnAiPlayLike" title="Like" aria-label="Like">&#9825;</button>
-          <button type="button" class="ai-np-btn" id="btnAiPlayAddPl" title="Add to Playlist" aria-label="Add to Playlist">+</button>
+        <div class="ai-stage-info">
+          <div class="ai-stage-toprow">
+            <div class="ai-state-pill" id="aiStateLabel">Tap to Talk</div>
+            <canvas id="aiWaveCanvas" class="ai-wave-canvas" width="260" height="36" aria-hidden="true"></canvas>
+          </div>
+          <div class="ai-live-caption" id="aiLiveCaption" aria-live="polite">Hello! Welcome to Sandify. Aaj aapka mood kaisa hai?</div>
         </div>
       </div>
 
-      <!-- TWO-WAY CONVERSATION STREAM -->
+      <!-- 3. LARGE SCROLLABLE CONVERSATION PANEL (Takes Majority of Screen Height!) -->
       <div class="ai-chat-stream" id="aiChatStream" aria-live="polite"></div>
 
-      <!-- QUICK MOOD / COMMAND PROMPTS -->
-      <div class="ai-quick-prompts">
-        <button type="button" class="ai-q-chip" data-aiprompt="Aaj mera mood thoda energetic hai">Energetic mood</button>
-        <button type="button" class="ai-q-chip" data-aiprompt="Mujhe aaj relax karna hai">Relax karna hai</button>
-        <button type="button" class="ai-q-chip" data-aiprompt="Mujhe aaj purane Hindi gaane sunne hain">Purane Hindi gaane</button>
-        <button type="button" class="ai-q-chip" data-aiprompt="Bhojpuri romantic songs chalao">Bhojpuri romantic</button>
-        <button type="button" class="ai-q-chip" data-aiprompt="Play Arijit Singh songs">Arijit Singh</button>
-        <button type="button" class="ai-q-chip" data-aiprompt="Play devotional music">Bhakti / Devotional</button>
+      <!-- 4. COMPACT INTEGRATED NOW PLAYING BAR WITH LIVE PROGRESS & CONTROLS -->
+      <div class="ai-np-card hidden" id="aiNowPlayingCard">
+        <div class="ai-np-main-row">
+          <img id="aiNpCover" src="/icons/icon-192.png" alt="Now Playing" class="ai-np-cover" />
+          <div class="ai-np-meta">
+            <div class="ai-np-title" id="aiNpTitle">No track playing</div>
+            <div class="ai-np-subrow">
+              <span class="ai-np-artist" id="aiNpArtist">Sandify Smart Audio Engine</span>
+              <span class="ai-np-status" id="aiNpStatusBadge">Paused</span>
+            </div>
+          </div>
+          <div class="ai-np-ctrls">
+            <button type="button" class="ai-np-btn" id="btnAiPlayPrev" title="Previous" aria-label="Previous">&#9198;</button>
+            <button type="button" class="ai-np-btn main" id="btnAiPlayToggle" title="Play / Pause" aria-label="Play or Pause">&#9654;</button>
+            <button type="button" class="ai-np-btn" id="btnAiPlayNext" title="Next" aria-label="Next">&#9197;</button>
+            <button type="button" class="ai-np-btn" id="btnAiPlayLike" title="Like" aria-label="Like">&#9825;</button>
+            <button type="button" class="ai-np-btn" id="btnAiPlayAddPl" title="Add to Playlist" aria-label="Add to Playlist">+</button>
+          </div>
+        </div>
+        <div class="ai-np-prog-row">
+          <span class="ai-np-time" id="aiNpCurTime">0:00</span>
+          <div class="ai-np-prog-track"><div class="ai-np-prog-fill" id="aiNpProgressFill"></div></div>
+          <span class="ai-np-time" id="aiNpTotTime">0:00</span>
+        </div>
       </div>
 
-      <!-- ALL ASSISTANT CONTROLS -->
-      <div class="ai-controls-bar">
-        <button type="button" class="btn btn-primary" id="btnAiStartConv">Start Conversation</button>
-        <button type="button" class="btn btn-danger hidden" id="btnAiStopListen">Stop Listening</button>
-        <button type="button" class="btn btn-secondary" id="btnAiMuteVoice">Mute AI Voice</button>
-        <button type="button" class="btn btn-secondary" id="btnAiRepeatAns">Repeat Answer</button>
-        <button type="button" class="btn btn-danger" id="btnAiEndConv">End Conversation</button>
-      </div>
+      <!-- 5. COMPACT FOOTER: QUICK STARTERS (auto-hide during chat) + 1-ROW CONTROLS + TEXT INPUT -->
+      <div class="ai-bottom-dock">
+        <div class="ai-quick-prompts" id="aiQuickPromptsRow">
+          <button type="button" class="ai-q-chip" data-aiprompt="Arijit Singh ka Kesariya song chalao">Arijit • Kesariya</button>
+          <button type="button" class="ai-q-chip" data-aiprompt="Srivalli song play karo">Srivalli</button>
+          <button type="button" class="ai-q-chip" data-aiprompt="Hanuman Chalisa chalao">Hanuman Chalisa</button>
+          <button type="button" class="ai-q-chip" data-aiprompt="Mujhe aaj relax karna hai">Relax mood</button>
+          <button type="button" class="ai-q-chip" data-aiprompt="Old Hindi songs play karo">Old Hindi</button>
+          <button type="button" class="ai-q-chip" data-aiprompt="Punjabi romantic songs chalao">Punjabi romantic</button>
+        </div>
 
-      <!-- TEXT INPUT ALTERNATIVE (Always Available) -->
-      <form id="aiTextChatForm" class="ai-text-form" autocomplete="off">
-        <input type="text" id="aiTextChatInput" class="sp-input" maxlength="240" placeholder="Type to Sandify AI (Hindi, Hinglish, English, Gujarati, Punjabi...)" aria-label="Type a message to Sandify AI" />
-        <button type="submit" class="btn btn-primary" id="btnAiTextSend">Send</button>
-      </form>
+        <div class="ai-controls-bar">
+          <button type="button" class="btn btn-primary" id="btnAiStartConv">Start</button>
+          <button type="button" class="btn btn-danger hidden" id="btnAiStopListen">Stop Mic</button>
+          <button type="button" class="btn btn-secondary" id="btnAiMuteVoice">Mute</button>
+          <button type="button" class="btn btn-secondary" id="btnAiRepeatAns">Repeat</button>
+          <button type="button" class="btn btn-danger" id="btnAiEndConv">End</button>
+        </div>
+
+        <form id="aiTextChatForm" class="ai-text-form" autocomplete="off">
+          <input type="text" id="aiTextChatInput" class="sp-input" maxlength="240" placeholder="Song name, singer ya mood bolein/likhein..." aria-label="Type a message to Sandify AI" />
+          <button type="submit" class="btn btn-primary" id="btnAiTextSend">Send</button>
+        </form>
+      </div>
     </div>
   </div>
 
