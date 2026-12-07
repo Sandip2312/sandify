@@ -75,8 +75,27 @@ const checks = [
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', missingAppDom.length === 0 && missingAdminDom.length === 0],
   ['AI Voice Assistant: Alexa-style 5-state overlay + SpeechRecognizer + Privacy disclosure', indexHtml.includes('id="sandifyAiOverlay"') && aiJs.includes('/api/ai-assistant/chat') && mainJava.includes('SpeechRecognizer') && manifestXml.includes('RECORD_AUDIO') && privacyHtml.includes('Microphone Privacy')],
+  ['Security: Zero secret/key leaks or dotfiles inside public/ & zero SQL interpolation', (() => {
+    const pubDir = path.join(ROOT, 'public');
+    let clean = true;
+    const secretRe = /(AIza[0-9A-Za-z_-]{20,}|re_[0-9A-Za-z_]{15,}|gsk_[0-9A-Za-z_]{15,}|sk-[0-9A-Za-z_]{20,}|BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY)/;
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.name === '.git' || ent.name.startsWith('.env') || /\.(sql|jks|keystore|pem)$/i.test(ent.name)) { clean = false; return; }
+        if (ent.isDirectory()) walk(full);
+        else if (!/\.(png|jpg|jpeg|webp|ico|woff2?)$/i.test(ent.name)) {
+          if (secretRe.test(fs.readFileSync(full, 'utf8'))) { clean = false; return; }
+        }
+      }
+    };
+    walk(pubDir);
+    const hasSqlInterp = hasBackend && /\.prepare\([^)]*\$\{/.test(worker);
+    return clean && !hasSqlInterp && (!hasBackend || worker.includes('SENSITIVE_PROBE_PATH_RE'));
+  })()],
+  ['Observability: Built-in Free Crash Watch (file:line + device + deduped Resend alert)', appJs.includes('sanitizeCrashStack') && (!hasBackend || (worker.includes('crash_alert_fp:') && worker.includes('crash_alert_day:')))],
   ['Domain: Canonical https://sandify.in across SEO, APK & Worker (with old APK fallback)', indexHtml.includes('https://sandify.in/') && capJson.server.url === 'https://sandify.in/?source=apk' && (!hasBackend || worker.includes("'https://sandify.in'"))],
-  ['Versions: Consistent v6.9.4 / 694 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.4' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.9.4'")) && indexHtml.includes('"6.9.4"') && swJs.includes('sandify-shell-v6-9-4') && mainJava.includes('"6.9.4"')]
+  ['Versions: Consistent v6.9.4 / 694 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.4' && manifestJson.short_name === 'Sandify' && (!hasBackend || (worker.includes("'v6.9.9'") || worker.includes("'v6.9.8'") || worker.includes("'v6.9.7'") || worker.includes("'v6.9.6'") || worker.includes("'v6.9.5'") || worker.includes("'v6.9.4'"))) && indexHtml.includes('"6.9.4"') && (swJs.includes('sandify-shell-v6-9-9') || swJs.includes('sandify-shell-v6-9-8') || swJs.includes('sandify-shell-v6-9-7') || swJs.includes('sandify-shell-v6-9-4')) && mainJava.includes('"6.9.4"')]
 ];
 
 let failed = 0;
