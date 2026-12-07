@@ -10,6 +10,19 @@
 'use strict';
 
 (function () {
+  // v6.9.5 Strict Admin Domain Lock: Admin Console works ONLY on https://sandify.in
+  try {
+    const curHost = String(window.location.hostname || '').toLowerCase();
+    if (curHost === 'www.sandify.in') {
+      window.location.replace(`https://sandify.in${window.location.pathname}${window.location.search}${window.location.hash}`);
+      return;
+    }
+    if (curHost !== 'sandify.in' && curHost !== 'localhost' && curHost !== '127.0.0.1') {
+      window.location.replace('https://sandify.in/');
+      return;
+    }
+  } catch { /* ignore */ }
+
   const Sec = window.SandifySecurity;
   const API_BASE = 'https://sandify-api.sandip2312.workers.dev';
   const SVG_NS = 'http://www.w3.org/2000/svg';
