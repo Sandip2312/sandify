@@ -14,12 +14,12 @@ on:
       version_name:
         description: 'App versionName (e.g. 6.1.0)'
         required: true
-        default: '6.7.0'
+        default: '6.8.0'
         type: string
       version_code:
         description: 'Monotonic integer versionCode (e.g. 610)'
         required: true
-        default: '670'
+        default: '680'
         type: string
 
 permissions:
@@ -185,7 +185,7 @@ jobs:
           - File Size: ${{ env.APK_SIZE_MB }}
           - SHA-256 Checksum: \`${{ env.APK_SHA256 }}\`
           - Minimum Android: Android 7.0 (API 24)+
-          - Permissions: INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK
+          - Permissions: INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS, RECORD_AUDIO (explicit Tap-to-Talk AI Voice Assistant only)
           - Highlights: Unified PlayerController, 5-Band Equalizer, 3-State Repeat, Queue Reorder, 10 Categories, Headphones Disconnect Auto-Pause, Native Network Observer, Back-Button Exit Guard.
           EOF
           )
