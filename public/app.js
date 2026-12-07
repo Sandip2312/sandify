@@ -483,7 +483,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v6.9.9',
+          appVersion: 'v6.9.10',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true

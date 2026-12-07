@@ -1,8 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /ops-portal-9x4k/
-Disallow: /.git/
-Disallow: /.env
-Disallow: /backend/
 
 Sitemap: https://sandify.in/sitemap.xml
