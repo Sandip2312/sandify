@@ -26,6 +26,8 @@ import android.content.SharedPreferences;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import androidx.core.content.FileProvider;
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
@@ -89,6 +91,10 @@ public class MainActivity extends BridgeActivity {
     private ActivityResultLauncher<String[]> localAudioPickerLauncher = null;
     private ActivityResultLauncher<Intent> voiceSearchLauncher = null;
     private boolean receiversDestroyed = false;
+    private TextToSpeech nativeTts = null;
+    private boolean nativeTtsReady = false;
+    private String pendingTtsText = "";
+    private String pendingTtsLang = "hi-IN";
 
     private ListenableFuture<MediaController> controllerFuture = null;
     private MediaController mediaController = null;
@@ -1021,6 +1027,11 @@ public class MainActivity extends BridgeActivity {
                 receiversRegistered = false;
             }
         }
+        if (nativeTts != null) {
+            try { nativeTts.stop(); nativeTts.shutdown(); } catch (Exception ignored) {}
+            nativeTts = null;
+            nativeTtsReady = false;
+        }
         super.onDestroy();
     }
 
@@ -1030,6 +1041,26 @@ public class MainActivity extends BridgeActivity {
         File dir = new File(getCacheDir(), "offline_audio");
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, safe + ".mp4");
+    }
+
+    private void applyTtsLocaleAndSpeak(String text, String langCode) {
+        if (nativeTts == null || !nativeTtsReady || text == null || text.isEmpty()) return;
+        try {
+            Locale target = "en-IN".equalsIgnoreCase(langCode)
+                ? new Locale("en", "IN")
+                : new Locale("hi", "IN");
+            int res = nativeTts.setLanguage(target);
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                res = nativeTts.setLanguage(new Locale("en", "IN"));
+            }
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                nativeTts.setLanguage(Locale.US);
+            }
+            nativeTts.setSpeechRate(1.0f);
+            nativeTts.setPitch(1.0f);
+            nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sandify_ai_dj_" + System.currentTimeMillis());
+        } catch (Exception ignored) {
+        }
     }
 
     public class SandifyAndroidBridge {
@@ -1285,6 +1316,53 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (backPressedCallback != null) {
                     backPressedCallback.setEnabled(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeTts() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void speakNativeText(String text, String langCode) {
+            if (text == null || text.trim().isEmpty()) return;
+            final String safeText = text.trim().length() > 320 ? text.trim().substring(0, 320) : text.trim();
+            final String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
+            runOnUiThread(() -> {
+                try {
+                    if (nativeTts == null) {
+                        pendingTtsText = safeText;
+                        pendingTtsLang = safeLang;
+                        nativeTts = new TextToSpeech(MainActivity.this, status -> {
+                            if (status == TextToSpeech.SUCCESS && nativeTts != null) {
+                                nativeTtsReady = true;
+                                String toSpeak = pendingTtsText;
+                                String langToUse = pendingTtsLang;
+                                pendingTtsText = "";
+                                if (toSpeak != null && !toSpeak.isEmpty()) {
+                                    applyTtsLocaleAndSpeak(toSpeak, langToUse);
+                                }
+                            }
+                        });
+                    } else if (nativeTtsReady) {
+                        applyTtsLocaleAndSpeak(safeText, safeLang);
+                    } else {
+                        pendingTtsText = safeText;
+                        pendingTtsLang = safeLang;
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopNativeSpeech() {
+            runOnUiThread(() -> {
+                pendingTtsText = "";
+                if (nativeTts != null) {
+                    try { nativeTts.stop(); } catch (Exception ignored) {}
                 }
             });
         }
