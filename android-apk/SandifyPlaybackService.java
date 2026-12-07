@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.audiofx.BassBoost;
+import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.os.Build;
 import androidx.annotation.NonNull;
@@ -37,6 +38,7 @@ public class SandifyPlaybackService extends MediaSessionService {
     public static final String ACTION_AUDIO_FX = "com.sandify.music.ACTION_AUDIO_FX";
     public static final String EXTRA_GAIN_MB = "gain_mb";
     public static final String EXTRA_BASS_ENABLED = "bass_enabled";
+    public static final String EXTRA_EQ_GAINS = "eq_gains_db";
 
     public static final String EXTRA_OPEN_PLAYER = "com.sandify.music.OPEN_PLAYER";
     public static final String CHANNEL_ID = "sandify_media_playback";
@@ -46,16 +48,28 @@ public class SandifyPlaybackService extends MediaSessionService {
     private MediaSession mediaSession;
     private LoudnessEnhancer loudnessEnhancer = null;
     private BassBoost bassBoostEffect = null;
+    private Equalizer equalizerEffect = null;
     private int pendingGainMb = 0;
     private boolean pendingBassEnabled = false;
+    private int[] pendingEqGainsDb = new int[]{0, 0, 0, 0, 0};
     private boolean fxReceiverRegistered = false;
 
     private final BroadcastReceiver audioFxReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (ACTION_AUDIO_FX.equals(intent.getAction())) {
-                pendingGainMb = intent.getIntExtra(EXTRA_GAIN_MB, 0);
-                pendingBassEnabled = intent.getBooleanExtra(EXTRA_BASS_ENABLED, false);
+                if (intent.hasExtra(EXTRA_GAIN_MB)) {
+                    pendingGainMb = intent.getIntExtra(EXTRA_GAIN_MB, 0);
+                }
+                if (intent.hasExtra(EXTRA_BASS_ENABLED)) {
+                    pendingBassEnabled = intent.getBooleanExtra(EXTRA_BASS_ENABLED, false);
+                }
+                if (intent.hasExtra(EXTRA_EQ_GAINS)) {
+                    int[] arr = intent.getIntArrayExtra(EXTRA_EQ_GAINS);
+                    if (arr != null && arr.length == 5) {
+                        pendingEqGainsDb = arr;
+                    }
+                }
                 applyAudioEffects();
             }
         }
@@ -76,6 +90,10 @@ public class SandifyPlaybackService extends MediaSessionService {
         if (bassBoostEffect != null) {
             try { bassBoostEffect.release(); } catch (Exception ignored) {}
             bassBoostEffect = null;
+        }
+        if (equalizerEffect != null) {
+            try { equalizerEffect.release(); } catch (Exception ignored) {}
+            equalizerEffect = null;
         }
     }
 
@@ -109,6 +127,33 @@ public class SandifyPlaybackService extends MediaSessionService {
                 bassBoostEffect.setEnabled(true);
             } else if (bassBoostEffect != null) {
                 bassBoostEffect.setEnabled(false);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            boolean hasNonZeroEq = false;
+            for (int g : pendingEqGainsDb) {
+                if (g != 0) { hasNonZeroEq = true; break; }
+            }
+            if (hasNonZeroEq) {
+                if (equalizerEffect == null) {
+                    equalizerEffect = new Equalizer(0, sessionId);
+                }
+                short numBands = equalizerEffect.getNumberOfBands();
+                short[] range = equalizerEffect.getBandLevelRange();
+                short minLvl = (range != null && range.length >= 2) ? range[0] : -1200;
+                short maxLvl = (range != null && range.length >= 2) ? range[1] : 1200;
+                for (short b = 0; b < numBands; b++) {
+                    int mappedIdx = Math.min(pendingEqGainsDb.length - 1,
+                        (int) Math.floor((b * (double) pendingEqGainsDb.length) / Math.max(1, numBands)));
+                    int targetMb = pendingEqGainsDb[mappedIdx] * 100;
+                    short clamped = (short) Math.max(minLvl, Math.min(maxLvl, targetMb));
+                    equalizerEffect.setBandLevel(b, clamped);
+                }
+                equalizerEffect.setEnabled(true);
+            } else if (equalizerEffect != null) {
+                equalizerEffect.setEnabled(false);
             }
         } catch (Exception ignored) {
         }

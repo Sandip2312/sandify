@@ -22,8 +22,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.content.SharedPreferences;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import androidx.core.content.FileProvider;
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
@@ -33,6 +35,18 @@ import java.net.URL;
 import java.security.MessageDigest;
 import android.util.Base64;
 import android.view.Window;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import androidx.core.splashscreen.SplashScreen;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -42,6 +56,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -69,7 +84,11 @@ public class MainActivity extends BridgeActivity {
     private boolean receiversRegistered = false;
     private ConnectivityManager.NetworkCallback networkCallback = null;
     private OnBackPressedCallback backPressedCallback = null;
+    private static final String PREFS_MAIN = "sandify_main_prefs";
+    private static final String KEY_NOTIF_PROMPTED = "notif_prompted_v67";
     private ActivityResultLauncher<String[]> localAudioPickerLauncher = null;
+    private ActivityResultLauncher<Intent> voiceSearchLauncher = null;
+    private boolean receiversDestroyed = false;
 
     private ListenableFuture<MediaController> controllerFuture = null;
     private MediaController mediaController = null;
@@ -77,8 +96,23 @@ public class MainActivity extends BridgeActivity {
     private boolean progressTickerRunning = false;
     private byte[] fallbackIconArtworkBytes = null;
     private boolean pendingOpenPlayerOnResume = false;
+    private String pendingNotifTarget = "";
     private File pendingApkInstallFile = null;
     private volatile boolean apkDownloadInProgress = false;
+    private FrameLayout splashOverlay = null;
+    private ProgressBar splashSpinner = null;
+    private TextView splashOfflineMsg = null;
+    private Button splashRetryBtn = null;
+    private Button splashOfflineBtn = null;
+    private boolean splashDismissed = false;
+    private final Runnable splashTimeoutRunnable = () -> {
+        if (splashDismissed) return;
+        if (!isCurrentlyOnline()) {
+            showSplashOfflineState();
+        } else {
+            dismissBrandedSplashOverlay();
+        }
+    };
 
     private final Runnable progressTicker = new Runnable() {
         @Override
@@ -557,13 +591,13 @@ public class MainActivity extends BridgeActivity {
             .build();
     }
 
-    private void playNativeQueueWithRetry(String queueJson, int startIndex, String repeatMode, boolean shuffle, int attempt) {
+    private void playNativeQueueWithRetry(String queueJson, int startIndex, String repeatMode, boolean shuffle, long startPositionMs, int attempt) {
         connectMediaController();
         MediaController ctrl = mediaController;
         if (ctrl == null) {
             if (attempt < 12) {
                 progressHandler.postDelayed(
-                    () -> playNativeQueueWithRetry(queueJson, startIndex, repeatMode, shuffle, attempt + 1),
+                    () -> playNativeQueueWithRetry(queueJson, startIndex, repeatMode, shuffle, startPositionMs, attempt + 1),
                     250
                 );
             } else {
@@ -582,9 +616,10 @@ public class MainActivity extends BridgeActivity {
             }
             if (items.isEmpty()) return;
             int safeIdx = Math.max(0, Math.min(items.size() - 1, startIndex));
+            long safeStartPos = Math.max(0L, startPositionMs);
             ctrl.setRepeatMode(mapRepeatMode(repeatMode));
             ctrl.setShuffleModeEnabled(shuffle);
-            ctrl.setMediaItems(items, safeIdx, 0L);
+            ctrl.setMediaItems(items, safeIdx, safeStartPos);
             ctrl.prepare();
             ctrl.play();
         } catch (Exception e) {
@@ -592,18 +627,227 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void appendNativeQueueWithRetry(String queueJson, int attempt) {
+        connectMediaController();
+        MediaController ctrl = mediaController;
+        if (ctrl == null) {
+            if (attempt < 8) {
+                progressHandler.postDelayed(() -> appendNativeQueueWithRetry(queueJson, attempt + 1), 300);
+            }
+            return;
+        }
+        try {
+            JSONArray arr = new JSONArray(queueJson);
+            if (arr.length() == 0) return;
+            java.util.HashSet<String> existingIds = new java.util.HashSet<>();
+            int count = ctrl.getMediaItemCount();
+            for (int i = 0; i < count; i++) {
+                MediaItem existing = ctrl.getMediaItemAt(i);
+                if (existing != null && existing.mediaId != null && !existing.mediaId.isEmpty()) {
+                    existingIds.add(existing.mediaId);
+                }
+            }
+            List<MediaItem> toAdd = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String mid = o.optString("id", "");
+                if (!mid.isEmpty() && existingIds.contains(mid)) continue;
+                MediaItem mi = buildMediaItemFromJson(o, count + i);
+                if (mi != null) {
+                    toAdd.add(mi);
+                    if (!mid.isEmpty()) existingIds.add(mid);
+                }
+            }
+            if (!toAdd.isEmpty()) {
+                ctrl.addMediaItems(toAdd);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()
+        ));
+    }
+
+    private void attachBrandedSplashOverlay() {
+        if (splashOverlay != null) return;
+        splashDismissed = false;
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.setClickable(true);
+        root.setFocusable(true);
+
+        LinearLayout centerBox = new LinearLayout(this);
+        centerBox.setOrientation(LinearLayout.VERTICAL);
+        centerBox.setGravity(Gravity.CENTER);
+        centerBox.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.sandify_splash_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setContentDescription("Sandify");
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(124), dp(124));
+        centerBox.addView(logo, logoLp);
+
+        ProgressBar spinner = new ProgressBar(this);
+        spinner.setIndeterminate(true);
+        if (spinner.getIndeterminateDrawable() != null) {
+            spinner.getIndeterminateDrawable().setTint(Color.parseColor("#1ED760"));
+        }
+        LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        spinLp.topMargin = dp(24);
+        centerBox.addView(spinner, spinLp);
+        splashSpinner = spinner;
+
+        TextView offText = new TextView(this);
+        offText.setText("No internet connection.\nConnect to Wi-Fi or mobile data and tap Retry.");
+        offText.setTextColor(Color.parseColor("#B3B3B3"));
+        offText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        offText.setGravity(Gravity.CENTER);
+        offText.setVisibility(View.GONE);
+        LinearLayout.LayoutParams txtLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        txtLp.topMargin = dp(18);
+        centerBox.addView(offText, txtLp);
+        splashOfflineMsg = offText;
+
+        Button retryBtn = new Button(this);
+        retryBtn.setText("Retry");
+        retryBtn.setAllCaps(false);
+        retryBtn.setTextColor(Color.BLACK);
+        retryBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(Color.parseColor("#1ED760"));
+        btnBg.setCornerRadius(dp(24));
+        retryBtn.setBackground(btnBg);
+        retryBtn.setPadding(dp(28), dp(10), dp(28), dp(10));
+        retryBtn.setVisibility(View.GONE);
+        retryBtn.setOnClickListener(v -> {
+            if (splashOfflineMsg != null) splashOfflineMsg.setVisibility(View.GONE);
+            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
+            if (splashOfflineBtn != null) splashOfflineBtn.setVisibility(View.GONE);
+            if (splashSpinner != null) splashSpinner.setVisibility(View.VISIBLE);
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().loadUrl(SITE_ORIGIN + "/?source=apk");
+            }
+            progressHandler.removeCallbacks(splashTimeoutRunnable);
+            progressHandler.postDelayed(splashTimeoutRunnable, 5500);
+        });
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        btnLp.topMargin = dp(16);
+        centerBox.addView(retryBtn, btnLp);
+        splashRetryBtn = retryBtn;
+
+        Button offlineBtn = new Button(this);
+        offlineBtn.setText("Open Offline & Local Music");
+        offlineBtn.setAllCaps(false);
+        offlineBtn.setTextColor(Color.WHITE);
+        offlineBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        GradientDrawable offBg = new GradientDrawable();
+        offBg.setColor(Color.parseColor("#242424"));
+        offBg.setStroke(dp(1), Color.parseColor("#3E3E3E"));
+        offBg.setCornerRadius(dp(24));
+        offlineBtn.setBackground(offBg);
+        offlineBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        offlineBtn.setVisibility(View.GONE);
+        offlineBtn.setOnClickListener(v -> {
+            dismissBrandedSplashOverlay();
+            dispatchJs("if(typeof window.sandifyOpenOfflineFromSplash==='function'){window.sandifyOpenOfflineFromSplash();}");
+        });
+        LinearLayout.LayoutParams offBtnLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        offBtnLp.topMargin = dp(10);
+        centerBox.addView(offlineBtn, offBtnLp);
+        splashOfflineBtn = offlineBtn;
+
+        FrameLayout.LayoutParams centerLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        );
+        root.addView(centerBox, centerLp);
+
+        ViewGroup decorContent = findViewById(android.R.id.content);
+        if (decorContent != null) {
+            decorContent.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+            splashOverlay = root;
+            progressHandler.removeCallbacks(splashTimeoutRunnable);
+            progressHandler.postDelayed(splashTimeoutRunnable, isCurrentlyOnline() ? 6500 : 3500);
+        }
+    }
+
+    private void showSplashOfflineState() {
+        runOnUiThread(() -> {
+            if (splashDismissed || splashOverlay == null) return;
+            if (splashSpinner != null) splashSpinner.setVisibility(View.GONE);
+            if (splashOfflineMsg != null) splashOfflineMsg.setVisibility(View.VISIBLE);
+            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
+            if (splashOfflineBtn != null) splashOfflineBtn.setVisibility(View.VISIBLE);
+        });
+    }
+
+    private void dismissBrandedSplashOverlay() {
+        runOnUiThread(() -> {
+            if (splashDismissed) return;
+            splashDismissed = true;
+            progressHandler.removeCallbacks(splashTimeoutRunnable);
+            final FrameLayout overlay = splashOverlay;
+            if (overlay == null) return;
+            overlay.animate()
+                .alpha(0f)
+                .setDuration(260)
+                .withEndAction(() -> {
+                    ViewGroup parent = (ViewGroup) overlay.getParent();
+                    if (parent != null) parent.removeView(overlay);
+                    splashOverlay = null;
+                })
+                .start();
+        });
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         configureDarkSystemBars();
-        requestNotificationPermissionIfNeeded();
+        attachBrandedSplashOverlay();
 
         localAudioPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenMultipleDocuments(),
             this::handlePickedLocalAudioUris
         );
 
+        voiceSearchLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result != null && result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
+                    ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0).trim() : "";
+                    if (!spoken.isEmpty()) {
+                        String quoted = JSONObject.quote(spoken);
+                        dispatchJs("if(typeof window.sandifyOnNativeVoiceResult==='function'){window.sandifyOnNativeVoiceResult(" + quoted + ");}");
+                    }
+                }
+            }
+        );
+
         configureWebViewAndBridgeIfNeeded();
+
+        SandifyDailyNotificationReceiver.ensureChannel(this);
+        SandifyDailyNotificationScheduler.rescheduleFromStorage(this);
+        SharedPreferences mainPrefs = getSharedPreferences(PREFS_MAIN, Context.MODE_PRIVATE);
+        if (!mainPrefs.getBoolean(KEY_NOTIF_PROMPTED, false)) {
+            mainPrefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply();
+            progressHandler.postDelayed(this::requestNotificationPermissionIfNeeded, 1800);
+        }
 
         backPressedCallback = new OnBackPressedCallback(true) {
             @Override
@@ -616,6 +860,10 @@ public class MainActivity extends BridgeActivity {
         if (getIntent() != null && getIntent().getBooleanExtra(SandifyPlaybackService.EXTRA_OPEN_PLAYER, false)) {
             pendingOpenPlayerOnResume = true;
         }
+        if (getIntent() != null && getIntent().hasExtra(SandifyDailyNotificationReceiver.EXTRA_TARGET)) {
+            String t = getIntent().getStringExtra(SandifyDailyNotificationReceiver.EXTRA_TARGET);
+            if (t != null && !t.isEmpty()) pendingNotifTarget = t;
+        }
     }
 
     @Override
@@ -625,6 +873,14 @@ public class MainActivity extends BridgeActivity {
         if (intent != null && intent.getBooleanExtra(SandifyPlaybackService.EXTRA_OPEN_PLAYER, false)) {
             pendingOpenPlayerOnResume = true;
             dispatchJs("if(typeof window.sandifyOpenPlayerFromNotification==='function'){window.sandifyOpenPlayerFromNotification();}");
+        }
+        if (intent != null && intent.hasExtra(SandifyDailyNotificationReceiver.EXTRA_TARGET)) {
+            String t = intent.getStringExtra(SandifyDailyNotificationReceiver.EXTRA_TARGET);
+            if (t != null && !t.isEmpty()) {
+                pendingNotifTarget = "";
+                String quoted = JSONObject.quote(t);
+                dispatchJs("if(typeof window.sandifyHandleNotifTarget==='function'){window.sandifyHandleNotifTarget(" + quoted + ");}");
+            }
         }
     }
 
@@ -710,19 +966,62 @@ public class MainActivity extends BridgeActivity {
                 300
             );
         }
+        if (pendingNotifTarget != null && !pendingNotifTarget.isEmpty()) {
+            final String targetToOpen = pendingNotifTarget;
+            pendingNotifTarget = "";
+            progressHandler.postDelayed(() -> {
+                String quoted = JSONObject.quote(targetToOpen);
+                dispatchJs("if(typeof window.sandifyHandleNotifTarget==='function'){window.sandifyHandleNotifTarget(" + quoted + ");}");
+            }, 650);
+        }
+        connectMediaController();
+        MediaController ctrl = mediaController;
+        if (ctrl != null) {
+            String curId = getCurrentMediaId(ctrl);
+            if (!curId.isEmpty()) {
+                boolean playingNow = ctrl.isPlaying();
+                dispatchNativePlayerEvent(
+                    "sync",
+                    Math.max(0L, ctrl.getCurrentPosition()),
+                    Math.max(0L, ctrl.getDuration()),
+                    playingNow,
+                    "",
+                    curId
+                );
+                if (playingNow) startProgressTicker();
+            }
+        }
+    }
+
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            dispatchJs("if(typeof window.sandifyOnNotifPermissionResult==='function'){window.sandifyOnNotifPermissionResult(" + (granted ? "true" : "false") + ");}");
+        }
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        unregisterNetworkObserver();
-        // Disconnect only Activity UI handle — SandifyPlaybackService keeps playing & showing notification!
-        disconnectMediaControllerOnly();
-        if (receiversRegistered) {
-            try { unregisterReceiver(becomingNoisyReceiver); } catch (Exception ignored) {}
-            try { unregisterReceiver(remoteControlReceiver); } catch (Exception ignored) {}
-            receiversRegistered = false;
+        stopProgressTicker();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (!receiversDestroyed) {
+            receiversDestroyed = true;
+            unregisterNetworkObserver();
+            disconnectMediaControllerOnly();
+            if (receiversRegistered) {
+                try { unregisterReceiver(becomingNoisyReceiver); } catch (Exception ignored) {}
+                try { unregisterReceiver(remoteControlReceiver); } catch (Exception ignored) {}
+                receiversRegistered = false;
+            }
         }
+        super.onDestroy();
     }
 
     private File getOfflineCacheFile(String trackId) {
@@ -755,6 +1054,63 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasNativeDailyNotifications() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean hasNotificationPermission() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+            }
+            return NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(
+                            MainActivity.this,
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_POST_NOTIFICATIONS
+                        );
+                    } else {
+                        dispatchJs("if(typeof window.sandifyOnNotifPermissionResult==='function'){window.sandifyOnNotifPermissionResult(true);}");
+                    }
+                } else {
+                    boolean ok = NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+                    dispatchJs("if(typeof window.sandifyOnNotifPermissionResult==='function'){window.sandifyOnNotifPermissionResult(" + (ok ? "true" : "false") + ");}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public int scheduleDailyNotifications(String scheduleJson) {
+            return SandifyDailyNotificationScheduler.scheduleFromJson(MainActivity.this, scheduleJson, true);
+        }
+
+        @JavascriptInterface
+        public void cancelDailyNotifications() {
+            SandifyDailyNotificationScheduler.cancelAll(MainActivity.this, true);
+        }
+
+        @JavascriptInterface
+        public void sendTestDailyNotification(String title, String body, String target) {
+            runOnUiThread(() -> SandifyDailyNotificationReceiver.showNotification(
+                MainActivity.this, 2099, title, body, target
+            ));
+        }
+
+        @JavascriptInterface
+        public void notifyAppReady() {
+            dismissBrandedSplashOverlay();
+        }
+
+        @JavascriptInterface
         public void downloadAndInstallUpdate(String apkUrl, String expectedSha256) {
             if (apkUrl == null || !apkUrl.startsWith("https://")) {
                 dispatchApkUpdateProgress("error", 0, "Invalid HTTPS update URL.");
@@ -774,8 +1130,14 @@ public class MainActivity extends BridgeActivity {
                     int redirects = 0;
                     while (redirects < 6) {
                         URL url = new URL(currentUrl);
-                        if (!"https".equalsIgnoreCase(url.getProtocol())) {
-                            throw new SecurityException("Only HTTPS downloads are permitted.");
+                        String host = url.getHost() != null ? url.getHost().toLowerCase() : "";
+                        boolean trustedHost =
+                            host.equals("github.com")
+                            || host.endsWith(".githubusercontent.com")
+                            || host.equals("sandify-sandip2312.pages.dev")
+                            || host.equals("sandify-api.sandip2312.workers.dev");
+                        if (!"https".equalsIgnoreCase(url.getProtocol()) || !trustedHost) {
+                            throw new SecurityException("Blocked untrusted update host: " + host);
                         }
                         conn = (HttpURLConnection) url.openConnection();
                         conn.setInstanceFollowRedirects(false);
@@ -928,11 +1290,85 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasNativeVoiceSearch() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void startNativeVoiceSearch(String langCode, String promptText) {
+            runOnUiThread(() -> {
+                try {
+                    if (voiceSearchLauncher == null) return;
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, safeLang);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, safeLang);
+                    intent.putExtra(RecognizerIntent.EXTRA_PROMPT,
+                        (promptText != null && !promptText.trim().isEmpty()) ? promptText.trim() : "Speak song, artist, or mood...");
+                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                    voiceSearchLauncher.launch(intent);
+                } catch (Exception e) {
+                    dispatchJs("if(typeof window.sandifyOnNativeVoiceUnavailable==='function'){window.sandifyOnNativeVoiceUnavailable();}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                        intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                    }
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void playNativeQueue(String queueJson, int startIndex, String repeatMode, boolean shuffle) {
+            playNativeQueueAt(queueJson, startIndex, repeatMode, shuffle, 0L);
+        }
+
+        @JavascriptInterface
+        public void playNativeQueueAt(String queueJson, int startIndex, String repeatMode, boolean shuffle, long startPositionMs) {
             if (queueJson == null || queueJson.isEmpty()) return;
             runOnUiThread(() -> {
                 requestNotificationPermissionIfNeeded();
-                playNativeQueueWithRetry(queueJson, startIndex, repeatMode, shuffle, 0);
+                playNativeQueueWithRetry(queueJson, startIndex, repeatMode, shuffle, Math.max(0L, startPositionMs), 0);
+            });
+        }
+
+        @JavascriptInterface
+        public void appendNativeQueue(String queueJson) {
+            if (queueJson == null || queueJson.isEmpty()) return;
+            runOnUiThread(() -> appendNativeQueueWithRetry(queueJson, 0));
+        }
+
+        @JavascriptInterface
+        public void setNativeEqGains(String gainsJson) {
+            if (gainsJson == null || gainsJson.isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    JSONArray arr = new JSONArray(gainsJson);
+                    int[] gains = new int[5];
+                    for (int i = 0; i < 5; i++) {
+                        int v = (i < arr.length()) ? arr.optInt(i, 0) : 0;
+                        gains[i] = Math.max(-12, Math.min(12, v));
+                    }
+                    Intent fxIntent = new Intent(SandifyPlaybackService.ACTION_AUDIO_FX);
+                    fxIntent.setPackage(getPackageName());
+                    fxIntent.putExtra(SandifyPlaybackService.EXTRA_EQ_GAINS, gains);
+                    sendBroadcast(fxIntent);
+                } catch (Exception ignored) {
+                }
             });
         }
 
@@ -1078,12 +1514,15 @@ public class MainActivity extends BridgeActivity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? pInfo.getLongVersionCode()
                     : (long) pInfo.versionCode;
-                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.0.0");
+                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.7.0");
                 obj.put("versionCode", vCode);
                 obj.put("sdkInt", Build.VERSION.SDK_INT);
                 obj.put("online", isCurrentlyOnline());
                 obj.put("media3", true);
                 obj.put("selfUpdater", true);
+                obj.put("nativeVoice", true);
+                obj.put("nativeEq", true);
+                obj.put("appendQueue", true);
             } catch (Exception ignored) {
             }
             return obj.toString();
