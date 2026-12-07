@@ -18,6 +18,22 @@
 'use strict';
 
 (function () {
+  // v6.9.4 Canonical Domain Guard:
+  // Redirects web browsers on legacy pages.dev or www.sandify.in cleanly to https://sandify.in
+  // while keeping ALL already-installed Android APKs (?source=apk / WebView / SandifyAndroid) 100% safe!
+  try {
+    const curHost = String(window.location.hostname || '').toLowerCase();
+    const isLegacyWebHost = curHost === 'sandify-sandip2312.pages.dev' || curHost === 'www.sandify.in';
+    const isApkRuntime = Boolean(window.SandifyAndroid) ||
+      Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      /[?&]source=apk\b/i.test(window.location.search || '') ||
+      /;\s*wv\)/i.test(navigator.userAgent || '');
+    if (isLegacyWebHost && !isApkRuntime && window.location.protocol === 'https:') {
+      window.location.replace(`https://sandify.in${window.location.pathname}${window.location.search}${window.location.hash}`);
+      return;
+    }
+  } catch { /* ignore */ }
+
   const Sec = window.SandifySecurity;
   const OffDB = window.SandifyOfflineDB;
 
@@ -2586,7 +2602,7 @@
     if (safe && safe.startsWith('https://')) return safe;
     const base = window.location.origin && window.location.origin.startsWith('https://')
       ? window.location.origin
-      : 'https://sandify-sandip2312.pages.dev';
+      : 'https://sandify.in';
     if (safe && safe.startsWith('/')) return `${base}${safe}`;
     return `${base}/icons/icon-512.png`;
   }

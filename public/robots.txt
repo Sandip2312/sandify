@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /ops-portal-9x4k/
 
-Sitemap: https://sandify-sandip2312.pages.dev/sitemap.xml
+Sitemap: https://sandify.in/sitemap.xml
