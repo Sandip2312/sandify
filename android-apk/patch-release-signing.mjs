@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 
 const gradlePath = process.argv[2] || 'android/app/build.gradle';
-const versionCode = process.argv[3] || '600';
-const versionName = process.argv[4] || '6.0.0';
+const versionCode = process.argv[3] || '610';
+const versionName = process.argv[4] || '6.1.0';
 const enableReleaseSigning = process.argv[5] === 'release';
 
 let text = fs.readFileSync(gradlePath, 'utf8');
@@ -18,7 +18,8 @@ const media3Deps = [
   '    implementation "androidx.media3:media3-exoplayer:1.4.1"',
   '    implementation "androidx.media3:media3-session:1.4.1"',
   '    implementation "androidx.media3:media3-common:1.4.1"',
-  '    implementation "com.google.guava:guava:32.1.3-android"'
+  '    implementation "com.google.guava:guava:32.1.3-android"',
+  '    implementation "androidx.core:core-splashscreen:1.0.1"'
 ].join('\n');
 
 if (!text.includes('androidx.media3:media3-exoplayer')) {
@@ -26,7 +27,7 @@ if (!text.includes('androidx.media3:media3-exoplayer')) {
 }
 
 if (enableReleaseSigning) {
-  // 1. Pehle buildTypes { release { ke andar signingConfig lagayein
+  // 1. Patch buildTypes { release { ... } } FIRST so regex never hits signingConfigs.release
   if (!text.includes('signingConfig signingConfigs.release')) {
     text = text.replace(
       /(buildTypes\s*\{\s*release\s*\{)/,
@@ -34,7 +35,7 @@ if (enableReleaseSigning) {
     );
   }
 
-  // 2. Phir signingConfigs block ko buildTypes { ke upar add karein
+  // 2. Insert signingConfigs block above buildTypes
   const signingBlock = [
     '    def ksPropsFile = rootProject.file("keystore.properties")',
     '    def ksProps = new Properties()',
