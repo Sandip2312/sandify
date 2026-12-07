@@ -7143,22 +7143,133 @@
       syncNativeBackAvailability();
     }
 
+    let activeSpeechUtterance = null;
+    let aiVoiceSpeaking = false;
+
+    function stopAiMoodSpeech() {
+      aiVoiceSpeaking = false;
+      activeSpeechUtterance = null;
+      if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.stopNativeSpeech === 'function') {
+        try { window.SandifyAndroid.stopNativeSpeech(); } catch { /* ignore */ }
+      }
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+      }
+      if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\uD83D\uDD0A Voice Intro';
+    }
+
     function closeAiMoodModal() {
       aiMoodVoiceTarget = false;
-      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
+      stopAiMoodSpeech();
       if ($('aiMoodModal')) $('aiMoodModal').classList.add('hidden');
       syncNativeBackAvailability();
     }
 
+    function pickBestBrowserVoice(synth) {
+      const voices = (synth && typeof synth.getVoices === 'function') ? synth.getVoices() : [];
+      if (!voices || !voices.length) return null;
+      return (
+        voices.find((v) => /hi[-_]?in/i.test(v.lang)) ||
+        voices.find((v) => /en[-_]?in/i.test(v.lang)) ||
+        voices.find((v) => /^en[-_](gb|us)/i.test(v.lang)) ||
+        voices.find((v) => v.default) ||
+        voices[0]
+      );
+    }
+
     function speakAiMoodIntro(text) {
-      if (!text || !('speechSynthesis' in window)) return;
+      const cleanTxt = Sec.cleanUserInputText(String(text || ''), 280);
+      if (!cleanTxt) return;
+
+      // Toggle stop if already speaking
+      if (aiVoiceSpeaking) {
+        stopAiMoodSpeech();
+        return;
+      }
+
+      // 1. Native Android TextToSpeech (100% loud & reliable inside Sandify v6.7.0+ APK!)
+      if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.speakNativeText === 'function') {
+        aiVoiceSpeaking = true;
+        if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\u23F9 Stop Voice';
+        try {
+          window.SandifyAndroid.speakNativeText(cleanTxt, 'hi-IN');
+        } catch { /* ignore */ }
+        setTimeout(() => {
+          aiVoiceSpeaking = false;
+          if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\uD83D\uDD0A Voice Intro';
+        }, Math.min(12000, Math.max(3500, cleanTxt.length * 65)));
+        return;
+      }
+
+      // 2. Web / Desktop Chrome & Edge SpeechSynthesis (fixes cancel()+speak() race, missing hi-IN voice, & Chromium GC bug!)
+      if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') {
+        showToast('Voice playback is not supported in this browser.');
+        return;
+      }
+
+      const synth = window.speechSynthesis;
+      const runSpeak = () => {
+        try {
+          const voice = pickBestBrowserVoice(synth);
+          const u = new SpeechSynthesisUtterance(cleanTxt);
+          activeSpeechUtterance = u; // Prevent Chromium garbage collection mid-speech
+          if (voice) {
+            u.voice = voice;
+            u.lang = voice.lang || 'en-IN';
+          } else {
+            u.lang = 'en-IN';
+          }
+          u.volume = 1.0;
+          u.rate = 0.98;
+          u.pitch = 1.0;
+
+          u.onstart = () => {
+            aiVoiceSpeaking = true;
+            if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\u23F9 Stop Voice';
+          };
+          u.onend = () => {
+            aiVoiceSpeaking = false;
+            activeSpeechUtterance = null;
+            if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\uD83D\uDD0A Voice Intro';
+          };
+          u.onerror = () => {
+            aiVoiceSpeaking = false;
+            activeSpeechUtterance = null;
+            if ($('btnAiMoodSpeak')) $('btnAiMoodSpeak').textContent = '\uD83D\uDD0A Voice Intro';
+          };
+
+          if (synth.paused) synth.resume();
+          synth.speak(u);
+        } catch {
+          aiVoiceSpeaking = false;
+          showToast('Could not play browser voice.');
+        }
+      };
+
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'hi-IN';
-        u.rate = 1.02;
-        window.speechSynthesis.speak(u);
-      } catch { /* ignore */ }
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+          setTimeout(runSpeak, 90);
+        } else {
+          // Wait briefly if Chromium hasn't loaded voices list yet
+          const vList = synth.getVoices ? synth.getVoices() : [];
+          if (!vList.length && 'onvoiceschanged' in synth) {
+            let fired = false;
+            const once = () => {
+              if (fired) return;
+              fired = true;
+              synth.onvoiceschanged = null;
+              runSpeak();
+            };
+            synth.onvoiceschanged = once;
+            setTimeout(once, 250);
+          } else {
+            runSpeak();
+          }
+        }
+      } catch {
+        runSpeak();
+      }
     }
 
     async function requestAiMoodMix(customText = '') {
@@ -7261,7 +7372,9 @@
     }
     if ($('btnAiMoodSpeak')) {
       $('btnAiMoodSpeak').addEventListener('click', () => {
-        if (pendingAiMoodResult && pendingAiMoodResult.voiceIntro) speakAiMoodIntro(pendingAiMoodResult.voiceIntro);
+        if (!pendingAiMoodResult) return;
+        const msgToSpeak = pendingAiMoodResult.confirmationMessage || pendingAiMoodResult.voiceIntro || '';
+        if (msgToSpeak) speakAiMoodIntro(msgToSpeak);
       });
     }
     if ($('btnAiMoodStartPlay')) {
