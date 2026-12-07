@@ -1018,9 +1018,9 @@
 
           <form id="googleCompleteForm" class="stack hidden" autocomplete="off">
             <div class="verified-badge" id="googleVerifiedBadge">Verified Gmail fetched!</div>
-            <input type="text" id="gNameInput" class="sp-input" maxlength="80" placeholder="Your Full Name" required />
+            <input type="text" id="gNameInput" class="sp-input" maxlength="80" placeholder="Full Name" required />
             <input type="email" id="gEmailInput" class="sp-input" readonly required />
-            <input type="tel" id="gMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number (e.g. 9876543210)" required />
+            <input type="tel" id="gMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
             <label class="checkbox-row">
               <input type="checkbox" id="gDpdpConsent" required />
               <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> to save my Name, Mobile &amp; Email.</span>
@@ -1029,7 +1029,7 @@
           </form>
 
           <form id="directSignupForm" class="stack" autocomplete="off">
-            <input type="text" id="sNameInput" class="sp-input" maxlength="80" placeholder="Full Name (e.g. Sandip Rajput)" required />
+            <input type="text" id="sNameInput" class="sp-input" maxlength="80" placeholder="Full Name" required />
             <input type="tel" id="sMobileInput" class="sp-input" maxlength="10" inputmode="numeric" placeholder="10-digit Mobile Number" required />
             <input type="email" id="sEmailInput" class="sp-input" maxlength="160" placeholder="Your Email ID (Gmail)" required />
             <input type="password" id="sPasswordInput" class="sp-input" minlength="6" maxlength="64" placeholder="Create Password / PIN (min 6 characters)" required />
@@ -1037,7 +1037,15 @@
               <input type="checkbox" id="sDpdpConsent" required />
               <span>I agree to the <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy (DPDP Act)</a> for Lifetime Free Sandify access.</span>
             </label>
-            <button type="submit" class="btn btn-primary" id="btnDirectSignup">Create Lifetime Free ID</button>
+            <button type="submit" class="btn btn-primary" id="btnDirectSignup">Send Email OTP &amp; Verify</button>
+          </form>
+
+          <form id="signupOtpForm" class="stack hidden" autocomplete="off">
+            <div class="verified-badge" id="signupOtpBadge">6-digit verification OTP sent to your email.</div>
+            <input type="text" id="sOtpInput" class="sp-input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
+            <button type="submit" class="btn btn-primary" id="btnVerifySignupOtp">Verify OTP &amp; Create Free ID</button>
+            <button type="button" class="btn btn-secondary" id="btnResendSignupOtp">Resend OTP</button>
+            <button type="button" class="btn btn-secondary" id="btnBackSignupForm">Change Email / Edit Details</button>
           </form>
         </div>
 
@@ -1047,6 +1055,21 @@
             <input type="text" id="lIdentifierInput" class="sp-input" maxlength="160" placeholder="Registered Mobile Number or Email" required />
             <input type="password" id="lPasswordInput" class="sp-input" minlength="6" maxlength="64" placeholder="Your Password / PIN" required />
             <button type="submit" class="btn btn-primary" id="btnDirectLogin">Login &amp; Unlock Lifetime Free</button>
+            <button type="button" class="btn btn-secondary" id="btnSwitchLoginOtp">Or Login with Email OTP</button>
+          </form>
+
+          <form id="emailOtpLoginForm" class="stack hidden" autocomplete="off">
+            <input type="email" id="lOtpEmailInput" class="sp-input" maxlength="160" placeholder="Registered Email ID (Gmail)" required />
+            <button type="submit" class="btn btn-primary" id="btnSendLoginOtp">Send 6-Digit Login OTP</button>
+            <button type="button" class="btn btn-secondary" id="btnBackPasswordLogin">Back to Password Login</button>
+          </form>
+
+          <form id="emailOtpVerifyForm" class="stack hidden" autocomplete="off">
+            <div class="verified-badge" id="loginOtpBadge">6-digit login OTP sent to your email.</div>
+            <input type="text" id="lOtpCodeInput" class="sp-input" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit Email OTP" required />
+            <button type="submit" class="btn btn-primary" id="btnVerifyLoginOtp">Verify OTP &amp; Unlock Lifetime Free</button>
+            <button type="button" class="btn btn-secondary" id="btnResendLoginOtp">Resend OTP</button>
+            <button type="button" class="btn btn-secondary" id="btnBackLoginOtpEmail">Change Email</button>
           </form>
         </div>
       </div>

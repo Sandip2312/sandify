@@ -1855,12 +1855,38 @@
     el.className = type ? `status-msg ${type}` : 'status-msg';
   }
 
+  let pendingSignupChallengeId = '';
+  let pendingSignupPayload = null;
+  let pendingLoginChallengeId = '';
+  let pendingLoginEmail = '';
+
+  function resetSignupOtpUi() {
+    pendingSignupChallengeId = '';
+    pendingSignupPayload = null;
+    $('signupOtpForm').classList.add('hidden');
+    $('directSignupForm').classList.remove('hidden');
+    if (!inAndroidApk && $('googleCompleteForm').classList.contains('hidden')) {
+      $('googleStepBox').classList.remove('hidden');
+    }
+    $('sOtpInput').value = '';
+  }
+
+  function resetLoginOtpUi(mode = 'password') {
+    if (mode !== 'verify') pendingLoginChallengeId = '';
+    $('directLoginForm').classList.toggle('hidden', mode !== 'password');
+    $('emailOtpLoginForm').classList.toggle('hidden', mode !== 'email');
+    $('emailOtpVerifyForm').classList.toggle('hidden', mode !== 'verify');
+    if (mode !== 'verify') $('lOtpCodeInput').value = '';
+  }
+
   function switchAuthTab(tabName) {
     const isLogin = tabName === 'login';
     $('tabSignupBtn').classList.toggle('active', !isLogin);
     $('tabLoginBtn').classList.toggle('active', isLogin);
     $('authTabSignup').classList.toggle('hidden', isLogin);
     $('authTabLogin').classList.toggle('hidden', !isLogin);
+    resetSignupOtpUi();
+    resetLoginOtpUi('password');
     setAuthStatus('');
   }
 
@@ -1886,7 +1912,40 @@
     if (!inAndroidApk) initGoogleSignInButton();
   }
 
-  function closeAuthModal() { $('authModal').classList.add('hidden'); }
+  function closeAuthModal() {
+    resetSignupOtpUi();
+    resetLoginOtpUi('password');
+    $('authModal').classList.add('hidden');
+  }
+
+  async function sendSignupOtpRequest(payload) {
+    $('btnDirectSignup').disabled = true;
+    $('btnResendSignupOtp').disabled = true;
+    setAuthStatus('Sending 6-digit verification OTP to your email...');
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/request-signup-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.challengeId) throw new Error(data.error || 'Could not send OTP.');
+      pendingSignupChallengeId = data.challengeId;
+      pendingSignupPayload = payload;
+      $('googleStepBox').classList.add('hidden');
+      $('directSignupForm').classList.add('hidden');
+      $('signupOtpForm').classList.remove('hidden');
+      $('signupOtpBadge').textContent = `6-digit OTP sent to ${data.email} (valid 10 min)`;
+      $('sOtpInput').value = '';
+      $('sOtpInput').focus();
+      setAuthStatus('Check your Email inbox (or Spam folder) and enter the 6-digit OTP.', 'success');
+    } catch (err) {
+      setAuthStatus(err.message || 'Could not send verification OTP.', 'error');
+    } finally {
+      $('btnDirectSignup').disabled = false;
+      $('btnResendSignupOtp').disabled = false;
+    }
+  }
 
   async function handleDirectSignup(e) {
     e.preventDefault();
@@ -1902,27 +1961,121 @@
     if (!$('sDpdpConsent').checked) { setAuthStatus('Please accept the Privacy Policy to continue.', 'error'); return; }
 
     await Sec.locks.run('direct-signup', async () => {
-      $('btnDirectSignup').disabled = true;
-      setAuthStatus('Creating your Lifetime Free Sandify ID...');
+      await sendSignupOtpRequest({ name, mobile, email, password, dpdpConsent: true, deviceId, deviceType });
+    });
+  }
+
+  async function handleVerifySignupOtp(e) {
+    e.preventDefault();
+    const otp = Sec.cleanUserInputText($('sOtpInput').value, 6).replace(/\D/g, '');
+    if (!pendingSignupChallengeId || !/^[0-9]{6}$/.test(otp)) {
+      setAuthStatus('Please enter the 6-digit OTP sent to your email.', 'error');
+      return;
+    }
+    await Sec.locks.run('verify-signup-otp', async () => {
+      $('btnVerifySignupOtp').disabled = true;
+      setAuthStatus('Verifying Email OTP...');
       try {
-        const res = await fetch(`${API_BASE}/api/auth/register`, {
+        const res = await fetch(`${API_BASE}/api/auth/verify-signup-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, mobile, email, password, dpdpConsent: true, deviceId, deviceType })
+          body: JSON.stringify({ challengeId: pendingSignupChallengeId, otp })
         });
         const data = await res.json();
-        if (!res.ok || !data.userToken) throw new Error(data.error || 'Signup failed.');
+        if (!res.ok || !data.userToken) throw new Error(data.error || 'OTP verification failed.');
         completeLocalUnlock(data.user, data.userToken);
         if (Number.isFinite(Number(data.totalUsers))) $('liveUsersCount').textContent = Math.floor(Number(data.totalUsers)).toLocaleString('en-IN');
         $('sPasswordInput').value = '';
-        setAuthStatus('Account created! Lifetime Free access unlocked.', 'success');
-        showToast('Welcome! Sandify Lifetime Free & Spotify Import Unlocked!');
+        resetSignupOtpUi();
+        setAuthStatus('Email Verified! Lifetime Free access unlocked.', 'success');
+        showToast('Email Verified — Sandify Lifetime Free & Spotify Import Unlocked!');
         setTimeout(closeAuthModal, 800);
       } catch (err) {
-        setAuthStatus(err.message || 'Signup error.', 'error');
+        setAuthStatus(err.message || 'OTP verification failed.', 'error');
       } finally {
-        $('btnDirectSignup').disabled = false;
+        $('btnVerifySignupOtp').disabled = false;
       }
+    });
+  }
+
+  async function handleResendSignupOtp() {
+    if (!pendingSignupPayload) { resetSignupOtpUi(); return; }
+    await Sec.locks.run('resend-signup-otp', async () => {
+      await sendSignupOtpRequest(pendingSignupPayload);
+    });
+  }
+
+  async function sendLoginOtpRequest(email) {
+    $('btnSendLoginOtp').disabled = true;
+    $('btnResendLoginOtp').disabled = true;
+    setAuthStatus('Sending 6-digit login OTP to your email...');
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/request-login-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, deviceId, deviceType })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.challengeId) throw new Error(data.error || 'Could not send login OTP.');
+      pendingLoginChallengeId = data.challengeId;
+      pendingLoginEmail = data.email;
+      resetLoginOtpUi('verify');
+      $('loginOtpBadge').textContent = `6-digit login OTP sent to ${data.email} (valid 10 min)`;
+      $('lOtpCodeInput').value = '';
+      $('lOtpCodeInput').focus();
+      setAuthStatus('Check your Email inbox (or Spam folder) and enter the 6-digit OTP.', 'success');
+    } catch (err) {
+      setAuthStatus(err.message || 'Could not send login OTP.', 'error');
+    } finally {
+      $('btnSendLoginOtp').disabled = false;
+      $('btnResendLoginOtp').disabled = false;
+    }
+  }
+
+  async function handleRequestLoginOtp(e) {
+    e.preventDefault();
+    const email = Sec.isValidEmail($('lOtpEmailInput').value);
+    if (!email) { setAuthStatus('Please enter a valid registered email address.', 'error'); return; }
+    await Sec.locks.run('request-login-otp', async () => {
+      await sendLoginOtpRequest(email);
+    });
+  }
+
+  async function handleVerifyLoginOtp(e) {
+    e.preventDefault();
+    const otp = Sec.cleanUserInputText($('lOtpCodeInput').value, 6).replace(/\D/g, '');
+    if (!pendingLoginChallengeId || !/^[0-9]{6}$/.test(otp)) {
+      setAuthStatus('Please enter the 6-digit OTP sent to your email.', 'error');
+      return;
+    }
+    await Sec.locks.run('verify-login-otp', async () => {
+      $('btnVerifyLoginOtp').disabled = true;
+      setAuthStatus('Verifying Login OTP...');
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/verify-login-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId: pendingLoginChallengeId, otp })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.userToken) throw new Error(data.error || 'OTP login failed.');
+        completeLocalUnlock(data.user, data.userToken);
+        resetLoginOtpUi('password');
+        setAuthStatus('Login Successful! Lifetime Free Active.', 'success');
+        showToast(`Welcome back, ${data.user.name}!`);
+        setTimeout(closeAuthModal, 700);
+      } catch (err) {
+        setAuthStatus(err.message || 'OTP login failed.', 'error');
+      } finally {
+        $('btnVerifyLoginOtp').disabled = false;
+      }
+    });
+  }
+
+  async function handleResendLoginOtp() {
+    if (!pendingLoginEmail) { resetLoginOtpUi('email'); return; }
+    await Sec.locks.run('resend-login-otp', async () => {
+      await sendLoginOtpRequest(pendingLoginEmail);
     });
   }
 
@@ -6773,7 +6926,16 @@
 
     document.querySelectorAll('[data-authtab]').forEach((btn) => btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab)));
     $('directSignupForm').addEventListener('submit', handleDirectSignup);
+    $('signupOtpForm').addEventListener('submit', handleVerifySignupOtp);
+    $('btnResendSignupOtp').addEventListener('click', handleResendSignupOtp);
+    $('btnBackSignupForm').addEventListener('click', () => { resetSignupOtpUi(); setAuthStatus(''); });
     $('directLoginForm').addEventListener('submit', handleDirectLogin);
+    $('btnSwitchLoginOtp').addEventListener('click', () => { resetLoginOtpUi('email'); setAuthStatus(''); $('lOtpEmailInput').focus(); });
+    $('btnBackPasswordLogin').addEventListener('click', () => { resetLoginOtpUi('password'); setAuthStatus(''); });
+    $('emailOtpLoginForm').addEventListener('submit', handleRequestLoginOtp);
+    $('emailOtpVerifyForm').addEventListener('submit', handleVerifyLoginOtp);
+    $('btnResendLoginOtp').addEventListener('click', handleResendLoginOtp);
+    $('btnBackLoginOtpEmail').addEventListener('click', () => { resetLoginOtpUi('email'); setAuthStatus(''); });
     $('googleCompleteForm').addEventListener('submit', handleGoogleCompleteSubmit);
     $('btnLogoutAccount').addEventListener('click', logoutCurrentAccount);
     $('btnDeleteAccountModal').addEventListener('click', deleteMyAccount);
