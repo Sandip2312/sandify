@@ -453,7 +453,7 @@
     history: [],
     playedTrackIds: [],
     playedTrackTitles: [],
-    sessionState: { mood: '', language: '', artist: '' },
+    sessionState: { mood: '', language: '', artist: '', excludeKeywords: [] },
     lastAiReply: '',
     lastAiReplyLang: 'hi-IN',
     lastSubmittedText: '',
@@ -843,7 +843,7 @@
       this.history = [];
       this.playedTrackIds = [];
       this.playedTrackTitles = [];
-      this.sessionState = { mood: '', language: '', artist: '' };
+      this.sessionState = { mood: '', language: '', artist: '', excludeKeywords: [] };
       this.setCompactActiveChatMode(false);
       if ($('aiChatStream')) $('aiChatStream').textContent = '';
       this.close();
@@ -1014,6 +1014,7 @@
               id: np.track.id || '',
               title: np.track.title || '',
               artist: np.track.artist || '',
+              language: np.track.language || '',
               isPlaying: Boolean(np.isPlaying)
             } : null,
             preferredLang: this.preferredLang,
@@ -1030,9 +1031,12 @@
         this.history.push({ role: 'user', content: text });
         if (data.sessionState && typeof data.sessionState === 'object') {
           this.sessionState = {
-            mood: data.sessionState.mood || this.sessionState.mood || '',
-            language: data.sessionState.language || this.sessionState.language || '',
-            artist: data.sessionState.artist || this.sessionState.artist || ''
+            mood: typeof data.sessionState.mood === 'string' ? data.sessionState.mood : (this.sessionState.mood || ''),
+            language: typeof data.sessionState.language === 'string' ? data.sessionState.language : (this.sessionState.language || ''),
+            artist: typeof data.sessionState.artist === 'string' ? data.sessionState.artist : (this.sessionState.artist || ''),
+            excludeKeywords: Array.isArray(data.sessionState.excludeKeywords)
+              ? data.sessionState.excludeKeywords.slice(-10)
+              : (this.sessionState.excludeKeywords || [])
           };
         }
 
