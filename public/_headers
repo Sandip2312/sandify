@@ -74,3 +74,6 @@
 
 /player-controller.js
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/ai-assistant.js
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0

@@ -254,6 +254,10 @@
   window.sandifyOnNativeVoiceResult = (spokenText) => {
     const raw = Sec.cleanUserInputText(String(spokenText || ''), 160);
     if (!raw) return;
+    if (window.SandifyAiAssistant && window.SandifyAiAssistant.isOpen) {
+      window.SandifyAiAssistant.handleUserUtterance(raw, true);
+      return;
+    }
     if (aiMoodVoiceTarget || ($('aiMoodModal') && !$('aiMoodModal').classList.contains('hidden'))) {
       aiMoodVoiceTarget = false;
       if ($('aiMoodTextInput')) $('aiMoodTextInput').value = raw;
@@ -2151,6 +2155,7 @@
     $('sheetQueueLabel').textContent = playingContextName;
     applyNowPlayingTheme(track);
     loadAboutArtistCard(track);
+    try { window.dispatchEvent(new CustomEvent('sandify:nowplaying')); } catch { /* ignore */ }
   }
 
   async function playFromQueue(tracks, index, isPlaylistMode, contextTitle = '', autoOpenSheet = false, sourcePlaylistId = '', fromAutoAdvance = false, startAtSec = 0) {
@@ -2564,6 +2569,7 @@
       $('btnSheetRepeat').textContent = repeatMode === 'one' ? '\u21BB Repeat: ONE' : repeatMode === 'all' ? '\u21BB Repeat: ALL' : '\u21BB Repeat: OFF';
       $('btnSheetRepeat').classList.toggle('active', repeatMode !== 'off');
     }
+    try { window.dispatchEvent(new CustomEvent('sandify:nowplaying')); } catch { /* ignore */ }
   }
 
   function resolveAbsoluteArtworkUrl(rawCover) {
@@ -2647,7 +2653,7 @@
       const hasOverlay = Boolean(
         ($('trackMenuSheet') && !$('trackMenuSheet').classList.contains('hidden')) ||
         ($('nowPlayingSheet') && !$('nowPlayingSheet').classList.contains('hidden')) ||
-        ['aiMoodModal', 'voiceSearchModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
+        ['sandifyAiOverlay', 'aiMoodModal', 'voiceSearchModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'].some((id) => $(id) && !$(id).classList.contains('hidden'))
       );
       try { window.SandifyAndroid.setCanGoBack(hasOverlay || navStack.length > 1); } catch { /* ignore */ }
     }
@@ -5246,6 +5252,16 @@
       }
       return 'CONSUMED';
     }
+    if ($('sandifyAiOverlay') && !$('sandifyAiOverlay').classList.contains('hidden')) {
+      lastHomeBackTapMs = 0;
+      if (window.SandifyAiAssistant && typeof window.SandifyAiAssistant.close === 'function') {
+        window.SandifyAiAssistant.close();
+      } else {
+        $('sandifyAiOverlay').classList.add('hidden');
+      }
+      syncNativeBackAvailability();
+      return 'CONSUMED';
+    }
     const modals = ['aiMoodModal', 'voiceSearchModal', 'dailyNotifModal', 'apkReleaseModal', 'addToPlModal', 'sleepTimerModal', 'creditsModal', 'codeModal', 'boostModal', 'addSongModal', 'queueModal', 'createPlModal', 'authModal'];
     for (const id of modals) {
       if ($(id) && !$(id).classList.contains('hidden')) {
@@ -5346,6 +5362,7 @@
   }
 
   window.sandifyHandleBack = () => handleSmartBackPress(false);
+  window.sandifySyncBackBridge = () => syncNativeBackAvailability();
 
   // Phase 6 Native Android Hook: Pause automatically when headphones / Bluetooth disconnect
   window.sandifyOnAudioBecomingNoisy = () => {
@@ -7339,8 +7356,15 @@
       }
     }
 
-    if ($('btnTopAiMood')) $('btnTopAiMood').addEventListener('click', () => openAiMoodModal(false));
-    if ($('btnHeroAiMood')) $('btnHeroAiMood').addEventListener('click', () => openAiMoodModal(false));
+    const openAlexaAssistant = () => {
+      if (window.SandifyAiAssistant && typeof window.SandifyAiAssistant.open === 'function') {
+        window.SandifyAiAssistant.open(true);
+      } else {
+        openAiMoodModal(false);
+      }
+    };
+    if ($('btnTopAiMood')) $('btnTopAiMood').addEventListener('click', openAlexaAssistant);
+    if ($('btnHeroAiMood')) $('btnHeroAiMood').addEventListener('click', openAlexaAssistant);
     if ($('btnCloseAiMood')) $('btnCloseAiMood').addEventListener('click', closeAiMoodModal);
     if ($('btnAiMoodReset')) $('btnAiMoodReset').addEventListener('click', resetAiMoodToAskStep);
     if ($('btnAiMoodAskGo')) $('btnAiMoodAskGo').addEventListener('click', () => requestAiMoodMix());
@@ -7538,6 +7562,116 @@
     // Smoothly dismiss Web Splash once initial shell & last-played state are hydrated (never artificial 3-5s delay!)
     setTimeout(() => dismissWebSplash(false), 380);
     setTimeout(() => dismissWebSplash(true), 1800);
+
+    // =========================================================================
+    // PHASE 15 (v6.8.0): SANDIFY PLAYER BRIDGE FOR ALEXA-STYLE AI ASSISTANT
+    // Connects Sandify AI directly to the existing Smart Audio Engine & Media3
+    // =========================================================================
+    let preDuckVolumePct = null;
+    window.SandifyPlayerBridge = Object.freeze({
+      getUserFirstName: () => {
+        const m = getMember();
+        return (m && m.name) ? Sec.cleanUserInputText(String(m.name).split(' ')[0], 24) : '';
+      },
+      getNowPlaying: () => {
+        const paused = activeYtEmbedPlaying ? userPausedAudio : (activeNativeMedia3 ? !nativeMedia3Playing : audio.paused);
+        return {
+          track: currentTrack ? { ...currentTrack } : null,
+          isPlaying: Boolean(currentTrack && !paused),
+          isLiked: Boolean(currentTrack && isLiked(currentTrack.id)),
+          volumePct: boostVolumePct
+        };
+      },
+      playTracks: (rawTracks, title, moodMeta) => {
+        const cleanList = Array.isArray(rawTracks) ? rawTracks.map(sanitizeTrack).filter((t) => t && t.id) : [];
+        if (!cleanList.length) return false;
+        if (moodMeta && (moodMeta.mood || moodMeta.lang)) {
+          activeAiMoodLock = {
+            mood: moodMeta.mood || '',
+            lang: moodMeta.lang || '',
+            label: title || 'Sandify AI Mix'
+          };
+          if (moodMeta.lang && moodMeta.lang !== 'hindi') boostLanguageTaste(moodMeta.lang, 2);
+        }
+        playFromQueue(cleanList, 0, false, `AI Mood DJ • ${title || 'Sandify AI'}`, false);
+        return true;
+      },
+      pause: () => {
+        if (activeYtEmbedPlaying) { userPausedAudio = true; sendYtIframeCommand('pauseVideo'); updatePlayerButtons(); return; }
+        if (activeNativeMedia3 && window.SandifyAndroid) { userPausedAudio = true; nativeMedia3Playing = false; window.SandifyAndroid.pauseNative(); updatePlayerButtons(); return; }
+        if (audio && !audio.paused) { userPausedAudio = true; audio.pause(); updatePlayerButtons(); }
+      },
+      resume: () => {
+        if (!checkGuestCanPlay(true)) return;
+        if (activeYtEmbedPlaying) { userPausedAudio = false; sendYtIframeCommand('playVideo'); updatePlayerButtons(); return; }
+        if (activeNativeMedia3 && window.SandifyAndroid) { userPausedAudio = false; nativeMedia3Playing = true; window.SandifyAndroid.resumeNative(); updatePlayerButtons(); return; }
+        if (restoredTrackPendingLoad && currentTrack) {
+          playFromQueue(currentQueue, currentIndex, isQueuePlaylistMode, playingContextName, false, playingPlaylistId, false, pendingRestoreSeekSec);
+          return;
+        }
+        if (audio && audio.src) { userPausedAudio = false; audio.play().catch(() => {}); updatePlayerButtons(); }
+        else if (homeFeed.popularAlbums && homeFeed.popularAlbums.length) {
+          playFromQueue(homeFeed.popularAlbums, 0, false, 'Sandify AI Trending', false);
+        }
+      },
+      togglePlay: () => togglePlay(),
+      stop: () => {
+        userPausedAudio = true;
+        closeYouTubeAudioDock();
+        stopNativeMedia3IfActive();
+        if (audio) { audio.pause(); audio.currentTime = 0; }
+        updatePlayerButtons();
+      },
+      next: () => playStep(1, false),
+      previous: () => playStep(-1, false),
+      volumeUp: () => {
+        const next = Math.min(300, (Number(boostVolumePct) || 100) + 25);
+        setBoostVolume(next, true);
+        showToast(`Volume: ${next}%`);
+      },
+      volumeDown: () => {
+        const next = Math.max(15, (Number(boostVolumePct) || 100) - 25);
+        setBoostVolume(next, true);
+        showToast(`Volume: ${next}%`);
+      },
+      toggleMute: () => {
+        const eng = getEngine();
+        if (eng) setBoostVolume(eng.toggleMute(), false);
+      },
+      duckForVoice: (shouldDuck) => {
+        if (shouldDuck) {
+          if (preDuckVolumePct === null) preDuckVolumePct = boostVolumePct;
+          const ducked = Math.min(preDuckVolumePct, 22);
+          setBoostVolume(ducked, false);
+        } else if (preDuckVolumePct !== null) {
+          const restore = preDuckVolumePct;
+          preDuckVolumePct = null;
+          setBoostVolume(restore, false);
+        }
+      },
+      toggleLikeCurrent: () => {
+        if (currentTrack) {
+          toggleLike(currentTrack);
+          showToast(isLiked(currentTrack.id) ? `Liked "${currentTrack.title}"` : `Removed "${currentTrack.title}" from Liked Songs`);
+        }
+      },
+      addCurrentToPlaylist: () => {
+        if (!currentTrack) { showToast('Play a song first to add it to a playlist.'); return; }
+        openAddToPlaylistPicker(currentTrack);
+      },
+      playSimilar: async () => {
+        if (!currentTrack) {
+          if (homeFeed.popularAlbums && homeFeed.popularAlbums.length) {
+            playFromQueue(homeFeed.popularAlbums, 0, false, 'Sandify AI Radio', false);
+          }
+          return;
+        }
+        await refillTasteBasedAutoQueue(currentTrack);
+        if (currentIndex + 1 < currentQueue.length) {
+          playFromQueue(currentQueue, currentIndex + 1, false, 'Related Songs', false);
+        }
+      }
+    });
 
     if (window.SandifyAndroid && typeof window.SandifyAndroid.notifyAppReady === 'function') {
       try { window.SandifyAndroid.notifyAppReady(); } catch { /* ignore */ }

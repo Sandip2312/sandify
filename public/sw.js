@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'sandify-shell-v6-7-0';
+const CACHE_NAME = 'sandify-shell-v6-8-0';
 const STATIC_ASSET_PREFIXES = ['/icons/', '/assets/'];
 const PUBLIC_SHELL_ASSETS = [
   '/',
@@ -10,6 +10,7 @@ const PUBLIC_SHELL_ASSETS = [
   '/offline-db.js',
   '/player-controller.js',
   '/app.js',
+  '/ai-assistant.js',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
