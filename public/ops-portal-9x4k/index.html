@@ -30,11 +30,11 @@
 
       <form id="step1Form" class="stack" autocomplete="off">
         <div class="field">
-          <label for="adminEmail">Admin Email (blank for Root Super Admin, or role account email)</label>
-          <input type="email" id="adminEmail" class="input" maxlength="160" placeholder="Optional for Root Super Admin — required for team roles" />
+          <label for="adminEmail">Admin Email *</label>
+          <input type="email" id="adminEmail" class="input" maxlength="160" placeholder="Enter your registered admin email" required />
         </div>
         <div class="field">
-          <label for="adminPassword">Admin Passphrase</label>
+          <label for="adminPassword">Admin Passphrase *</label>
           <input type="password" id="adminPassword" class="input" placeholder="Enter your admin passphrase" required />
         </div>
         <button type="submit" class="btn btn-primary" id="btnRequestOtp">Verify &amp; Send 6-Digit Email OTP</button>

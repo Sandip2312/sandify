@@ -503,7 +503,18 @@
     e.preventDefault();
     const email = Sec.isValidEmail($('adminEmail').value);
     const pass = $('adminPassword').value;
-    if (!pass) return;
+    if (!email) {
+      $('authStatus').className = 'status-inline error';
+      $('authStatus').textContent = 'Please enter a valid registered Admin Email.';
+      $('adminEmail').focus();
+      return;
+    }
+    if (!pass) {
+      $('authStatus').className = 'status-inline error';
+      $('authStatus').textContent = 'Please enter your Admin Passphrase.';
+      $('adminPassword').focus();
+      return;
+    }
     await Sec.locks.run('admin-step1', async () => {
       $('btnRequestOtp').disabled = true;
       $('authStatus').textContent = 'Verifying credentials...';
