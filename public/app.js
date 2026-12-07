@@ -427,28 +427,92 @@
   const searchLruCache = new Map(); // Phase 7: Client-side 5-min LRU cache (30 queries)
   let activeSearchAbortCtrl = null;
   let runtimeErrorReportCount = 0;
+  const reportedErrorKeys = new Set();
 
-  function reportFrontendError(code, message) {
-    if (runtimeErrorReportCount >= 3 || !navigator.onLine) return;
-    const cleanMsg = Sec.cleanUserInputText(message || '', 200);
-    if (!cleanMsg) return;
+  function sanitizeCrashStack(rawStack) {
+    const lines = String(rawStack || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .map((l) => l
+        .replace(/https?:\/\/[^\s/)]+/gi, '')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+        .replace(/\b(eyJ[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{16,})\b/g, '[redacted]')
+      );
+    return Sec.cleanUserInputText(lines.join(' | '), 420);
+  }
+
+  function extractCleanFileName(rawUrl) {
+    try {
+      if (!rawUrl) return '';
+      const u = new URL(rawUrl, window.location.origin);
+      return Sec.cleanUserInputText((u.pathname || '').replace(/^\/+/, ''), 80);
+    } catch {
+      return Sec.cleanUserInputText(String(rawUrl || '').split('/').pop() || '', 80);
+    }
+  }
+
+  function reportFrontendError(code, message, meta = {}) {
+    if (runtimeErrorReportCount >= 4 || !navigator.onLine) return;
+    const cleanMsg = Sec.cleanUserInputText(message || '', 220);
+    if (!cleanMsg || cleanMsg === 'Script error.' || /ResizeObserver loop/i.test(cleanMsg)) return;
+    const file = extractCleanFileName(meta.file || '');
+    const line = Number(meta.line) > 0 ? Math.floor(Number(meta.line)) : 0;
+    const col = Number(meta.col) > 0 ? Math.floor(Number(meta.col)) : 0;
+    const dedupeKey = `${code}|${file}|${line}|${cleanMsg.slice(0, 80)}`;
+    if (reportedErrorKeys.has(dedupeKey)) return;
+    reportedErrorKeys.add(dedupeKey);
     runtimeErrorReportCount += 1;
+    const screenInfo = (window.screen && window.screen.width) ? `${window.screen.width}x${window.screen.height}` : '';
+    const deviceSummary = Sec.cleanUserInputText(
+      [deviceType && deviceType !== 'Detecting...' ? deviceType : (inAndroidApk ? 'Android APK' : 'Web Browser'), screenInfo].filter(Boolean).join(' • '),
+      90
+    );
+    const pagePath = Sec.cleanUserInputText(`${window.location.pathname || '/'}${window.location.hash || ''}`, 90);
     try {
       fetch(`${API_BASE}/api/telemetry/error`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: inAndroidApk ? 'android_apk' : 'web_app', code: String(code || 'js').slice(0, 24), message: cleanMsg }),
+        body: JSON.stringify({
+          source: inAndroidApk ? 'android_apk' : 'web_app',
+          code: String(code || 'js').slice(0, 24),
+          message: cleanMsg,
+          file,
+          line,
+          col,
+          page: pagePath,
+          device: deviceSummary,
+          appVersion: 'v6.9.9',
+          stack: sanitizeCrashStack(meta.stack || '')
+        }),
         keepalive: true
       }).catch(() => {});
     } catch { /* ignore */ }
   }
 
   window.addEventListener('error', (ev) => {
-    if (ev && ev.message) reportFrontendError('js_error', `${ev.message} (${ev.lineno || 0})`);
+    if (ev && ev.message) {
+      reportFrontendError('js_error', ev.message, {
+        file: ev.filename || '',
+        line: ev.lineno || 0,
+        col: ev.colno || 0,
+        stack: (ev.error && ev.error.stack) ? ev.error.stack : ''
+      });
+    }
   });
   window.addEventListener('unhandledrejection', (ev) => {
-    const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : '';
-    if (reason) reportFrontendError('promise_rej', reason);
+    const r = ev && ev.reason;
+    const reason = r ? (r.message || String(r)) : '';
+    if (!reason || /AbortError|The user aborted/i.test(reason)) return;
+    const stack = (r && r.stack) ? String(r.stack) : '';
+    const locMatch = stack.match(/\/([a-zA-Z0-9._-]+\.js):(\d+):(\d+)/);
+    reportFrontendError('promise_rej', reason, {
+      file: locMatch ? locMatch[1] : '',
+      line: locMatch ? Number(locMatch[2]) : 0,
+      col: locMatch ? Number(locMatch[3]) : 0,
+      stack
+    });
   });
 
   // Device Fingerprint & Server-Synced 30-Min Trial State
