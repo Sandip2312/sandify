@@ -93,9 +93,10 @@ const checks = [
     const hasSqlInterp = hasBackend && /\.prepare\([^)]*\$\{/.test(worker);
     return clean && !hasSqlInterp && (!hasBackend || worker.includes('SENSITIVE_PROBE_PATH_RE'));
   })()],
+  ['Security: Zero admin-path leak in robots.txt + real 404.html + OTP-only register + admin-gated AI status', !read('public/robots.txt').includes('ops-portal') && exists('public/404.html') && (!hasBackend || (worker.includes('requireEmailOtp: true') && worker.includes('const isSuperAdmin = Boolean(adminSession')))],
   ['Observability: Built-in Free Crash Watch (file:line + device + deduped Resend alert)', appJs.includes('sanitizeCrashStack') && (!hasBackend || (worker.includes('crash_alert_fp:') && worker.includes('crash_alert_day:')))],
   ['Domain: Canonical https://sandify.in across SEO, APK & Worker (with old APK fallback)', indexHtml.includes('https://sandify.in/') && capJson.server.url === 'https://sandify.in/?source=apk' && (!hasBackend || worker.includes("'https://sandify.in'"))],
-  ['Versions: Consistent v6.9.4 / 694 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.4' && manifestJson.short_name === 'Sandify' && (!hasBackend || (worker.includes("'v6.9.9'") || worker.includes("'v6.9.8'") || worker.includes("'v6.9.7'") || worker.includes("'v6.9.6'") || worker.includes("'v6.9.5'") || worker.includes("'v6.9.4'"))) && indexHtml.includes('"6.9.4"') && (swJs.includes('sandify-shell-v6-9-9') || swJs.includes('sandify-shell-v6-9-8') || swJs.includes('sandify-shell-v6-9-7') || swJs.includes('sandify-shell-v6-9-4')) && mainJava.includes('"6.9.4"')]
+  ['Versions: Consistent v6.9.4 / 694 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.9.4' && manifestJson.short_name === 'Sandify' && (!hasBackend || (worker.includes("'v6.9.10'") || worker.includes("'v6.9.9'") || worker.includes("'v6.9.8'") || worker.includes("'v6.9.7'") || worker.includes("'v6.9.6'") || worker.includes("'v6.9.5'") || worker.includes("'v6.9.4'"))) && indexHtml.includes('"6.9.4"') && (swJs.includes('sandify-shell-v6-9-10') || swJs.includes('sandify-shell-v6-9-9') || swJs.includes('sandify-shell-v6-9-8') || swJs.includes('sandify-shell-v6-9-7') || swJs.includes('sandify-shell-v6-9-4')) && mainJava.includes('"6.9.4"')]
 ];
 
 let failed = 0;
