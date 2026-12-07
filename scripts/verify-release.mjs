@@ -24,6 +24,8 @@ const genHash = readOpt('backend/generate-admin-hash.mjs');
 
 const indexHtml = read('public/index.html');
 const appJs = read('public/app.js');
+const aiJs = read('public/ai-assistant.js');
+const privacyHtml = read('public/privacy.html');
 const playerJs = read('public/player-controller.js');
 const swJs = read('public/sw.js');
 const headersTxt = read('public/_headers');
@@ -40,7 +42,7 @@ const wfYml = read('.github/workflows/build-apk.yml');
 
 const workerRoutes = new Set([...worker.matchAll(/path === '(\/api\/[^']+)'/g)].map((m) => m[1]));
 const extractCalledRoutes = (src) => new Set([...src.matchAll(/\$\{API_BASE\}(\/api\/[a-zA-Z0-9_\-/]+)/g)].map((m) => m[1]));
-const missingAppRoutes = hasBackend ? [...extractCalledRoutes(appJs)].filter((r) => !workerRoutes.has(r)) : [];
+const missingAppRoutes = hasBackend ? [...extractCalledRoutes(appJs), ...extractCalledRoutes(aiJs)].filter((r) => !workerRoutes.has(r)) : [];
 const missingAdminRoutes = hasBackend ? [...extractCalledRoutes(adminJs)].filter((r) => !workerRoutes.has(r)) : [];
 const missingDmcaRoutes = hasBackend ? [...extractCalledRoutes(dmcaJs)].filter((r) => !workerRoutes.has(r)) : [];
 
@@ -49,10 +51,10 @@ const getMissingDomIds = (jsSrc, htmlSrc) => {
   const defined = new Set([...htmlSrc.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
   return [...used].filter((id) => !defined.has(id));
 };
-const missingAppDom = getMissingDomIds(appJs, indexHtml);
+const missingAppDom = [...new Set([...getMissingDomIds(appJs, indexHtml), ...getMissingDomIds(aiJs, indexHtml)])];
 const missingAdminDom = getMissingDomIds(adminJs, adminHtml);
 
-const forbiddenPerms = ['CAMERA', 'RECORD_AUDIO', 'READ_CONTACTS', 'ACCESS_FINE_LOCATION', 'READ_SMS', 'WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE'];
+const forbiddenPerms = ['CAMERA', 'READ_CONTACTS', 'ACCESS_FINE_LOCATION', 'READ_SMS', 'WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE'];
 const prohibitedEndpoints = ['/api/yt-audio', '/api/yt-audio-info', '/api/yt-proxy'];
 
 const checks = [
@@ -66,13 +68,14 @@ const checks = [
   ['Security: PBKDF2-100k + dual-key lockout + UA session binding', !hasBackend || (worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash'))],
   ['Security: Zero raw request.json() + global try/catch + /api/health', !hasBackend || (!worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500"))],
   ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
-  ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
+  ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !aiJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
   ['Performance: KV caches + immutable asset headers + SW Cache-First + LRU/AbortController', (!hasBackend || (worker.includes('srch_v670_') && worker.includes('movie_ost_v64_'))) && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', missingAppDom.length === 0 && missingAdminDom.length === 0],
-  ['Versions: Consistent v6.7.0 / 670 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.7.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.7.0'")) && indexHtml.includes('"6.7.0"') && swJs.includes('sandify-shell-v6-7-0') && mainJava.includes('"6.7.0"')]
+  ['AI Voice Assistant: Alexa-style 5-state overlay + SpeechRecognizer + Privacy disclosure', indexHtml.includes('id="sandifyAiOverlay"') && aiJs.includes('/api/ai-assistant/chat') && mainJava.includes('SpeechRecognizer') && manifestXml.includes('RECORD_AUDIO') && privacyHtml.includes('Microphone Privacy')],
+  ['Versions: Consistent v6.8.0 / 680 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.8.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.8.0'")) && indexHtml.includes('"6.8.0"') && swJs.includes('sandify-shell-v6-8-0') && mainJava.includes('"6.8.0"')]
 ];
 
 let failed = 0;
