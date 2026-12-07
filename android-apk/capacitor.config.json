@@ -3,10 +3,12 @@
   "appName": "Sandify",
   "webDir": "../public",
   "server": {
-    "url": "https://sandify-sandip2312.pages.dev/?source=apk",
+    "url": "https://sandify.in/?source=apk",
     "cleartext": false,
     "errorPath": "offline-fallback.html",
     "allowNavigation": [
+      "sandify.in",
+      "www.sandify.in",
       "sandify-sandip2312.pages.dev",
       "sandify-api.sandip2312.workers.dev",
       "accounts.google.com",

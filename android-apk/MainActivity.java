@@ -87,7 +87,7 @@ import org.json.JSONObject;
 public class MainActivity extends BridgeActivity {
     private static final int REQ_POST_NOTIFICATIONS = 4091;
     private static final int REQ_RECORD_AUDIO = 4092;
-    private static final String SITE_ORIGIN = "https://sandify-sandip2312.pages.dev";
+    private static final String SITE_ORIGIN = "https://sandify.in";
 
     private boolean sandifyBridgeAttached = false;
     private boolean receiversRegistered = false;
@@ -1421,6 +1421,8 @@ public class MainActivity extends BridgeActivity {
                         boolean trustedHost =
                             host.equals("github.com")
                             || host.endsWith(".githubusercontent.com")
+                            || host.equals("sandify.in")
+                            || host.equals("www.sandify.in")
                             || host.equals("sandify-sandip2312.pages.dev")
                             || host.equals("sandify-api.sandip2312.workers.dev");
                         if (!"https".equalsIgnoreCase(url.getProtocol()) || !trustedHost) {
@@ -1908,7 +1910,7 @@ public class MainActivity extends BridgeActivity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? pInfo.getLongVersionCode()
                     : (long) pInfo.versionCode;
-                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.9.3");
+                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.9.4");
                 obj.put("versionCode", vCode);
                 obj.put("sdkInt", Build.VERSION.SDK_INT);
                 obj.put("online", isCurrentlyOnline());
