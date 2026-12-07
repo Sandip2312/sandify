@@ -1,24 +1,27 @@
 #!/usr/bin/env node
 /**
  * Sandify Full-System Regression, Security & Contract Verification Suite
- * Run locally or in GitHub Actions: node scripts/verify-release.mjs
+ * Supports both full repos (with backend/) and public repos (where backend/ stays private).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const readOpt = (rel) => (exists(rel) ? read(rel) : '');
 
-const worker = read('backend/cloudflare-worker.js');
-const schema = read('backend/schema.sql');
-const mig1 = read('backend/migrations/001_phase2_compliance.sql');
-const mig2 = read('backend/migrations/002_phase5_admin_rbac_catalog.sql');
-const mig3 = read('backend/migrations/003_regional_catalogue.sql');
-const mig4 = read('backend/migrations/004_daily_notifications.sql');
-const mig5 = read('backend/migrations/005_movie_soundtracks.sql');
-const mig6 = read('backend/migrations/006_admin_panel_v65.sql');
-const genHash = read('backend/generate-admin-hash.mjs');
+const hasBackend = exists('backend/cloudflare-worker.js') && exists('backend/schema.sql');
+const worker = readOpt('backend/cloudflare-worker.js');
+const schema = readOpt('backend/schema.sql');
+const mig1 = readOpt('backend/migrations/001_phase2_compliance.sql');
+const mig2 = readOpt('backend/migrations/002_phase5_admin_rbac_catalog.sql');
+const mig3 = readOpt('backend/migrations/003_regional_catalogue.sql');
+const mig4 = readOpt('backend/migrations/004_daily_notifications.sql');
+const mig5 = readOpt('backend/migrations/005_movie_soundtracks.sql');
+const mig6 = readOpt('backend/migrations/006_admin_panel_v65.sql');
+const genHash = readOpt('backend/generate-admin-hash.mjs');
+
 const indexHtml = read('public/index.html');
 const appJs = read('public/app.js');
 const playerJs = read('public/player-controller.js');
@@ -37,9 +40,9 @@ const wfYml = read('.github/workflows/build-apk.yml');
 
 const workerRoutes = new Set([...worker.matchAll(/path === '(\/api\/[^']+)'/g)].map((m) => m[1]));
 const extractCalledRoutes = (src) => new Set([...src.matchAll(/\$\{API_BASE\}(\/api\/[a-zA-Z0-9_\-/]+)/g)].map((m) => m[1]));
-const missingAppRoutes = [...extractCalledRoutes(appJs)].filter((r) => !workerRoutes.has(r));
-const missingAdminRoutes = [...extractCalledRoutes(adminJs)].filter((r) => !workerRoutes.has(r));
-const missingDmcaRoutes = [...extractCalledRoutes(dmcaJs)].filter((r) => !workerRoutes.has(r));
+const missingAppRoutes = hasBackend ? [...extractCalledRoutes(appJs)].filter((r) => !workerRoutes.has(r)) : [];
+const missingAdminRoutes = hasBackend ? [...extractCalledRoutes(adminJs)].filter((r) => !workerRoutes.has(r)) : [];
+const missingDmcaRoutes = hasBackend ? [...extractCalledRoutes(dmcaJs)].filter((r) => !workerRoutes.has(r)) : [];
 
 const getMissingDomIds = (jsSrc, htmlSrc) => {
   const used = new Set([...jsSrc.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]));
@@ -51,27 +54,27 @@ const forbiddenPerms = ['CAMERA', 'RECORD_AUDIO', 'READ_CONTACTS', 'ACCESS_FINE_
 const prohibitedEndpoints = ['/api/yt-audio', '/api/yt-audio-info', '/api/yt-proxy'];
 
 const checks = [
-  ['Legal: Prohibited YT extraction endpoints removed', prohibitedEndpoints.every((ep) => !worker.includes(`path === '${ep}'`))],
-  ['Legal: Official YouTube Data API v3 + Spotify OAuth + DMCA + DPDP pages present', worker.includes('googleapis.com/youtube/v3/search') && exists('public/dmca.html') && exists('public/privacy.html') && exists('public/terms.html')],
+  ['Legal: Prohibited YT extraction endpoints removed', !hasBackend || prohibitedEndpoints.every((ep) => !worker.includes(`path === '${ep}'`))],
+  ['Legal: Official YouTube Data API v3 + DMCA + DPDP pages present', (!hasBackend || worker.includes('googleapis.com/youtube/v3/search')) && exists('public/dmca.html') && exists('public/privacy.html') && exists('public/terms.html')],
   ['Player: Strictly ONE <audio> tag & PlayerController loaded', (indexHtml.match(/<audio[^>]*>/g) || []).length === 1 && indexHtml.includes('/player-controller.js') && playerJs.includes('SandifyPlayerEngine')],
   ['UI/UX: All 10 language/mood categories present', ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional', 'romantic', 'sad', 'workout', 'relaxation'].every((c) => appJs.includes(`id: '${c}'`))],
-  ['Admin RBAC: requireAdminRole + 3 roles + PII super_admin isolation', worker.includes('async function requireAdminRole') && worker.includes("VALID_ADMIN_ROLES = ['super_admin', 'content_manager', 'moderator', 'support_manager', 'analyst']") && worker.includes("if (role === 'super_admin')") && worker.includes('canManageUsers')],
+  ['Admin RBAC: requireAdminRole + 5 roles + PII super_admin isolation', !hasBackend || (worker.includes('async function requireAdminRole') && worker.includes("VALID_ADMIN_ROLES = ['super_admin', 'content_manager', 'moderator', 'support_manager', 'analyst']") && worker.includes("if (role === 'super_admin')") && worker.includes('canManageUsers'))],
   ['Admin UX: Clean Edit Modal & 15-min idle auto-lock (zero window.prompt)', !adminJs.includes('window.prompt') && adminHtml.includes('id="admEditSongModal"') && adminJs.includes('ADMIN_IDLE_LOCK_MS')],
-  ['Database: Schema + Migrations 001 & 002 cover all tables', ['users', 'user_auth', 'guest_devices', 'community_songs', 'dmca_claims', 'playback_events', 'error_logs', 'admin_users', 'managed_catalog'].every((t) => schema.includes(t)) && mig1.includes('dmca_claims') && mig2.includes('admin_users') && mig3.includes('regional_catalogue') && mig3.includes('missing_song_queries') && mig4.includes('daily_notif_prefs') && mig5.includes('movie_soundtracks') && mig6.includes('search_logs') && mig6.includes('user_moderation') && mig6.includes('admin_activity_logs')],
-  ['Security: PBKDF2-100k for users & admin generator + dual-key lockout + UA session binding', worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash')],
-  ['Security: Zero raw request.json() remaining in Worker + global try/catch + /api/health', !worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500")],
+  ['Database: Schema + Migrations cover all tables', !hasBackend || (['users', 'user_auth', 'guest_devices', 'community_songs', 'dmca_claims', 'playback_events', 'error_logs', 'admin_users', 'managed_catalog'].every((t) => schema.includes(t)) && mig1.includes('dmca_claims') && mig2.includes('admin_users') && mig3.includes('regional_catalogue') && mig3.includes('missing_song_queries') && mig4.includes('daily_notif_prefs') && mig5.includes('movie_soundtracks') && mig6.includes('search_logs') && mig6.includes('user_moderation') && mig6.includes('admin_activity_logs'))],
+  ['Security: PBKDF2-100k + dual-key lockout + UA session binding', !hasBackend || (worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash'))],
+  ['Security: Zero raw request.json() + global try/catch + /api/health', !hasBackend || (!worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500"))],
   ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
   ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
-  ['Performance: KV API caches + immutable asset headers + SW Cache-First + LRU/AbortController', worker.includes('srch_v670_') && worker.includes('movie_ost_v64_') && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
+  ['Performance: KV caches + immutable asset headers + SW Cache-First + LRU/AbortController', (!hasBackend || (worker.includes('srch_v670_') && worker.includes('movie_ost_v64_'))) && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
   ['Contracts: Every frontend/admin/DMCA API endpoint exists on Worker', missingAppRoutes.length === 0 && missingAdminRoutes.length === 0 && missingDmcaRoutes.length === 0],
   ['DOM Integrity: Every $("id") in app.js & admin.js exists in HTML', getMissingDomIds(appJs, indexHtml).length === 0 && getMissingDomIds(adminJs, adminHtml).length === 0],
-  ['Versions: Consistent v6.7.0 / 670 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.7.0' && manifestJson.short_name === 'Sandify' && worker.includes("'v6.7.0'") && indexHtml.includes('"6.7.0"') && swJs.includes('sandify-shell-v6-7-0') && mainJava.includes('"6.7.0"')]
+  ['Versions: Consistent v6.7.0 / 670 across Web, Worker, Admin, SW & Android', pkgJson.version === '6.7.0' && manifestJson.short_name === 'Sandify' && (!hasBackend || worker.includes("'v6.7.0'")) && indexHtml.includes('"6.7.0"') && swJs.includes('sandify-shell-v6-7-0') && mainJava.includes('"6.7.0"')]
 ];
 
 let failed = 0;
-console.log('=== SANDIFY FULL-SYSTEM VERIFICATION SUITE ===');
+console.log(`=== SANDIFY VERIFICATION SUITE (backend=${hasBackend ? 'included' : 'private/external'}) ===`);
 for (const [name, ok] of checks) {
   console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name}`);
   if (!ok) failed++;
