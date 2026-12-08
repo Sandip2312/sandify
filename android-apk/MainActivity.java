@@ -25,9 +25,13 @@ import android.os.Looper;
 import android.content.SharedPreferences;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.content.pm.ResolveInfo;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import com.getcapacitor.BridgeWebChromeClient;
+import java.util.List;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
@@ -96,7 +100,6 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFS_MAIN = "sandify_main_prefs";
     private static final String KEY_NOTIF_PROMPTED = "notif_prompted_v67";
     private ActivityResultLauncher<String[]> localAudioPickerLauncher = null;
-    private ActivityResultLauncher<Intent> voiceSearchLauncher = null;
     private boolean receiversDestroyed = false;
     private TextToSpeech nativeTts = null;
     private boolean nativeTtsReady = false;
@@ -107,6 +110,7 @@ public class MainActivity extends BridgeActivity {
     private long lastRmsDispatchMs = 0L;
     private boolean pendingStartSttAfterPerm = false;
     private String pendingSttLang = "hi-IN";
+    private PermissionRequest pendingWebAudioPermRequest = null;
 
     private ListenableFuture<MediaController> controllerFuture = null;
     private MediaController mediaController = null;
@@ -350,6 +354,62 @@ public class MainActivity extends BridgeActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         webView.addJavascriptInterface(new SandifyAndroidBridge(), "SandifyAndroid");
+        webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (request == null) return;
+                    Uri reqOrigin = request.getOrigin();
+                    String host = (reqOrigin != null && reqOrigin.getHost() != null)
+                        ? reqOrigin.getHost().toLowerCase(Locale.US) : "";
+                    boolean trustedOrigin = host.equals("sandify.in")
+                        || host.equals("www.sandify.in")
+                        || host.equals("sandify-sandip2312.pages.dev")
+                        || host.equals("localhost");
+                    if (!trustedOrigin) {
+                        request.deny();
+                        return;
+                    }
+                    boolean wantsAudio = false;
+                    String[] resources = request.getResources();
+                    if (resources != null) {
+                        for (String res : resources) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                wantsAudio = true;
+                                break;
+                            }
+                        }
+                    }
+                    // Grant ONLY audio capture (reject camera/video/MIDI) and never create competing mic sessions
+                    if (!wantsAudio || nativeSttActive) {
+                        request.deny();
+                        return;
+                    }
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        if (pendingWebAudioPermRequest != null) {
+                            try { pendingWebAudioPermRequest.deny(); } catch (Exception ignored) {}
+                        }
+                        pendingWebAudioPermRequest = request;
+                        ActivityCompat.requestPermissions(
+                            MainActivity.this,
+                            new String[]{Manifest.permission.RECORD_AUDIO},
+                            REQ_RECORD_AUDIO
+                        );
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingWebAudioPermRequest == request) {
+                    pendingWebAudioPermRequest = null;
+                }
+                super.onPermissionRequestCanceled(request);
+            }
+        });
         sandifyBridgeAttached = true;
     }
 
@@ -843,20 +903,8 @@ public class MainActivity extends BridgeActivity {
             this::handlePickedLocalAudioUris
         );
 
-        voiceSearchLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result != null && result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
-                    ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                    String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0).trim() : "";
-                    if (!spoken.isEmpty()) {
-                        String quoted = JSONObject.quote(spoken);
-                        dispatchJs("if(typeof window.sandifyOnNativeVoiceResult==='function'){window.sandifyOnNativeVoiceResult(" + quoted + ");}");
-                    }
-                }
-            }
-        );
-
+        // v7.0.0: External Google Voice Activity launcher completely removed.
+        // All voice input runs headlessly inside Sandify's own in-app microphone UI.
         configureWebViewAndBridgeIfNeeded();
 
         SandifyDailyNotificationReceiver.ensureChannel(this);
@@ -1021,6 +1069,17 @@ public class MainActivity extends BridgeActivity {
         } else if (requestCode == REQ_RECORD_AUDIO) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             boolean permDenied = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO);
+            if (pendingWebAudioPermRequest != null) {
+                PermissionRequest webReq = pendingWebAudioPermRequest;
+                pendingWebAudioPermRequest = null;
+                try {
+                    if (granted && !nativeSttActive) {
+                        webReq.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        webReq.deny();
+                    }
+                } catch (Exception ignored) {}
+            }
             dispatchJs("if(typeof window.sandifyOnMicPermissionResult==='function'){window.sandifyOnMicPermissionResult(" + (granted ? "true" : "false") + "," + (permDenied ? "true" : "false") + ");}");
             if (granted && pendingStartSttAfterPerm) {
                 pendingStartSttAfterPerm = false;
@@ -1057,6 +1116,10 @@ public class MainActivity extends BridgeActivity {
                 try { unregisterReceiver(remoteControlReceiver); } catch (Exception ignored) {}
                 receiversRegistered = false;
             }
+        }
+        if (pendingWebAudioPermRequest != null) {
+            try { pendingWebAudioPermRequest.deny(); } catch (Exception ignored) {}
+            pendingWebAudioPermRequest = null;
         }
         teardownNativeSpeechRecognizer();
         if (nativeTts != null) {
@@ -1108,13 +1171,59 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private ComponentName findRecognitionServiceComponent() {
+        try {
+            Intent query = new Intent(RecognitionService.SERVICE_INTERFACE);
+            List<ResolveInfo> services = getPackageManager().queryIntentServices(query, 0);
+            if (services == null || services.isEmpty()) return null;
+            ResolveInfo fallback = null;
+            for (ResolveInfo ri : services) {
+                if (ri == null || ri.serviceInfo == null) continue;
+                String pkg = ri.serviceInfo.packageName != null ? ri.serviceInfo.packageName : "";
+                if (pkg.equals("com.google.android.tts")
+                    || pkg.equals("com.google.android.as")
+                    || pkg.equals("com.google.android.googlequicksearchbox")) {
+                    return new ComponentName(pkg, ri.serviceInfo.name);
+                }
+                if (fallback == null) fallback = ri;
+            }
+            return fallback != null
+                ? new ComponentName(fallback.serviceInfo.packageName, fallback.serviceInfo.name)
+                : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private boolean isHeadlessSpeechSupported() {
+        if (SpeechRecognizer.isRecognitionAvailable(this)) return true;
+        if (findRecognitionServiceComponent() != null) return true;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+    }
+
+    private SpeechRecognizer createBestSpeechRecognizer() {
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            return SpeechRecognizer.createSpeechRecognizer(this);
+        }
+        ComponentName comp = findRecognitionServiceComponent();
+        if (comp != null) {
+            return SpeechRecognizer.createSpeechRecognizer(this, comp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            return SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+        }
+        return null;
+    }
+
     private void startNativeSpeechInternal(String langCode) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             dispatchSttEvent("error", "Microphone permission required.", "permission");
             return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            dispatchSttEvent("error", "Native speech service unavailable on this device.", "unavailable");
+        if (!isHeadlessSpeechSupported()) {
+            dispatchSttEvent("error", "Speech recognition service unavailable on this device. Enable Speech Recognition & Synthesis or type below.", "unavailable");
             return;
         }
         // Stop AI TTS immediately so assistant never listens to its own voice!
@@ -1124,7 +1233,11 @@ public class MainActivity extends BridgeActivity {
         teardownNativeSpeechRecognizer();
 
         try {
-            nativeSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            nativeSpeechRecognizer = createBestSpeechRecognizer();
+            if (nativeSpeechRecognizer == null) {
+                dispatchSttEvent("error", "Speech recognizer unavailable on this device.", "unavailable");
+                return;
+            }
             nativeSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
                 @Override
                 public void onReadyForSpeech(Bundle params) {
@@ -1140,7 +1253,7 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onRmsChanged(float rmsdB) {
                     long now = System.currentTimeMillis();
-                    if (now - lastRmsDispatchMs < 65L) return;
+                    if (now - lastRmsDispatchMs < 45L) return;
                     lastRmsDispatchMs = now;
                     float norm = Math.max(0.0f, Math.min(1.0f, (rmsdB + 2.0f) / 12.0f));
                     dispatchJs("if(typeof window.sandifyOnNativeSttRms==='function'){window.sandifyOnNativeSttRms(" + String.format(Locale.US, "%.3f", norm) + ");}");
@@ -1585,7 +1698,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasNativeSpeechRecognizer() {
-            return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+            return isHeadlessSpeechSupported();
         }
 
         @JavascriptInterface
@@ -1680,27 +1793,16 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasNativeVoiceSearch() {
-            return true;
+            // v7.0.0: External Google Voice Typing popup is permanently disabled.
+            return false;
         }
 
         @JavascriptInterface
         public void startNativeVoiceSearch(String langCode, String promptText) {
-            runOnUiThread(() -> {
-                try {
-                    if (voiceSearchLauncher == null) return;
-                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                    String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, safeLang);
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, safeLang);
-                    intent.putExtra(RecognizerIntent.EXTRA_PROMPT,
-                        (promptText != null && !promptText.trim().isEmpty()) ? promptText.trim() : "Speak song, artist, or mood...");
-                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                    voiceSearchLauncher.launch(intent);
-                } catch (Exception e) {
-                    dispatchJs("if(typeof window.sandifyOnNativeVoiceUnavailable==='function'){window.sandifyOnNativeVoiceUnavailable();}");
-                }
-            });
+            // v7.0.0 Fail-safe: Even if an older cached page calls this, NEVER open Google Voice Typing!
+            // Route strictly to headless in-app SpeechRecognizer.
+            final String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
+            requestMicPermission(true, safeLang);
         }
 
         @JavascriptInterface
@@ -1910,7 +2012,7 @@ public class MainActivity extends BridgeActivity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? pInfo.getLongVersionCode()
                     : (long) pInfo.versionCode;
-                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "6.9.4");
+                obj.put("versionName", pInfo.versionName != null ? pInfo.versionName : "7.0.0");
                 obj.put("versionCode", vCode);
                 obj.put("sdkInt", Build.VERSION.SDK_INT);
                 obj.put("online", isCurrentlyOnline());
