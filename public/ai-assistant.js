@@ -74,36 +74,63 @@
 
       let desired = this.targetAmp;
       if (this.mode === 'speaking') {
-        desired = 0.36 + 0.44 * Math.abs(Math.sin(this.phase * 1.9)) * (0.65 + 0.35 * Math.cos(this.phase * 3.1));
+        desired = 0.42 + 0.46 * Math.abs(Math.sin(this.phase * 1.9)) * (0.68 + 0.32 * Math.cos(this.phase * 3.1));
       } else if (this.mode === 'thinking') {
-        desired = 0.3 + 0.16 * Math.sin(this.phase * 2.5);
+        desired = 0.36 + 0.18 * Math.sin(this.phase * 2.8);
       } else if (this.mode === 'playing') {
-        desired = 0.2 + 0.14 * Math.abs(Math.sin(this.phase * 1.4));
+        desired = 0.24 + 0.16 * Math.abs(Math.sin(this.phase * 1.5));
+      } else if (this.mode === 'listening') {
+        desired = Math.max(0.22, this.targetAmp);
       }
-      this.currentAmp += (desired - this.currentAmp) * 0.2;
-      this.phase += (this.mode === 'listening' ? 0.12 : this.mode === 'speaking' ? 0.12 : 0.06);
+      this.currentAmp += (desired - this.currentAmp) * 0.24;
+      this.phase += (this.mode === 'listening' ? 0.14 : this.mode === 'speaking' ? 0.13 : this.mode === 'thinking' ? 0.16 : 0.06);
 
-      const palette = this.mode === 'listening'
-        ? ['#1ed760', '#1ec8ff', '#a855f7']
-        : this.mode === 'thinking'
-        ? ['#a855f7', '#38bdf8', '#1ed760']
-        : ['#1ec8ff', '#1ed760', '#818cf8'];
+      // Premium glowing symmetric Green / Cyan / Blue vertical sound-wave bars
+      const barCount = 21;
+      const gap = 4;
+      const barW = Math.max(3, Math.floor((w - (barCount - 1) * gap) / barCount));
+      const totalW = barCount * barW + (barCount - 1) * gap;
+      const startX = Math.floor((w - totalW) / 2);
 
-      for (let layer = 0; layer < 3; layer++) {
+      const grad = ctx.createLinearGradient(startX, 0, startX + totalW, 0);
+      if (this.mode === 'thinking') {
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(0.5, '#60a5fa');
+        grad.addColorStop(1, '#1ed760');
+      } else if (this.mode === 'speaking') {
+        grad.addColorStop(0, '#1ec8ff');
+        grad.addColorStop(0.5, '#1ed760');
+        grad.addColorStop(1, '#3b82f6');
+      } else {
+        grad.addColorStop(0, '#1ed760');
+        grad.addColorStop(0.5, '#1ec8ff');
+        grad.addColorStop(1, '#3b82f6');
+      }
+
+      ctx.fillStyle = grad;
+      for (let i = 0; i < barCount; i++) {
+        const normPos = (i / (barCount - 1)) * 2 - 1; // -1..1
+        const bell = Math.cos(normPos * Math.PI * 0.48); // taller in center
+        const ripple = this.mode === 'idle'
+          ? (0.28 + 0.16 * Math.sin(this.phase + i * 0.55))
+          : (0.35 + 0.65 * Math.abs(Math.sin(this.phase * 1.25 + i * 0.62)));
+        const barH = Math.max(4, Math.min(h - 4, h * 0.88 * this.currentAmp * bell * ripple));
+        const x = startX + i * (barW + gap);
+        const y = midY - barH / 2;
+        const r = Math.min(barW / 2, barH / 2);
+        ctx.globalAlpha = this.mode === 'idle' ? 0.52 : (0.72 + 0.28 * bell);
         ctx.beginPath();
-        const freq = 0.028 + layer * 0.012;
-        const speed = this.phase * (1.0 + layer * 0.35);
-        const layerAmp = (h * 0.4) * this.currentAmp * (1.0 - layer * 0.24);
-        for (let x = 0; x <= w; x += 3) {
-          const env = Math.sin((x / w) * Math.PI);
-          const y = midY + Math.sin(x * freq + speed) * layerAmp * env;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = palette[layer];
-        ctx.globalAlpha = layer === 0 ? 0.95 : layer === 1 ? 0.62 : 0.38;
-        ctx.lineWidth = layer === 0 ? 2.4 : 1.5;
-        ctx.stroke();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + barW - r, y);
+        ctx.quadraticCurveTo(x + barW, y, x + barW, y + r);
+        ctx.lineTo(x + barW, y + barH - r);
+        ctx.quadraticCurveTo(x + barW, y + barH, x + barW - r, y + barH);
+        ctx.lineTo(x + r, y + barH);
+        ctx.quadraticCurveTo(x, y + barH, x, y + barH - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.globalAlpha = 1.0;
     }
@@ -179,26 +206,28 @@
       this.stop();
       const safeLang = (langCode && langCode !== 'auto') ? langCode : 'hi-IN';
 
-      if (this.hasNativeStt()) {
-        if (!this.hasNativeMicPermission() && typeof window.SandifyAndroid.requestMicPermission === 'function') {
-          window.SandifyAndroid.requestMicPermission(true, safeLang);
-          return true;
+      // Android APK Native Headless SpeechRecognizer ONLY (Zero Google Voice Typing popup!)
+      if (window.SandifyAndroid) {
+        if (this.hasNativeStt()) {
+          if (!this.hasNativeMicPermission() && typeof window.SandifyAndroid.requestMicPermission === 'function') {
+            window.SandifyAndroid.requestMicPermission(true, safeLang);
+            return true;
+          }
+          this.isListening = true;
+          try {
+            window.SandifyAndroid.startNativeSpeechRecognizer(safeLang);
+            return true;
+          } catch {
+            this.isListening = false;
+            if (this.cb.onError) this.cb.onError('Could not start in-app microphone. Please try again.', 'audio');
+            return false;
+          }
         }
-        this.isListening = true;
-        try {
-          window.SandifyAndroid.startNativeSpeechRecognizer(safeLang);
-          return true;
-        } catch {
-          this.isListening = false;
-          if (this.cb.onError) this.cb.onError('Could not start phone microphone.', 'audio');
-          return false;
+        // Never fall back to Google Voice Typing popup inside APK!
+        if (this.cb.onError) {
+          this.cb.onError('Speech recognition service unavailable on this Android device. Update/enable Speech Services or type below.', 'unavailable');
         }
-      }
-
-      if (window.SandifyAndroid && typeof window.SandifyAndroid.startNativeVoiceSearch === 'function') {
-        this.isListening = true;
-        window.SandifyAndroid.startNativeVoiceSearch(safeLang, 'Speak song name, singer, or mood...');
-        return true;
+        return false;
       }
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -482,19 +511,37 @@
         onReady: () => {
           if (!this.isOpen) return;
           this.setVisualState('listening');
-          this.setLiveCaption('Listening... Speak song, singer, or mood');
+          this.setLiveCaption('Speak naturally to Sandify...');
         },
-        onPartial: (txt) => { if (this.isOpen) this.setLiveCaption(txt); },
-        onRms: (level) => { if (this.visualizer && this.state === 'listening') this.visualizer.setLiveLevel(level); },
-        onFinal: (finalText) => { if (this.isOpen) this.handleUserUtterance(finalText, true); },
+        onPartial: (txt) => {
+          if (!this.isOpen) return;
+          this.setLiveCaption(txt);
+          this.updateLivePartialBubble(txt);
+        },
+        onRms: (level) => {
+          if (this.state === 'listening') {
+            if (this.visualizer) this.visualizer.setLiveLevel(level);
+            this.setOrbVoiceLevel(level);
+          }
+        },
+        onFinal: (finalText) => {
+          if (!this.isOpen) return;
+          this.clearLivePartialBubble();
+          this.setOrbVoiceLevel(0);
+          this.handleUserUtterance(finalText, true);
+        },
         onEndSilent: () => {
+          this.clearLivePartialBubble();
+          this.setOrbVoiceLevel(0);
           if (this.isOpen && this.state === 'listening') {
             this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
-            this.setLiveCaption('Tap the Sandify logo to speak again.');
+            this.setLiveCaption('Tap the Sandify microphone to speak again.');
             this.restoreMusicDuck();
           }
         },
         onError: (msg, code) => {
+          this.clearLivePartialBubble();
+          this.setOrbVoiceLevel(0);
           if (!this.isOpen) return;
           this.restoreMusicDuck();
           if (code === 'permission') this.showMicPermissionBanner(msg, true);
@@ -506,28 +553,63 @@
       window.sandifyOnNativeSttEvent = (rawJson) => {
         try {
           const ev = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
-          if (!ev || !ev.type || !this.isOpen) return;
+          if (!ev || !ev.type) return;
+          // If Sandify AI overlay is closed, forward cleanly to App Search/Mood in-app voice modal!
+          if (!this.isOpen) {
+            if (typeof window.sandifyHandleAppVoiceSttEvent === 'function') {
+              window.sandifyHandleAppVoiceSttEvent(ev);
+            }
+            return;
+          }
           if (ev.type === 'ready') {
             this.setVisualState('listening');
-            this.setLiveCaption('Listening... Speak naturally');
+            this.setLiveCaption('Speak naturally to Sandify...');
+          } else if (ev.type === 'speech_start') {
+            this.setVisualState('listening');
+            this.setLiveCaption('Listening to you...');
           } else if (ev.type === 'partial' && ev.text) {
             this.setLiveCaption(ev.text);
+            this.updateLivePartialBubble(ev.text);
+          } else if (ev.type === 'speech_end') {
+            this.speechIn.isListening = false;
+            this.setOrbVoiceLevel(0);
+            if (this.state === 'listening') {
+              this.setVisualState('thinking');
+              this.setLiveCaption('Processing what you said...');
+            }
           } else if (ev.type === 'result' && ev.text) {
             this.speechIn.isListening = false;
+            this.setOrbVoiceLevel(0);
+            this.clearLivePartialBubble();
             this.handleUserUtterance(ev.text, true);
           } else if (ev.type === 'error') {
             this.speechIn.isListening = false;
+            this.setOrbVoiceLevel(0);
+            this.clearLivePartialBubble();
             this.restoreMusicDuck();
             if (ev.code === 'permission') this.showMicPermissionBanner(ev.text || 'Microphone permission denied.', true);
             this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
-            this.setLiveCaption(ev.text || 'Tap the Sandify logo to speak again.');
+            this.setLiveCaption(ev.text || 'Tap the Sandify microphone to speak again.');
           }
         } catch { /* ignore */ }
       };
 
       window.sandifyOnNativeSttRms = (level) => {
-        if (this.visualizer && this.state === 'listening') this.visualizer.setLiveLevel(level);
+        const norm = Math.max(0, Math.min(1, Number(level) || 0));
+        if (this.isOpen && this.state === 'listening') {
+          if (this.visualizer) this.visualizer.setLiveLevel(norm);
+          this.setOrbVoiceLevel(norm);
+        } else if (!this.isOpen && typeof window.sandifyHandleAppVoiceRms === 'function') {
+          window.sandifyHandleAppVoiceRms(norm);
+        }
       };
+
+      // Strict Privacy Guard: Immediately stop microphone if app/tab goes to background!
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && this.isOpen && this.state === 'listening') {
+          this.stopListeningOnly();
+        }
+      });
 
       window.sandifyOnNativeTtsEvent = (rawJson) => {
         try {
@@ -640,22 +722,58 @@
       if (ov) ov.dataset.activeChat = isActive ? 'true' : 'false';
     },
 
+    setOrbVoiceLevel(normLevel) {
+      const orb = $('btnAiCenterOrb');
+      if (!orb) return;
+      const clamped = Math.max(0, Math.min(1, Number(normLevel) || 0));
+      orb.style.setProperty('--mic-level', clamped.toFixed(3));
+    },
+
+    updateLivePartialBubble(rawText) {
+      const host = $('aiChatStream');
+      const clean = Sec.cleanUserInputText(String(rawText || ''), 240);
+      if (!host || !clean) return;
+      if (!this._partialBubbleEl || !this._partialBubbleEl.isConnected) {
+        const bubble = document.createElement('div');
+        bubble.className = 'ai-msg-bubble user partial';
+        const sender = document.createElement('div');
+        sender.className = 'ai-msg-sender';
+        sender.textContent = 'You (Listening...)';
+        const body = document.createElement('div');
+        body.className = 'ai-partial-body';
+        bubble.append(sender, body);
+        host.appendChild(bubble);
+        this._partialBubbleEl = bubble;
+      }
+      const bodyEl = this._partialBubbleEl.querySelector('.ai-partial-body');
+      if (bodyEl) bodyEl.textContent = clean;
+      this.scrollChatToBottom();
+    },
+
+    clearLivePartialBubble() {
+      if (this._partialBubbleEl && this._partialBubbleEl.parentNode) {
+        this._partialBubbleEl.parentNode.removeChild(this._partialBubbleEl);
+      }
+      this._partialBubbleEl = null;
+    },
+
     setVisualState(nextState) {
       this.state = nextState;
       const overlay = $('sandifyAiOverlay');
       if (overlay) overlay.dataset.aistate = nextState;
       if (this.visualizer) this.visualizer.setMode(nextState);
+      if (nextState !== 'listening' && nextState !== 'speaking') this.setOrbVoiceLevel(0);
 
       const badge = $('aiStateLabel');
       if (badge) {
         const map = {
-          idle: 'Tap to Talk',
-          listening: 'Listening...',
-          thinking: 'Thinking...',
-          speaking: 'Speaking',
+          idle: 'Tap Mic to Speak',
+          listening: 'Sandify is Listening...',
+          thinking: 'Processing...',
+          speaking: 'Speaking...',
           playing: 'Playing'
         };
-        badge.textContent = map[nextState] || 'Tap to Talk';
+        badge.textContent = map[nextState] || 'Tap Mic to Speak';
       }
 
       if ($('aiMicPrivacyDot')) $('aiMicPrivacyDot').classList.toggle('hidden', nextState !== 'listening');
@@ -819,6 +937,8 @@
       this.conversationActive = false;
       this.requestSeq++;
       if (this.inFlightCtrl) { try { this.inFlightCtrl.abort(); } catch { /* ignore */ } this.inFlightCtrl = null; }
+      this.clearLivePartialBubble();
+      this.setOrbVoiceLevel(0);
       if (this.speechIn) this.speechIn.stop();
       if (this.voiceOut) this.voiceOut.stop();
       if (this.visualizer) this.visualizer.stop();
@@ -900,10 +1020,12 @@
     },
 
     stopListeningOnly() {
+      this.clearLivePartialBubble();
+      this.setOrbVoiceLevel(0);
       if (this.speechIn) this.speechIn.stop();
       this.restoreMusicDuck();
       this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
-      this.setLiveCaption('Stopped listening. Tap logo anytime to talk.');
+      this.setLiveCaption('Stopped listening. Tap the Sandify microphone anytime.');
     },
 
     repeatLastAnswer() {

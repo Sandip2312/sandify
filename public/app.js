@@ -483,7 +483,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v6.9.10',
+          appVersion: 'v7.0.0',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -6485,11 +6485,25 @@
     });
   }
 
+  function hasNativeHeadlessStt() {
+    return Boolean(
+      window.SandifyAndroid &&
+      typeof window.SandifyAndroid.hasNativeSpeechRecognizer === 'function' &&
+      window.SandifyAndroid.hasNativeSpeechRecognizer() === true &&
+      typeof window.SandifyAndroid.startNativeSpeechRecognizer === 'function'
+    );
+  }
+
   function stopVoiceRecognition() {
     setVoiceListeningUi(false);
     if (activeSpeechRecognition) {
       try { activeSpeechRecognition.abort(); } catch { /* ignore */ }
       activeSpeechRecognition = null;
+    }
+    if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.stopNativeSpeechRecognizer === 'function') {
+      if (!window.SandifyAiAssistant || !window.SandifyAiAssistant.isOpen) {
+        try { window.SandifyAndroid.stopNativeSpeechRecognizer(); } catch { /* ignore */ }
+      }
     }
   }
 
@@ -6602,33 +6616,77 @@
     );
   }
 
-  function openVoiceSearchModal() {
-    const savedV0 = readLocalJson(LS_VOICE_LANG, { code: 'hi-IN', label: 'Hindi' });
-    selectedVoiceLangCode = (savedV0 && savedV0.code) || 'hi-IN';
-    selectedVoiceLangLabel = (savedV0 && savedV0.label) || 'Hindi';
+  function startInAppVoiceSearch() {
+    if (inAndroidApk && hasNativeHeadlessStt()) {
+      if (!navigator.onLine) {
+        if ($('voiceStatusText')) $('voiceStatusText').textContent = 'Internet connection required for speech recognition.';
+        showToast('Connect to the internet to use voice search.');
+        return;
+      }
+      if (window.SandifyAiAssistant && window.SandifyAiAssistant.isOpen) {
+        window.SandifyAiAssistant.stopListeningOnly();
+      }
+      if ($('voiceApkFallbackBox')) $('voiceApkFallbackBox').classList.add('hidden');
+      if ($('voiceTranscriptText')) $('voiceTranscriptText').textContent = '';
+      if ($('voiceStatusText')) $('voiceStatusText').textContent = `Sandify is Listening (${selectedVoiceLangLabel})...`;
+      setVoiceListeningUi(true);
+      const hasPerm = typeof window.SandifyAndroid.hasMicPermission === 'function'
+        ? window.SandifyAndroid.hasMicPermission() === true : true;
+      if (!hasPerm && typeof window.SandifyAndroid.requestMicPermission === 'function') {
+        window.SandifyAndroid.requestMicPermission(true, selectedVoiceLangCode || 'hi-IN');
+      } else {
+        window.SandifyAndroid.startNativeSpeechRecognizer(selectedVoiceLangCode || 'hi-IN');
+      }
+      return;
+    }
+    startBrowserVoiceRecognition();
+  }
 
-    // v6.7.0+ APK: 1-Tap Direct Phone Voice Mic (Android RecognizerIntent — zero extra permissions!)
-    if (inAndroidApk && hasNativeVoiceBridge() && typeof window.SandifyAndroid.startNativeVoiceSearch === 'function') {
+  window.sandifyHandleAppVoiceSttEvent = (ev) => {
+    if (!ev || !ev.type) return;
+    const modalOpen = Boolean($('voiceSearchModal') && !$('voiceSearchModal').classList.contains('hidden'));
+    if (!modalOpen && !aiMoodVoiceTarget) return;
+    if (ev.type === 'ready' || ev.type === 'speech_start') {
+      setVoiceListeningUi(true);
+      if (modalOpen && $('voiceStatusText')) $('voiceStatusText').textContent = `Sandify is Listening (${selectedVoiceLangLabel})...`;
+      if (aiMoodVoiceTarget && $('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Sandify is Listening... Speak your mood!';
+    } else if (ev.type === 'partial' && ev.text) {
+      if (modalOpen && $('voiceTranscriptText')) $('voiceTranscriptText').textContent = Sec.cleanUserInputText(ev.text, 160);
+    } else if (ev.type === 'result' && ev.text) {
+      setVoiceListeningUi(false);
+      if (modalOpen) closeVoiceSearchModal();
+      window.sandifyOnNativeVoiceResult(ev.text);
+    } else if (ev.type === 'error') {
+      setVoiceListeningUi(false);
       aiMoodVoiceTarget = false;
-      window.SandifyAndroid.startNativeVoiceSearch(selectedVoiceLangCode, 'Speak song, singer, or mood...');
-      return;
+      const errMsg = Sec.cleanUserInputText(ev.text || 'Could not hear clearly. Tap mic to retry.', 140);
+      if (modalOpen && $('voiceStatusText')) $('voiceStatusText').textContent = errMsg;
+      if ($('aiMoodStatusMsg') && $('aiMoodModal') && !$('aiMoodModal').classList.contains('hidden')) {
+        $('aiMoodStatusMsg').textContent = errMsg;
+      }
     }
+  };
 
-    // Existing older APK fallback: open Search + Android Keyboard (Gboard) Voice Typing directly!
-    if (inAndroidApk && !hasNativeVoiceBridge()) {
-      triggerDirectKeyboardVoiceTyping();
-      return;
+  window.sandifyHandleAppVoiceRms = (level) => {
+    const orb = $('btnVoiceOrbToggle');
+    if (orb && voiceListening) {
+      orb.style.setProperty('--mic-level', Math.max(0, Math.min(1, Number(level) || 0)).toFixed(3));
     }
+  };
 
-    const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (!hasSpeechApi) {
-      triggerDirectKeyboardVoiceTyping();
-      return;
-    }
-
+  function openVoiceSearchModal() {
     const savedV = readLocalJson(LS_VOICE_LANG, { code: 'hi-IN', label: 'Hindi' });
     selectedVoiceLangCode = (savedV && savedV.code) || 'hi-IN';
     selectedVoiceLangLabel = (savedV && savedV.label) || 'Hindi';
+    aiMoodVoiceTarget = false;
+
+    const canInAppNative = inAndroidApk && hasNativeHeadlessStt();
+    const hasSpeechApi = !inAndroidApk && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!canInAppNative && !hasSpeechApi) {
+      triggerDirectKeyboardVoiceTyping();
+      return;
+    }
+
     document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((b) => {
       b.classList.toggle('active', b.dataset.vlabel === selectedVoiceLangLabel);
     });
@@ -6638,7 +6696,7 @@
       pushBrowserNavEntry('modal-voice');
       syncNativeBackAvailability();
     }
-    startBrowserVoiceRecognition();
+    startInAppVoiceSearch();
   }
 
   function registerSecureServiceWorker() {
@@ -7674,9 +7732,16 @@
     }
     if ($('btnAiMoodVoice')) {
       $('btnAiMoodVoice').addEventListener('click', () => {
-        if (inAndroidApk && hasNativeVoiceBridge() && typeof window.SandifyAndroid.startNativeVoiceSearch === 'function') {
+        if (inAndroidApk && hasNativeHeadlessStt()) {
           aiMoodVoiceTarget = true;
-          window.SandifyAndroid.startNativeVoiceSearch('hi-IN', 'Apna mood aur song choice bolein...');
+          if ($('aiMoodStatusMsg')) $('aiMoodStatusMsg').textContent = 'Sandify is Listening... Apna mood aur language bolein!';
+          const hasPerm = typeof window.SandifyAndroid.hasMicPermission === 'function'
+            ? window.SandifyAndroid.hasMicPermission() === true : true;
+          if (!hasPerm && typeof window.SandifyAndroid.requestMicPermission === 'function') {
+            window.SandifyAndroid.requestMicPermission(true, 'hi-IN');
+          } else {
+            window.SandifyAndroid.startNativeSpeechRecognizer('hi-IN');
+          }
           return;
         }
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -7755,7 +7820,7 @@
     if ($('btnVoiceOrbToggle')) {
       $('btnVoiceOrbToggle').addEventListener('click', () => {
         if (voiceListening) stopVoiceRecognition();
-        else startBrowserVoiceRecognition();
+        else startInAppVoiceSearch();
       });
     }
     document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((btn) => {
@@ -7764,7 +7829,7 @@
         selectedVoiceLangLabel = btn.dataset.vlabel || 'Hindi';
         writeLocalJson(LS_VOICE_LANG, { code: selectedVoiceLangCode, label: selectedVoiceLangLabel });
         document.querySelectorAll('#voiceLangChips [data-vlang]').forEach((b) => b.classList.toggle('active', b === btn));
-        if (window.SpeechRecognition || window.webkitSpeechRecognition) startBrowserVoiceRecognition();
+        if (hasNativeHeadlessStt() || window.SpeechRecognition || window.webkitSpeechRecognition) startInAppVoiceSearch();
       });
     });
     if ($('btnVoiceUseKeyboardMic')) {

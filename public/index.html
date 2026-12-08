@@ -35,7 +35,7 @@
     "alternateName": "Sandify Music App",
     "operatingSystem": "ANDROID",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "6.9.4",
+    "softwareVersion": "7.0.0",
     "url": "https://sandify.in/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify.in/icons/icon-512.png",
@@ -1502,7 +1502,7 @@
           <h2 id="aiVoiceMainTitle">SANDIFY AI</h2>
         </div>
         <div class="ai-head-right">
-          <span class="ai-mic-live-dot hidden" id="aiMicPrivacyDot">&#9679; Mic</span>
+          <span class="ai-mic-live-dot hidden" id="aiMicPrivacyDot">&#9679; MIC ACTIVE</span>
           <select id="aiLangSelect" class="ai-lang-select" aria-label="Switch AI Language">
             <option value="auto">Auto (Hinglish)</option>
             <option value="hi-IN">Hindi</option>
@@ -1520,7 +1520,7 @@
 
       <!-- Microphone Permission Privacy Explanation / Denied Banner -->
       <div class="ai-mic-banner hidden" id="aiMicPermBanner" role="alert">
-        <p id="aiMicPermText">Sandify AI uses your microphone only when you tap to talk — never in the background.</p>
+        <p id="aiMicPermText">Sandify uses your microphone ONLY when you tap the Sandify mic — speech is converted directly to text and raw audio is never saved.</p>
         <div class="ai-mic-banner-btns">
           <button type="button" class="btn btn-primary" id="btnAiGrantMic">Allow &amp; Talk</button>
           <button type="button" class="btn btn-secondary hidden" id="btnAiOpenMicSettings">Open Settings</button>
@@ -1543,7 +1543,7 @@
 
         <div class="ai-stage-info">
           <div class="ai-stage-toprow">
-            <div class="ai-state-pill" id="aiStateLabel">Tap to Talk</div>
+            <div class="ai-state-pill" id="aiStateLabel">Tap Mic to Speak</div>
             <canvas id="aiWaveCanvas" class="ai-wave-canvas" width="260" height="36" aria-hidden="true"></canvas>
           </div>
           <div class="ai-live-caption" id="aiLiveCaption" aria-live="polite">Hello! Welcome to Sandify. Aaj aapka mood kaisa hai?</div>
