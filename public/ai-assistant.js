@@ -361,6 +361,21 @@
       this.nativeFallbackTimer = null;
       this._onDoneCallback = null;
       this.serverTtsCooldownUntil = 0;
+      this.lastProvider = '';
+    }
+
+    // Call during user gesture (tap/click) so WebAudio is always unlocked on Android WebView!
+    unlockAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!this.webAudioCtx || this.webAudioCtx.state === 'closed') {
+          this.webAudioCtx = new AudioCtx();
+        }
+        if (this.webAudioCtx.state === 'suspended') {
+          this.webAudioCtx.resume().catch(() => {});
+        }
+      } catch { /* ignore */ }
     }
 
     setMuted(m) {
@@ -439,10 +454,15 @@
       // Inside Android APK WebView where speechSynthesis has no voices, use Native Android TTS smoothly
       const inApk = Boolean(window.SandifyAndroid && typeof window.SandifyAndroid.speakNativeText === 'function');
       if (inApk && (!hasWebSynth || webVoices.length === 0)) {
+        this.lastProvider = 'android_device_fallback';
         this.isSpeaking = true;
         if (this.cb.onStart) this.cb.onStart();
         try {
-          window.SandifyAndroid.speakNativeText(cleanSpeak, langCode || 'hi-IN');
+          if (typeof window.SandifyAndroid.speakNativeTextWithGender === 'function') {
+            window.SandifyAndroid.speakNativeTextWithGender(cleanSpeak, langCode || 'hi-IN', g);
+          } else {
+            window.SandifyAndroid.speakNativeText(cleanSpeak, langCode || 'hi-IN');
+          }
         } catch {
           this.finishNow();
           return;
@@ -536,11 +556,13 @@
           clearTimeout(timeoutId);
           if (seq !== this.speakSeq) return;
           const ct = String(res.headers.get('Content-Type') || '').toLowerCase();
+          const prov = String(res.headers.get('X-Sandify-TTS-Provider') || 'server_neural');
           if (res.ok && ct.startsWith('audio/')) {
             const arrayBuf = await res.arrayBuffer();
             if (seq !== this.speakSeq) return;
             if (arrayBuf && arrayBuf.byteLength > 250) {
-              const played = await this.playAudioBufferReliably(arrayBuf, ct, seq);
+              this.lastProvider = prov;
+              const played = await this.playAudioBufferReliably(arrayBuf, ct, seq, cleanSpeak, langCode || 'hi-IN', g);
               if (played) return;
             }
           } else if (res.status === 429) {
@@ -568,7 +590,7 @@
       }
     }
 
-    async playAudioBufferReliably(arrayBuf, mimeType, seq) {
+    async playAudioBufferReliably(arrayBuf, mimeType, seq, rawText = '', langCode = 'hi-IN', voiceGender = 'female') {
       // Method A: HTML5 Audio with blob URL (fast, hardware-accelerated)
       try {
         const blob = new Blob([arrayBuf], { type: mimeType || 'audio/mpeg' });
@@ -633,8 +655,46 @@
         return true;
       } catch {
         this.cleanupAudioOnly();
-        return false;
       }
+
+      if (seq !== this.speakSeq || !rawText) return false;
+
+      // Method C: Direct HTTPS streaming URL (uses Android WebView's exact same native media path as music playback!)
+      try {
+        const directUrl = `${API_BASE}/api/ai-assistant/tts?t=${encodeURIComponent(rawText)}&l=${encodeURIComponent(langCode || 'hi-IN')}&g=${encodeURIComponent(voiceGender || 'female')}`;
+        const aud2 = new Audio(directUrl);
+        this.activeAudio = aud2;
+        aud2.preload = 'auto';
+        aud2.volume = 1.0;
+        const okDirect = await new Promise((resolve) => {
+          let settled = false;
+          const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+          aud2.onplay = () => {
+            if (seq !== this.speakSeq) { done(false); return; }
+            this.isSpeaking = true;
+            if (this.cb.onStart) this.cb.onStart();
+            done(true);
+          };
+          aud2.onended = () => { if (seq === this.speakSeq) this.finishNow(); };
+          aud2.onerror = () => done(false);
+          const p = aud2.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (seq === this.speakSeq) {
+                this.isSpeaking = true;
+                if (this.cb.onStart) this.cb.onStart();
+                done(true);
+              } else done(false);
+            }).catch(() => done(false));
+          }
+          setTimeout(() => done(false), 3200);
+        });
+        if (okDirect) return true;
+        this.cleanupAudioOnly();
+      } catch {
+        this.cleanupAudioOnly();
+      }
+      return false;
     }
 
     cleanupAudioOnly() {
@@ -868,11 +928,11 @@
       bind('btnFloatingAiOrb', () => this.open(true));
       bind('btnAiCloseOverlay', () => this.close());
       bind('btnAiEndConv', () => this.endConversation());
-      bind('btnAiStartConv', () => this.startConversation());
+      bind('btnAiStartConv', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.startConversation(); });
       bind('btnAiStopListen', () => this.stopListeningOnly());
       bind('btnAiMuteVoice', () => this.toggleMute());
-      bind('btnAiRepeatAns', () => this.repeatLastAnswer());
-      bind('btnAiCenterOrb', () => this.handleCenterOrbTap());
+      bind('btnAiRepeatAns', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.repeatLastAnswer(); });
+      bind('btnAiCenterOrb', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.handleCenterOrbTap(); });
 
       bind('btnAiGrantMic', () => {
         try { localStorage.setItem(LS_MIC_EXPLAINED, '1'); } catch { /* ignore */ }
@@ -897,16 +957,28 @@
       if ($('btnPreviewAiVoice')) {
         $('btnPreviewAiVoice').addEventListener('click', () => {
           const sampleMap = {
-            female: 'Hello! Main Sandify AI hoon. Main aapka favourite gaana play kar rahi hoon!',
-            male: 'Hello! Main Sandify AI hoon. Main aapka favourite gaana play kar raha hoon!',
-            neutral: 'Hello! Sandify AI ready hai. Aapka favourite gaana abhi play ho raha hai!'
+            female: 'नमस्ते! मैं सैंडिफाई एआई हूँ। मैं आपका फेवरेट गाना प्ले कर रही हूँ!',
+            male: 'नमस्ते! मैं सैंडिफाई एआई हूँ। मैं आपका फेवरेट गाना प्ले कर रहा हूँ!',
+            neutral: 'नमस्ते! सैंडिफाई एआई तैयार है। आपका फेवरेट गाना अभी प्ले हो रहा है!'
           };
           const prevMuted = this.muted;
+          const tagEl = $('settingsAiVoiceStyleTag');
+          if (tagEl) tagEl.textContent = 'Testing voice...';
           if (this.voiceOut) {
+            this.voiceOut.unlockAudio();
             this.voiceOut.serverTtsCooldownUntil = 0;
             this.voiceOut.setMuted(false);
             this.voiceOut.speak(sampleMap[this.voiceGender] || sampleMap.female, 'hi-IN', () => {
               if (this.voiceOut) this.voiceOut.setMuted(prevMuted);
+              if (tagEl && this.voiceOut) {
+                const p = this.voiceOut.lastProvider || '';
+                if (p.includes('edge_neural')) tagEl.textContent = 'Active: Swara Indian Neural';
+                else if (p.includes('google_neural2')) tagEl.textContent = 'Active: Google Neural2';
+                else if (p.includes('gemini_tts')) tagEl.textContent = 'Active: Gemini Neural Voice';
+                else if (p.includes('google_indian_female')) tagEl.textContent = 'Active: Indian Female Voice';
+                else if (p === 'android_device_fallback') tagEl.textContent = 'Fallback: Phone TTS (Deploy Worker v7.0.3)';
+                else this.syncVoiceGenderUi();
+              }
             }, this.voiceGender);
           }
         });
