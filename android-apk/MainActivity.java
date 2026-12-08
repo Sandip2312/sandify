@@ -105,6 +105,7 @@ public class MainActivity extends BridgeActivity {
     private boolean nativeTtsReady = false;
     private String pendingTtsText = "";
     private String pendingTtsLang = "hi-IN";
+    private String pendingTtsGender = "female";
     private SpeechRecognizer nativeSpeechRecognizer = null;
     private boolean nativeSttActive = false;
     private long lastRmsDispatchMs = 0L;
@@ -1350,22 +1351,43 @@ public class MainActivity extends BridgeActivity {
         return new Locale("hi", "IN");
     }
 
-    private void pickNaturalTtsVoice(Locale targetLocale) {
+    private void pickNaturalTtsVoice(Locale targetLocale, String voiceGender) {
         if (nativeTts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             Set<Voice> voices = nativeTts.getVoices();
             if (voices == null || voices.isEmpty()) return;
+            String g = (voiceGender == null) ? "female" : voiceGender.trim().toLowerCase(Locale.US);
+            if (!"male".equals(g) && !"neutral".equals(g)) g = "female";
+
             Voice best = null;
-            int bestScore = -1;
+            int bestScore = -10000;
             String wantLang = targetLocale.getLanguage();
             for (Voice v : voices) {
                 if (v == null || v.getLocale() == null) continue;
                 if (!wantLang.equalsIgnoreCase(v.getLocale().getLanguage())) continue;
+                String vName = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
                 int score = 10;
-                if ("IN".equalsIgnoreCase(v.getLocale().getCountry())) score += 15;
+                if ("IN".equalsIgnoreCase(v.getLocale().getCountry())) score += 20;
                 if (v.getQuality() >= Voice.QUALITY_HIGH) score += 20;
-                if (!v.isNetworkConnectionRequired()) score += 4;
-                if (v.getName() != null && v.getName().toLowerCase(Locale.US).contains("network")) score += 6;
+                if (vName.contains("network")) score += 8;
+                else if (!v.isNetworkConnectionRequired()) score += 4;
+
+                // Accurate Google Android Speech Services Indian Female vs Male voice IDs
+                boolean isKnownFemale = vName.contains("-hia") || vName.contains("-hic") || vName.contains("-cfn")
+                    || vName.contains("-ena") || vName.contains("-enc") || vName.contains("-ahp") || vName.contains("-cxx")
+                    || vName.contains("female") || vName.contains("swara") || vName.contains("neerja");
+                boolean isKnownMale = vName.contains("-hid") || vName.contains("-hie")
+                    || vName.contains("-end") || vName.contains("-ene")
+                    || (vName.contains("male") && !vName.contains("female"));
+
+                if ("female".equals(g)) {
+                    if (isKnownFemale) score += 120;
+                    if (isKnownMale) score -= 180;
+                } else if ("male".equals(g)) {
+                    if (isKnownMale) score += 120;
+                    if (isKnownFemale) score -= 180;
+                }
+
                 if (score > bestScore) {
                     bestScore = score;
                     best = v;
@@ -1403,7 +1425,7 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void applyTtsLocaleAndSpeak(String text, String langCode) {
+    private void applyTtsLocaleAndSpeak(String text, String langCode, String voiceGender) {
         if (nativeTts == null || !nativeTtsReady || text == null || text.isEmpty()) return;
         try {
             // Never speak while mic is listening (prevents feedback echo)
@@ -1422,9 +1444,10 @@ public class MainActivity extends BridgeActivity {
                 target = Locale.US;
                 nativeTts.setLanguage(target);
             }
-            pickNaturalTtsVoice(target);
-            nativeTts.setSpeechRate(0.98f);
-            nativeTts.setPitch(1.02f);
+            String g = (voiceGender == null) ? "female" : voiceGender.trim().toLowerCase(Locale.US);
+            pickNaturalTtsVoice(target, g);
+            nativeTts.setSpeechRate("male".equals(g) ? 0.95f : 0.97f);
+            nativeTts.setPitch("male".equals(g) ? 0.96f : ("neutral".equals(g) ? 1.0f : 1.04f));
             String uttId = "sandify_ai_" + System.currentTimeMillis();
             nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId);
         } catch (Exception ignored) {
@@ -1750,31 +1773,40 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void speakNativeText(String text, String langCode) {
+            speakNativeTextWithGender(text, langCode, "female");
+        }
+
+        @JavascriptInterface
+        public void speakNativeTextWithGender(String text, String langCode, String voiceGender) {
             if (text == null || text.trim().isEmpty()) return;
             final String safeText = text.trim().length() > 320 ? text.trim().substring(0, 320) : text.trim();
             final String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "hi-IN";
+            final String safeGender = (voiceGender != null && !voiceGender.trim().isEmpty()) ? voiceGender.trim().toLowerCase(Locale.US) : "female";
             runOnUiThread(() -> {
                 try {
                     if (nativeTts == null) {
                         pendingTtsText = safeText;
                         pendingTtsLang = safeLang;
+                        pendingTtsGender = safeGender;
                         nativeTts = new TextToSpeech(MainActivity.this, status -> {
                             if (status == TextToSpeech.SUCCESS && nativeTts != null) {
                                 nativeTtsReady = true;
                                 attachTtsProgressListener();
                                 String toSpeak = pendingTtsText;
                                 String langToUse = pendingTtsLang;
+                                String genderToUse = pendingTtsGender;
                                 pendingTtsText = "";
                                 if (toSpeak != null && !toSpeak.isEmpty()) {
-                                    applyTtsLocaleAndSpeak(toSpeak, langToUse);
+                                    applyTtsLocaleAndSpeak(toSpeak, langToUse, genderToUse);
                                 }
                             }
                         });
                     } else if (nativeTtsReady) {
-                        applyTtsLocaleAndSpeak(safeText, safeLang);
+                        applyTtsLocaleAndSpeak(safeText, safeLang, safeGender);
                     } else {
                         pendingTtsText = safeText;
                         pendingTtsLang = safeLang;
+                        pendingTtsGender = safeGender;
                     }
                 } catch (Exception ignored) {
                 }
