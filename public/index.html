@@ -989,6 +989,22 @@
         <button type="button" class="btn btn-secondary" id="btnClearLastPlayed">Clear Last Played Song</button>
       </div>
 
+      <!-- Sandify AI Voice Personality Settings (Default: Sweet Natural Indian Female) -->
+      <div class="sp-audio-block stack" id="settingsAiVoiceBox">
+        <div class="ai-voice-set-head">
+          <strong>Sandify AI Voice</strong>
+          <span class="ai-voice-set-tag" id="settingsAiVoiceStyleTag">Sweet, Soft Indian Female</span>
+        </div>
+        <div class="ai-voice-set-row">
+          <select id="settingsAiVoiceGender" class="sp-input ai-voice-select" aria-label="Choose Sandify AI Voice">
+            <option value="female" selected>Female Voice (Default)</option>
+            <option value="male">Male Voice</option>
+            <option value="neutral">Neutral Voice</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="btnPreviewAiVoice">Test Voice</button>
+        </div>
+      </div>
+
       <!-- Shown when ALREADY LOGGED IN -->
       <div id="accountLoggedInBox" class="stack hidden">
         <div class="verified-badge" id="accountProfileSummary">Free Member Active</div>
@@ -1503,6 +1519,11 @@
         </div>
         <div class="ai-head-right">
           <span class="ai-mic-live-dot hidden" id="aiMicPrivacyDot">&#9679; MIC ACTIVE</span>
+          <select id="aiVoiceGenderSelect" class="ai-lang-select ai-voice-pill-select" aria-label="Switch Sandify AI Voice">
+            <option value="female" selected>Female</option>
+            <option value="male">Male</option>
+            <option value="neutral">Neutral</option>
+          </select>
           <select id="aiLangSelect" class="ai-lang-select" aria-label="Switch AI Language">
             <option value="auto">Auto (Hinglish)</option>
             <option value="hi-IN">Hindi</option>

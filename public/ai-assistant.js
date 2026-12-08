@@ -14,6 +14,30 @@
   const LS_AI_LANG = 'sandify_ai_voice_lang_v68';
   const LS_AI_MUTE = 'sandify_ai_voice_mute_v68';
   const LS_MIC_EXPLAINED = 'sandify_ai_mic_explained_v68';
+  const LS_AI_VOICE_GENDER = 'sandify_ai_voice_gender_v70';
+
+  const DEFAULT_VOICE_CONFIG = {
+    assistantVoiceGender: 'female',
+    assistantLanguage: 'Hindi / Hinglish',
+    assistantVoiceStyle: 'Sweet, Soft, Natural Indian Female',
+    defaultVoice: 'Female'
+  };
+
+  function normalizeVoiceGender(raw) {
+    const g = String(raw || '').trim().toLowerCase();
+    if (g === 'male' || g === 'neutral') return g;
+    return 'female';
+  }
+
+  function sanitizeTextForNaturalSpeech(text) {
+    // Keeps exact words & grammatical gender 100% identical to displayed chat text!
+    // Strips only non-verbal symbols/markdown so TTS never reads "asterisk" or "emoji".
+    return String(text || '')
+      .replace(/[*_`~#]+/g, ' ')
+      .replace(/[•|]/g, ', ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -326,9 +350,15 @@
       this.cb = callbacks || {};
       this.isSpeaking = false;
       this.muted = false;
+      this.voiceGender = DEFAULT_VOICE_CONFIG.assistantVoiceGender; // Default: 'female'
       this.activeUtterance = null;
+      this.activeAudio = null;
+      this.activeAudioUrl = '';
+      this.ttsAbortCtrl = null;
+      this.speakSeq = 0;
       this.nativeFallbackTimer = null;
       this._onDoneCallback = null;
+      this.serverTtsCooldownUntil = 0;
     }
 
     setMuted(m) {
@@ -336,83 +366,120 @@
       if (this.muted) this.stop();
     }
 
-    pickVoice(synth, langCode) {
-      const voices = (synth && typeof synth.getVoices === 'function') ? synth.getVoices() : [];
-      if (!voices.length) return null;
-      const lc = String(langCode || 'hi-IN').toLowerCase();
-      const base = lc.split(/[-_]/)[0] || 'hi';
-      const exactRegex = new RegExp(`^${base}([-_]?in)?$`, 'i');
-      const prefixRegex = new RegExp(`^${base}[-_]?`, 'i');
-
-      // 1. Prefer high-quality Indian voice in exact selected language (hi, en, gu, pa, mr, bn, ta, te)
-      const bestExact = voices.find((v) => exactRegex.test(v.lang || '') && /natural|google|neural|swara|lekha|dhwani|shruti|tanishaa|pallavi|valluvar/i.test(v.name || ''))
-        || voices.find((v) => exactRegex.test(v.lang || ''))
-        || voices.find((v) => prefixRegex.test(v.lang || ''));
-      if (bestExact) return bestExact;
-
-      // 2. Graceful Indian English / Hindi fallback if device lacks that regional TTS pack
-      return (
-        voices.find((v) => /hi[-_]?in/i.test(v.lang || '')) ||
-        voices.find((v) => /en[-_]?in/i.test(v.lang || '')) ||
-        voices.find((v) => /^en[-_](gb|us)/i.test(v.lang || '')) ||
-        voices.find((v) => v.default) ||
-        voices[0]
-      );
+    setVoiceGender(gender) {
+      this.voiceGender = normalizeVoiceGender(gender);
     }
 
-    speak(text, langCode, onFinished) {
-      this.stop();
-      const clean = Sec.cleanUserInputText(String(text || ''), 300);
-      if (!clean || this.muted) {
-        if (typeof onFinished === 'function') onFinished();
-        return;
+    // Quality-ranked Indian voice selector (never picks blindly by substring alone!)
+    pickVoice(synth, langCode, voiceGender = 'female') {
+      const voices = (synth && typeof synth.getVoices === 'function') ? synth.getVoices() : [];
+      if (!voices.length) return null;
+      const g = normalizeVoiceGender(voiceGender || this.voiceGender);
+      const lc = String(langCode || 'hi-IN').toLowerCase();
+      const base = lc.split(/[-_]/)[0] || 'hi';
+
+      const femaleGoodRe = /(swara|neerja|lekha|isha|veena|dhwani|aarohi|tanishaa|pallavi|shruti|kavya|ananya|heera|kalpana|priya|aditi|kajal|google\s+हिन्दी|google\s+hindi|hi-in-x-hia|hi-in-x-hic|hi-in-x-hif|en-in-x-ena|en-in-x-enc|en-in-x-ahp|female|woman)/i;
+      const maleGoodRe = /(madhur|prabhat|rishi|niranjan|manohar|bashkar|valluvar|mohan|hemant|ravi|hi-in-x-hid|hi-in-x-hie|en-in-x-end|en-in-x-ene|male|man)/i;
+      const naturalBoostRe = /(online\s*\(natural\)|natural|neural|wavenet|google|studio|enhanced|premium)/i;
+
+      let best = null;
+      let bestScore = -9999;
+
+      for (const v of voices) {
+        if (!v) continue;
+        const name = String(v.name || '');
+        const lang = String(v.lang || '').toLowerCase();
+        const isIndian = /[-_]in\b/i.test(lang) || /\bindia\b/i.test(name);
+        const matchesLang = lang.startsWith(base + '-') || lang === base || (base === 'hi' && /हिन्दी|hindi/i.test(name));
+        const isHindiOrEnIn = /^hi([-_]|$)/i.test(lang) || /^en[-_]in/i.test(lang);
+
+        let score = 0;
+        if (matchesLang && isIndian) score += 90;
+        else if (matchesLang) score += 65;
+        else if (isHindiOrEnIn) score += 40;
+        else if (/^en[-_](gb|us)/i.test(lang)) score += 10;
+        else score -= 40;
+
+        if (naturalBoostRe.test(name)) score += 35;
+        if (/(swara|neerja|google\s+हिन्दी|lekha)/i.test(name) && g === 'female') score += 45;
+        if (/(madhur|prabhat|rishi)/i.test(name) && g === 'male') score += 45;
+
+        const looksFem = femaleGoodRe.test(name);
+        const looksMale = maleGoodRe.test(name) && !looksFem;
+
+        if (g === 'female') {
+          if (looksFem) score += 50;
+          if (looksMale) score -= 95;
+        } else if (g === 'male') {
+          if (looksMale) score += 50;
+          if (looksFem) score -= 95;
+        } else {
+          // Neutral: prefer calm balanced Indian voice
+          if (isIndian && naturalBoostRe.test(name)) score += 25;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          best = v;
+        }
       }
+      return best || voices[0];
+    }
 
-      this._onDoneCallback = onFinished || null;
+    speakWithBrowserOrNativeFallback(cleanSpeak, langCode, voiceGender, seq) {
+      if (seq !== this.speakSeq) return;
+      const g = normalizeVoiceGender(voiceGender || this.voiceGender);
+      const hasWebSynth = ('speechSynthesis' in window) && typeof SpeechSynthesisUtterance === 'function';
+      const webVoices = hasWebSynth && typeof window.speechSynthesis.getVoices === 'function'
+        ? window.speechSynthesis.getVoices() : [];
 
-      if (window.SandifyAndroid && typeof window.SandifyAndroid.speakNativeText === 'function') {
+      // Inside Android APK WebView where speechSynthesis has no voices, use Native Android TTS smoothly
+      const inApk = Boolean(window.SandifyAndroid && typeof window.SandifyAndroid.speakNativeText === 'function');
+      if (inApk && (!hasWebSynth || webVoices.length === 0)) {
         this.isSpeaking = true;
         if (this.cb.onStart) this.cb.onStart();
         try {
-          window.SandifyAndroid.speakNativeText(clean, langCode || 'hi-IN');
+          window.SandifyAndroid.speakNativeText(cleanSpeak, langCode || 'hi-IN');
         } catch {
           this.finishNow();
           return;
         }
-        const estMs = Math.min(14000, Math.max(3000, clean.length * 70));
+        const estMs = Math.min(16000, Math.max(3200, cleanSpeak.length * 75));
         this.nativeFallbackTimer = setTimeout(() => {
-          if (this.isSpeaking) this.finishNow();
+          if (this.isSpeaking && seq === this.speakSeq) this.finishNow();
         }, estMs);
         return;
       }
 
-      if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') {
-        if (typeof onFinished === 'function') onFinished();
+      if (!hasWebSynth) {
+        this.finishNow();
         return;
       }
 
       const synth = window.speechSynthesis;
       const run = () => {
+        if (seq !== this.speakSeq) return;
         try {
-          const u = new SpeechSynthesisUtterance(clean);
+          const u = new SpeechSynthesisUtterance(cleanSpeak);
           this.activeUtterance = u;
-          const v = this.pickVoice(synth, langCode);
+          const v = this.pickVoice(synth, langCode, g);
           if (v) { u.voice = v; u.lang = v.lang || (langCode || 'hi-IN'); }
-          else { u.lang = langCode || 'en-IN'; }
+          else { u.lang = langCode || 'hi-IN'; }
           u.volume = 1.0;
-          u.rate = 0.99;
-          u.pitch = 1.02;
+          // Comfortable natural cadence — ZERO squeaky/childish pitch manipulation!
+          u.rate = g === 'female' ? 0.96 : (g === 'male' ? 0.95 : 0.97);
+          u.pitch = g === 'female' ? 1.03 : (g === 'male' ? 0.96 : 1.0);
 
-          u.onstart = () => { this.isSpeaking = true; if (this.cb.onStart) this.cb.onStart(); };
-          u.onend = () => this.finishNow();
-          u.onerror = () => this.finishNow();
+          u.onstart = () => { if (seq === this.speakSeq) { this.isSpeaking = true; if (this.cb.onStart) this.cb.onStart(); } };
+          u.onend = () => { if (seq === this.speakSeq) this.finishNow(); };
+          u.onerror = () => { if (seq === this.speakSeq) this.finishNow(); };
 
           if (synth.paused) synth.resume();
           this.isSpeaking = true;
           if (this.cb.onStart) this.cb.onStart();
           synth.speak(u);
         } catch {
-          this.finishNow();
+          if (seq === this.speakSeq) this.finishNow();
         }
       };
 
@@ -436,6 +503,83 @@
       }
     }
 
+    async speak(text, langCode, onFinished, overrideGender = '') {
+      this.stop();
+      const rawClean = Sec.cleanUserInputText(String(text || ''), 300);
+      const cleanSpeak = sanitizeTextForNaturalSpeech(rawClean);
+      if (!cleanSpeak || this.muted) {
+        if (typeof onFinished === 'function') onFinished();
+        return;
+      }
+
+      const seq = ++this.speakSeq;
+      const g = normalizeVoiceGender(overrideGender || this.voiceGender);
+      this._onDoneCallback = onFinished || null;
+
+      // Priority 1: Server Neural Indian Voice (/api/ai-assistant/tts) — works inside EXISTING APK & Web with ZERO reinstall!
+      const now = Date.now();
+      if (navigator.onLine && now >= this.serverTtsCooldownUntil) {
+        const ctrl = new AbortController();
+        this.ttsAbortCtrl = ctrl;
+        const timeoutId = setTimeout(() => { try { ctrl.abort(); } catch { /* ignore */ } }, 5200);
+        try {
+          const res = await fetch(`${API_BASE}/api/ai-assistant/tts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({ text: cleanSpeak, lang: langCode || 'hi-IN', voiceGender: g })
+          });
+          clearTimeout(timeoutId);
+          if (seq !== this.speakSeq) return;
+          const ct = String(res.headers.get('Content-Type') || '').toLowerCase();
+          if (res.ok && ct.startsWith('audio/')) {
+            const blob = await res.blob();
+            if (seq !== this.speakSeq) return;
+            if (blob && blob.size > 400) {
+              const url = URL.createObjectURL(blob);
+              this.activeAudioUrl = url;
+              const aud = new Audio(url);
+              this.activeAudio = aud;
+              aud.preload = 'auto';
+              aud.onplay = () => {
+                if (seq !== this.speakSeq) return;
+                this.isSpeaking = true;
+                if (this.cb.onStart) this.cb.onStart();
+              };
+              aud.onended = () => { if (seq === this.speakSeq) this.finishNow(); };
+              aud.onerror = () => {
+                if (seq === this.speakSeq) {
+                  this.cleanupAudioOnly();
+                  this.speakWithBrowserOrNativeFallback(cleanSpeak, langCode, g, seq);
+                }
+              };
+              this.isSpeaking = true;
+              if (this.cb.onStart) this.cb.onStart();
+              try {
+                await aud.play();
+                return;
+              } catch {
+                this.cleanupAudioOnly();
+                this.speakWithBrowserOrNativeFallback(cleanSpeak, langCode, g, seq);
+                return;
+              }
+            }
+          } else {
+            // Backend returned fallback=device_tts or 429: cool down briefly (90s) so replies stay snappy!
+            this.serverTtsCooldownUntil = Date.now() + 90000;
+          }
+        } catch {
+          clearTimeout(timeoutId);
+          if (seq !== this.speakSeq) return;
+        } finally {
+          if (this.ttsAbortCtrl === ctrl) this.ttsAbortCtrl = null;
+        }
+      }
+
+      if (seq !== this.speakSeq) return;
+      this.speakWithBrowserOrNativeFallback(cleanSpeak, langCode, g, seq);
+    }
+
     handleNativeEvent(ev) {
       if (!ev || !ev.type) return;
       if (ev.type === 'start') {
@@ -446,8 +590,26 @@
       }
     }
 
+    cleanupAudioOnly() {
+      if (this.activeAudio) {
+        try {
+          this.activeAudio.onplay = null;
+          this.activeAudio.onended = null;
+          this.activeAudio.onerror = null;
+          this.activeAudio.pause();
+          this.activeAudio.src = '';
+        } catch { /* ignore */ }
+        this.activeAudio = null;
+      }
+      if (this.activeAudioUrl) {
+        try { URL.revokeObjectURL(this.activeAudioUrl); } catch { /* ignore */ }
+        this.activeAudioUrl = '';
+      }
+    }
+
     finishNow() {
       if (this.nativeFallbackTimer) { clearTimeout(this.nativeFallbackTimer); this.nativeFallbackTimer = null; }
+      this.cleanupAudioOnly();
       this.isSpeaking = false;
       this.activeUtterance = null;
       const doneCb = this._onDoneCallback;
@@ -457,7 +619,10 @@
     }
 
     stop() {
+      this.speakSeq++;
+      if (this.ttsAbortCtrl) { try { this.ttsAbortCtrl.abort(); } catch { /* ignore */ } this.ttsAbortCtrl = null; }
       if (this.nativeFallbackTimer) { clearTimeout(this.nativeFallbackTimer); this.nativeFallbackTimer = null; }
+      this.cleanupAudioOnly();
       this._onDoneCallback = null;
       this.isSpeaking = false;
       this.activeUtterance = null;
@@ -478,6 +643,7 @@
     conversationActive: false,
     state: 'idle',
     preferredLang: 'auto',
+    voiceGender: DEFAULT_VOICE_CONFIG.assistantVoiceGender,
     muted: false,
     history: [],
     playedTrackIds: [],
@@ -497,6 +663,7 @@
       if (!$('sandifyAiOverlay')) return;
       try {
         this.preferredLang = localStorage.getItem(LS_AI_LANG) || 'auto';
+        this.voiceGender = normalizeVoiceGender(localStorage.getItem(LS_AI_VOICE_GENDER) || DEFAULT_VOICE_CONFIG.assistantVoiceGender);
         this.muted = localStorage.getItem(LS_AI_MUTE) === '1';
       } catch { /* ignore */ }
 
@@ -638,8 +805,10 @@
         this.updateNowPlayingProgress(ev.detail.curSec, ev.detail.durSec);
       });
 
+      this.voiceOut.setVoiceGender(this.voiceGender);
       this.bindDomEvents();
       this.syncMuteButtonUi();
+      this.syncVoiceGenderUi();
       if ($('aiLangSelect')) $('aiLangSelect').value = this.preferredLang;
     },
 
@@ -664,6 +833,32 @@
           window.SandifyAndroid.openAppPermissionSettings();
         }
       });
+
+      const onVoiceGenderChanged = (nextVal) => {
+        this.setVoiceGender(nextVal);
+      };
+      if ($('aiVoiceGenderSelect')) {
+        $('aiVoiceGenderSelect').addEventListener('change', (ev) => onVoiceGenderChanged(ev.target.value));
+      }
+      if ($('settingsAiVoiceGender')) {
+        $('settingsAiVoiceGender').addEventListener('change', (ev) => onVoiceGenderChanged(ev.target.value));
+      }
+      if ($('btnPreviewAiVoice')) {
+        $('btnPreviewAiVoice').addEventListener('click', () => {
+          const sampleMap = {
+            female: 'Hello! Main Sandify AI hoon. Main aapka favourite gaana play kar rahi hoon!',
+            male: 'Hello! Main Sandify AI hoon. Main aapka favourite gaana play kar raha hoon!',
+            neutral: 'Hello! Sandify AI ready hai. Aapka favourite gaana abhi play ho raha hai!'
+          };
+          const prevMuted = this.muted;
+          if (this.voiceOut) {
+            this.voiceOut.setMuted(false);
+            this.voiceOut.speak(sampleMap[this.voiceGender] || sampleMap.female, 'hi-IN', () => {
+              if (this.voiceOut) this.voiceOut.setMuted(prevMuted);
+            }, this.voiceGender);
+          }
+        });
+      }
 
       if ($('aiLangSelect')) {
         $('aiLangSelect').addEventListener('change', (ev) => {
@@ -800,6 +995,30 @@
       if ($('aiMicPermBanner')) $('aiMicPermBanner').classList.add('hidden');
     },
 
+    setVoiceGender(nextGender) {
+      this.voiceGender = normalizeVoiceGender(nextGender);
+      try { localStorage.setItem(LS_AI_VOICE_GENDER, this.voiceGender); } catch { /* ignore */ }
+      if (this.voiceOut) this.voiceOut.setVoiceGender(this.voiceGender);
+      this.syncVoiceGenderUi();
+      if (this.isOpen) {
+        const label = this.voiceGender === 'male' ? 'Male Voice' : (this.voiceGender === 'neutral' ? 'Neutral Voice' : 'Female Voice');
+        this.setLiveCaption(`Sandify AI switched to ${label}`);
+      }
+    },
+
+    syncVoiceGenderUi() {
+      if ($('aiVoiceGenderSelect')) $('aiVoiceGenderSelect').value = this.voiceGender;
+      if ($('settingsAiVoiceGender')) $('settingsAiVoiceGender').value = this.voiceGender;
+      if ($('settingsAiVoiceStyleTag')) {
+        const styleMap = {
+          female: 'Sweet, Soft Indian Female',
+          male: 'Warm Indian Male',
+          neutral: 'Balanced Neutral Voice'
+        };
+        $('settingsAiVoiceStyleTag').textContent = styleMap[this.voiceGender] || styleMap.female;
+      }
+    },
+
     syncMuteButtonUi() {
       const btn = $('btnAiMuteVoice');
       if (!btn) return;
@@ -920,9 +1139,12 @@
 
       if (!this.history.length && $('aiChatStream') && !$('aiChatStream').children.length) {
         const userName = this.callBridge('getUserFirstName') || '';
+        const verbPhrase = this.voiceGender === 'male'
+          ? 'main turant play kar dunga!'
+          : (this.voiceGender === 'neutral' ? 'abhi turant play kar dete hain!' : 'main turant play kar dungi!');
         const greet = userName
-          ? `Hello ${userName}! Welcome to Sandify. Koi song, singer ya apna mood batayein — main turant play kar dungi!`
-          : 'Hello! Welcome to Sandify. Koi song, singer ya apna mood batayein — main turant play kar dungi!';
+          ? `Hello ${userName}! Welcome to Sandify. Koi song, singer ya apna mood batayein — ${verbPhrase}`
+          : `Hello! Welcome to Sandify. Koi song, singer ya apna mood batayein — ${verbPhrase}`;
         this.lastAiReply = greet;
         this.lastAiReplyLang = 'hi-IN';
         this.appendMessageBubble('assistant', greet);
@@ -1140,6 +1362,7 @@
               isPlaying: Boolean(np.isPlaying)
             } : null,
             preferredLang: this.preferredLang,
+            voiceGender: this.voiceGender,
             excludeTrackIds: this.playedTrackIds.slice(-45),
             excludeTitles: this.playedTrackTitles.slice(-45),
             userName
