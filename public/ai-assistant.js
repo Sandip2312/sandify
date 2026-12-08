@@ -354,6 +354,8 @@
       this.activeUtterance = null;
       this.activeAudio = null;
       this.activeAudioUrl = '';
+      this.webAudioCtx = null;
+      this.webAudioSrc = null;
       this.ttsAbortCtrl = null;
       this.speakSeq = 0;
       this.nativeFallbackTimer = null;
@@ -368,6 +370,7 @@
 
     setVoiceGender(gender) {
       this.voiceGender = normalizeVoiceGender(gender);
+      this.serverTtsCooldownUntil = 0;
     }
 
     // Quality-ranked Indian voice selector (never picks blindly by substring alone!)
@@ -378,7 +381,7 @@
       const lc = String(langCode || 'hi-IN').toLowerCase();
       const base = lc.split(/[-_]/)[0] || 'hi';
 
-      const femaleGoodRe = /(swara|neerja|lekha|isha|veena|dhwani|aarohi|tanishaa|pallavi|shruti|kavya|ananya|heera|kalpana|priya|aditi|kajal|google\s+हिन्दी|google\s+hindi|hi-in-x-hia|hi-in-x-hic|hi-in-x-hif|en-in-x-ena|en-in-x-enc|en-in-x-ahp|female|woman)/i;
+      const femaleGoodRe = /(swara|neerja|lekha|isha|veena|dhwani|aarohi|tanishaa|pallavi|shruti|kavya|ananya|heera|kalpana|priya|aditi|kajal|google\s+हिन्दी|google\s+hindi|hi-in-x-hia|hi-in-x-hic|hi-in-x-cfn|en-in-x-ena|en-in-x-enc|en-in-x-ahp|en-in-x-cxx|female|woman)/i;
       const maleGoodRe = /(madhur|prabhat|rishi|niranjan|manohar|bashkar|valluvar|mohan|hemant|ravi|hi-in-x-hid|hi-in-x-hie|en-in-x-end|en-in-x-ene|male|man)/i;
       const naturalBoostRe = /(online\s*\(natural\)|natural|neural|wavenet|google|studio|enhanced|premium)/i;
 
@@ -516,12 +519,13 @@
       const g = normalizeVoiceGender(overrideGender || this.voiceGender);
       this._onDoneCallback = onFinished || null;
 
-      // Priority 1: Server Neural Indian Voice (/api/ai-assistant/tts) — works inside EXISTING APK & Web with ZERO reinstall!
+      // Priority 1: Server Natural Indian Female/Male/Neutral Audio (/api/ai-assistant/tts)
+      // Works inside EXISTING installed Android APK & Web with ZERO reinstall!
       const now = Date.now();
       if (navigator.onLine && now >= this.serverTtsCooldownUntil) {
         const ctrl = new AbortController();
         this.ttsAbortCtrl = ctrl;
-        const timeoutId = setTimeout(() => { try { ctrl.abort(); } catch { /* ignore */ } }, 5200);
+        const timeoutId = setTimeout(() => { try { ctrl.abort(); } catch { /* ignore */ } }, 9500);
         try {
           const res = await fetch(`${API_BASE}/api/ai-assistant/tts`, {
             method: 'POST',
@@ -533,40 +537,14 @@
           if (seq !== this.speakSeq) return;
           const ct = String(res.headers.get('Content-Type') || '').toLowerCase();
           if (res.ok && ct.startsWith('audio/')) {
-            const blob = await res.blob();
+            const arrayBuf = await res.arrayBuffer();
             if (seq !== this.speakSeq) return;
-            if (blob && blob.size > 400) {
-              const url = URL.createObjectURL(blob);
-              this.activeAudioUrl = url;
-              const aud = new Audio(url);
-              this.activeAudio = aud;
-              aud.preload = 'auto';
-              aud.onplay = () => {
-                if (seq !== this.speakSeq) return;
-                this.isSpeaking = true;
-                if (this.cb.onStart) this.cb.onStart();
-              };
-              aud.onended = () => { if (seq === this.speakSeq) this.finishNow(); };
-              aud.onerror = () => {
-                if (seq === this.speakSeq) {
-                  this.cleanupAudioOnly();
-                  this.speakWithBrowserOrNativeFallback(cleanSpeak, langCode, g, seq);
-                }
-              };
-              this.isSpeaking = true;
-              if (this.cb.onStart) this.cb.onStart();
-              try {
-                await aud.play();
-                return;
-              } catch {
-                this.cleanupAudioOnly();
-                this.speakWithBrowserOrNativeFallback(cleanSpeak, langCode, g, seq);
-                return;
-              }
+            if (arrayBuf && arrayBuf.byteLength > 250) {
+              const played = await this.playAudioBufferReliably(arrayBuf, ct, seq);
+              if (played) return;
             }
-          } else {
-            // Backend returned fallback=device_tts or 429: cool down briefly (90s) so replies stay snappy!
-            this.serverTtsCooldownUntil = Date.now() + 90000;
+          } else if (res.status === 429) {
+            this.serverTtsCooldownUntil = Date.now() + 20000;
           }
         } catch {
           clearTimeout(timeoutId);
@@ -590,7 +568,80 @@
       }
     }
 
+    async playAudioBufferReliably(arrayBuf, mimeType, seq) {
+      // Method A: HTML5 Audio with blob URL (fast, hardware-accelerated)
+      try {
+        const blob = new Blob([arrayBuf], { type: mimeType || 'audio/mpeg' });
+        const url = URL.createObjectURL(blob);
+        this.activeAudioUrl = url;
+        const aud = new Audio(url);
+        this.activeAudio = aud;
+        aud.preload = 'auto';
+        aud.volume = 1.0;
+
+        const startedOk = await new Promise((resolve) => {
+          let settled = false;
+          const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+          aud.onplay = () => {
+            if (seq !== this.speakSeq) { done(false); return; }
+            this.isSpeaking = true;
+            if (this.cb.onStart) this.cb.onStart();
+            done(true);
+          };
+          aud.onended = () => { if (seq === this.speakSeq) this.finishNow(); };
+          aud.onerror = () => done(false);
+          const p = aud.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (seq === this.speakSeq) {
+                this.isSpeaking = true;
+                if (this.cb.onStart) this.cb.onStart();
+                done(true);
+              } else done(false);
+            }).catch(() => done(false));
+          }
+          setTimeout(() => done(false), 1800);
+        });
+        if (startedOk) return true;
+        this.cleanupAudioOnly();
+      } catch {
+        this.cleanupAudioOnly();
+      }
+
+      if (seq !== this.speakSeq) return false;
+
+      // Method B: Web Audio API decodeAudioData fallback (bypasses WebView <audio> element quirks!)
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        if (!this.webAudioCtx || this.webAudioCtx.state === 'closed') {
+          this.webAudioCtx = new AudioCtx();
+        }
+        if (this.webAudioCtx.state === 'suspended') {
+          await this.webAudioCtx.resume().catch(() => {});
+        }
+        const decoded = await this.webAudioCtx.decodeAudioData(arrayBuf.slice(0));
+        if (seq !== this.speakSeq) return false;
+        const src = this.webAudioCtx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(this.webAudioCtx.destination);
+        this.webAudioSrc = src;
+        src.onended = () => { if (seq === this.speakSeq) this.finishNow(); };
+        this.isSpeaking = true;
+        if (this.cb.onStart) this.cb.onStart();
+        src.start(0);
+        return true;
+      } catch {
+        this.cleanupAudioOnly();
+        return false;
+      }
+    }
+
     cleanupAudioOnly() {
+      if (this.webAudioSrc) {
+        try { this.webAudioSrc.onended = null; this.webAudioSrc.stop(); this.webAudioSrc.disconnect(); } catch { /* ignore */ }
+        this.webAudioSrc = null;
+      }
       if (this.activeAudio) {
         try {
           this.activeAudio.onplay = null;
@@ -852,6 +903,7 @@
           };
           const prevMuted = this.muted;
           if (this.voiceOut) {
+            this.voiceOut.serverTtsCooldownUntil = 0;
             this.voiceOut.setMuted(false);
             this.voiceOut.speak(sampleMap[this.voiceGender] || sampleMap.female, 'hi-IN', () => {
               if (this.voiceOut) this.voiceOut.setMuted(prevMuted);
