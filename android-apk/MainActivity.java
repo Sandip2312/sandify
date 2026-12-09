@@ -91,6 +91,7 @@ import org.json.JSONObject;
 public class MainActivity extends BridgeActivity {
     private static final int REQ_POST_NOTIFICATIONS = 4091;
     private static final int REQ_RECORD_AUDIO = 4092;
+    private volatile boolean pendingStartWakeWordAfterPerm = false;
     private static final String SITE_ORIGIN = "https://sandify.in";
 
     private boolean sandifyBridgeAttached = false;
@@ -908,6 +909,11 @@ public class MainActivity extends BridgeActivity {
         // All voice input runs headlessly inside Sandify's own in-app microphone UI.
         configureWebViewAndBridgeIfNeeded();
 
+        SandifyWakeWordService.setWakeCommandListener(spokenText -> runOnUiThread(() -> {
+            String safeSpoken = JSONObject.quote(spokenText != null ? spokenText : "");
+            dispatchJs("if(typeof window.sandifyOnBackgroundWakeCommand==='function'){window.sandifyOnBackgroundWakeCommand(" + safeSpoken + ");}");
+        }));
+
         SandifyDailyNotificationReceiver.ensureChannel(this);
         SandifyDailyNotificationScheduler.rescheduleFromStorage(this);
         SharedPreferences mainPrefs = getSharedPreferences(PREFS_MAIN, Context.MODE_PRIVATE);
@@ -1089,6 +1095,12 @@ public class MainActivity extends BridgeActivity {
             } else {
                 pendingStartSttAfterPerm = false;
             }
+            if (granted && pendingStartWakeWordAfterPerm) {
+                pendingStartWakeWordAfterPerm = false;
+                startWakeWordServiceInternal();
+            } else {
+                pendingStartWakeWordAfterPerm = false;
+            }
         }
     }
 
@@ -1128,6 +1140,7 @@ public class MainActivity extends BridgeActivity {
             nativeTts = null;
             nativeTtsReady = false;
         }
+        SandifyWakeWordService.setWakeCommandListener(null);
         super.onDestroy();
     }
 
@@ -1170,6 +1183,20 @@ public class MainActivity extends BridgeActivity {
             try { nativeSpeechRecognizer.destroy(); } catch (Exception ignored) {}
             nativeSpeechRecognizer = null;
         }
+        SandifyWakeWordService.setTemporarilyPaused(false);
+    }
+
+    private void startWakeWordServiceInternal() {
+        try {
+            Intent svc = new Intent(MainActivity.this, SandifyWakeWordService.class);
+            ContextCompat.startForegroundService(MainActivity.this, svc);
+        } catch (Exception ignored) {}
+    }
+
+    private void stopWakeWordServiceInternal() {
+        try {
+            stopService(new Intent(MainActivity.this, SandifyWakeWordService.class));
+        } catch (Exception ignored) {}
     }
 
     private ComponentName findRecognitionServiceComponent() {
@@ -1232,6 +1259,7 @@ public class MainActivity extends BridgeActivity {
             try { nativeTts.stop(); } catch (Exception ignored) {}
         }
         teardownNativeSpeechRecognizer();
+        SandifyWakeWordService.setTemporarilyPaused(true);
 
         try {
             nativeSpeechRecognizer = createBestSpeechRecognizer();
@@ -1772,6 +1800,38 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasBackgroundWakeWord() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean isBackgroundWakeWordRunning() {
+            return SandifyWakeWordService.isServiceRunning();
+        }
+
+        @JavascriptInterface
+        public void startBackgroundWakeWord() {
+            runOnUiThread(() -> {
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                    startWakeWordServiceInternal();
+                } else {
+                    pendingStartWakeWordAfterPerm = true;
+                    ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        new String[]{Manifest.permission.RECORD_AUDIO},
+                        REQ_RECORD_AUDIO
+                    );
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopBackgroundWakeWord() {
+            runOnUiThread(MainActivity.this::stopWakeWordServiceInternal);
+        }
+
+        @JavascriptInterface
         public void speakNativeText(String text, String langCode) {
             speakNativeTextWithGender(text, langCode, "female");
         }
@@ -2056,6 +2116,7 @@ public class MainActivity extends BridgeActivity {
                 obj.put("micPermission", ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
                 obj.put("nativeEq", true);
                 obj.put("appendQueue", true);
+                obj.put("backgroundWakeWord", true);
             } catch (Exception ignored) {
             }
             return obj.toString();
