@@ -22,6 +22,35 @@ const media3Deps = [
   '    implementation "androidx.core:core-splashscreen:1.0.1"'
 ].join('\n');
 
+
+// Strictly strip any default/transitive ad network, advertising-ID, or tracking libraries (Amazon Appstore Policy)
+const stripAdLibrariesBlock = [
+  'configurations.all {',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-ads\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-ads-lite\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-ads-base\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-ads-identifier\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-measurement\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-measurement-api\'',
+  '    exclude group: \'com.google.android.gms\', module: \'play-services-measurement-sdk\'',
+  '    exclude group: \'com.google.ads.mediation\'',
+  '    exclude group: \'com.google.android.ump\'',
+  '    exclude group: \'com.facebook.android\'',
+  '    exclude group: \'com.applovin\'',
+  '    exclude group: \'com.unity3d.ads\'',
+  '    exclude group: \'com.ironsource.sdk\'',
+  '    exclude group: \'com.vungle\'',
+  '    exclude group: \'com.chartboost\'',
+  '    exclude group: \'com.inmobi.monetization\'',
+  '    exclude group: \'com.startapp\'',
+  '}',
+  ''
+].join('\n');
+
+if (!text.includes('play-services-ads-identifier')) {
+  text = text.replace(/dependencies\s*\{/, `${stripAdLibrariesBlock}\ndependencies {`);
+}
+
 if (!text.includes('androidx.media3:media3-exoplayer')) {
   text = text.replace(/dependencies\s*\{/, `dependencies {\n${media3Deps}`);
 }
