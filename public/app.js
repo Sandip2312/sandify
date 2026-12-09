@@ -483,7 +483,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.0.0',
+          appVersion: 'v7.0.4',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -5469,6 +5469,11 @@
     return Boolean((audio && !audio.paused && !audio.ended && audio.currentSrc) || (activeNativeMedia3 && nativeMedia3Playing));
   }
 
+  function isAnyAudioPlaying() {
+    if (isPermittedAudioPlayingNow()) return true;
+    return Boolean(activeYtEmbedPlaying && !userPausedAudio);
+  }
+
   function handleSmartBackPress(fromPopState = false) {
     // 1. If Exit Confirmation popup is open -> close it cleanly (never trap user)
     const exitModal = $('exitConfirmModal');
@@ -7808,7 +7813,7 @@
     setTimeout(() => {
       const pref = getAiMoodPref();
       const cooldownOk = (Date.now() - pref.lastPromptMs) > (4 * 60 * 60 * 1000);
-      const anyModalOpen = ['authModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'voiceSearchModal'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+      const anyModalOpen = ['authModal', 'apkUpdatePopupModal', 'dailyNotifModal', 'voiceSearchModal', 'sandifyAiOverlay'].some((id) => $(id) && !$(id).classList.contains('hidden'));
       if (pref.askOnOpen && cooldownOk && navigator.onLine && !isAnyAudioPlaying() && !anyModalOpen && activeView === 'home') {
         openAiMoodModal(true);
       }
