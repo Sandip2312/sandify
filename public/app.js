@@ -486,7 +486,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.2.1',
+          appVersion: 'v7.2.2',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -8670,6 +8670,72 @@
       }
     }
 
+    let batteryPromptEl = null;
+
+    function hideBatteryUnrestrictedPrompt() {
+      if (batteryPromptEl && batteryPromptEl.parentNode) {
+        batteryPromptEl.style.display = 'none';
+      }
+    }
+
+    function showBatteryUnrestrictedPrompt() {
+      if (!inAndroidApk || !window.SandifyAndroid) return;
+      if (typeof window.SandifyAndroid.isBatteryOptimizationIgnored === 'function' && window.SandifyAndroid.isBatteryOptimizationIgnored()) {
+        hideBatteryUnrestrictedPrompt();
+        return;
+      }
+      if (typeof window.SandifyAndroid.requestBatteryUnrestricted !== 'function') return;
+
+      if (!batteryPromptEl || !batteryPromptEl.isConnected) {
+        const card = document.createElement('div');
+        card.id = 'sandifyBatteryPromptCard';
+        card.style.cssText = 'position:fixed;left:50%;bottom:148px;transform:translateX(-50%);z-index:10000;width:min(92vw,390px);background:rgba(14,20,24,0.97);border:1px solid #1ed760;border-radius:16px;padding:14px 16px;box-shadow:0 12px 34px rgba(0,0,0,0.65);color:#fff;font-family:inherit;';
+
+        const title = document.createElement('div');
+        title.style.cssText = 'font-size:14px;font-weight:700;color:#1ed760;margin-bottom:5px;';
+        title.textContent = '🔋 Background Mode Allow Karein';
+
+        const desc = document.createElement('div');
+        desc.style.cssText = 'font-size:12.5px;line-height:1.45;color:#d1d5db;margin-bottom:12px;';
+        desc.textContent = 'App minimize ya screen OFF hone par bhi "Hey Sandify" sunne ke liye Battery Unrestricted allow karein (1-tap popup khulega).';
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;';
+
+        const laterBtn = document.createElement('button');
+        laterBtn.type = 'button';
+        laterBtn.textContent = 'Later';
+        laterBtn.style.cssText = 'padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#d1d5db;font-size:12px;font-weight:600;cursor:pointer;';
+        laterBtn.addEventListener('click', () => hideBatteryUnrestrictedPrompt());
+
+        const allowBtn = document.createElement('button');
+        allowBtn.type = 'button';
+        allowBtn.textContent = 'Allow Background Run';
+        allowBtn.style.cssText = 'padding:7px 15px;border-radius:999px;border:none;background:#1ed760;color:#052e16;font-size:12px;font-weight:800;cursor:pointer;';
+        allowBtn.addEventListener('click', () => {
+          try {
+            window.SandifyAndroid.requestBatteryUnrestricted();
+          } catch { /* ignore */ }
+        });
+
+        row.append(laterBtn, allowBtn);
+        card.append(title, desc, row);
+        document.body.appendChild(card);
+        batteryPromptEl = card;
+      }
+      batteryPromptEl.style.display = 'block';
+    }
+
+    window.sandifyOnBatteryOptStatusChanged = (isUnrestricted) => {
+      if (isUnrestricted) {
+        const wasVisible = Boolean(batteryPromptEl && batteryPromptEl.style.display === 'block');
+        hideBatteryUnrestrictedPrompt();
+        if (wasVisible) {
+          showWakeStatusPill('🔋 Background Mode Allowed! Ab screen OFF mein bhi Hey Sandify chalega.', 4500, true);
+        }
+      }
+    };
+
     async function toggleWakeWordMode(forceState) {
       const next = typeof forceState === 'boolean' ? forceState : !wakeEnabled;
       const hasNativeBg = Boolean(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function');
@@ -8693,6 +8759,9 @@
         startWakeWatchdog();
         requestWakeScreenLock();
         startWebWakeListener();
+        if (hasNativeBg) {
+          setTimeout(() => showBatteryUnrestrictedPrompt(), 750);
+        }
         showWakeStatusPill(
           hasNativeBg
             ? '🟢 Hey Sandify LIVE (Background Ready!) — Bolein "Hey Sandify" ya "Hey Music"'
@@ -8705,6 +8774,7 @@
         stopWebWakeListener();
         releaseWakeScreenLock();
         hideWakeStatusPill();
+        hideBatteryUnrestrictedPrompt();
         duckAudioDeepForWake(false);
         if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.stopBackgroundWakeWord === 'function') {
           try { window.SandifyAndroid.stopBackgroundWakeWord(); } catch { /* ignore */ }
@@ -8720,7 +8790,8 @@
       enable: () => toggleWakeWordMode(true),
       disable: () => toggleWakeWordMode(false),
       pauseTemporarily: () => stopWebWakeListener(),
-      resumeIfEnabled: () => { if (wakeEnabled) startWebWakeListener(); }
+      resumeIfEnabled: () => { if (wakeEnabled) startWebWakeListener(); },
+      requestBatteryUnrestricted: () => showBatteryUnrestrictedPrompt()
     });
 
     // Inject compact "Hey Sandify" toggle pill cleanly next to the Top AI button (zero HTML edit required!)
