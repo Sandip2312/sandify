@@ -14,12 +14,12 @@ on:
       version_name:
         description: 'App versionName (e.g. 6.1.0)'
         required: true
-        default: '7.2.2'
+        default: '7.2.3'
         type: string
       version_code:
         description: 'Monotonic integer versionCode (e.g. 610)'
         required: true
-        default: '722'
+        default: '723'
         type: string
 
 permissions:
@@ -135,6 +135,20 @@ jobs:
             cp "$RAW_APK" "$OUT_APK"
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
             "$APKSIGNER" verify --verbose "$OUT_APK"
+            APKANALYZER=$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer | sort -V | tail -n 1)
+            if [ -n "$APKANALYZER" ]; then
+              echo "=== Merged AndroidManifest.xml Permissions Audit ==="
+              "$APKANALYZER" manifest print "$OUT_APK" | grep -iE "uses-permission|service|receiver" || true
+              if "$APKANALYZER" manifest print "$OUT_APK" | grep -qi "AD_ID"; then
+                echo "ERROR: AD_ID permission leaked into merged manifest!"
+                exit 1
+              fi
+              if "$APKANALYZER" dex packages "$OUT_APK" | grep -qiE "play\.services\.ads|admob|applovin|unity3d\.ads|ironsource|startapp|chartboost|inmobi"; then
+                echo "ERROR: Ad network SDK classes found in DEX!"
+                exit 1
+              fi
+              echo "[PASS] Zero AD_ID permission and zero ad-network SDK classes verified in APK."
+            fi
           else
             ./gradlew assembleDebug
             RAW_APK="app/build/outputs/apk/debug/app-debug.apk"
