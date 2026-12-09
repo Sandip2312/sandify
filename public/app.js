@@ -394,7 +394,7 @@
     { id: 'rajasthani', label: 'Rajasthani',      sub: 'Folk, Wedding & DJ',    query: 'popular rajasthani songs',      cls: 'cat-rajasthani' },
     { id: 'gujarati',   label: 'Gujarati',        sub: 'Lokgeet, Folk & Pop',   query: 'latest gujarati songs',         cls: 'cat-gujarati' },
     { id: 'garba',      label: 'Gujarati Garba',  sub: 'Garba & Dandiya Raas',  query: 'gujarati garba dandiya songs',  cls: 'cat-garba' },
-    { id: 'hindi',      label: 'Hindi',           sub: 'Bollywood & Latest',    query: 'latest hindi songs 2026',       cls: 'cat-hindi' },
+    { id: 'hindi',      label: 'Hindi',           sub: 'Bollywood & Latest',    query: 'trending hindi songs',          cls: 'cat-hindi' },
     { id: 'punjabi',    label: 'Punjabi',         sub: 'Bhangra & Pop Hits',    query: 'latest punjabi songs 2026',     cls: 'cat-punjabi' },
     { id: 'bhojpuri',   label: 'Bhojpuri',        sub: 'Trending Chartbusters', query: 'latest bhojpuri songs 2026',    cls: 'cat-bhojpuri' },
     { id: 'haryanvi',   label: 'Haryanvi',        sub: 'DJ & Folk Hits',        query: 'latest haryanvi songs 2026',    cls: 'cat-haryanvi' },
@@ -411,7 +411,7 @@
     { id: 'folk',       label: 'Indian Folk',     sub: 'Lokgeet & Traditional', query: 'rajasthani gujarati folk songs',cls: 'cat-folk' },
     { id: 'classical',  label: 'Indian Classical',sub: 'Raga, Sitar & Vocal',   query: 'indian classical raga sitar',   cls: 'cat-classical' },
     { id: 'sufi',       label: 'Sufi',            sub: 'Qawwali & Soulful',     query: 'sufi qawwali songs',            cls: 'cat-sufi' },
-    { id: 'english',    label: 'English',         sub: 'Global Pop & Hits',     query: 'latest english pop 2026',       cls: 'cat-english' },
+    { id: 'english',    label: 'English',         sub: 'Global Pop & Hits',     query: 'top english pop hits',          cls: 'cat-english' },
     { id: 'indie',      label: 'Indie Music',     sub: 'Independent Artists',   query: 'indian indie songs 2026',       cls: 'cat-indie' },
     { id: 'romantic',   label: 'Romantic',        sub: 'Love & Melodies',       query: 'hindi romantic love songs',     cls: 'cat-romantic' },
     { id: 'sad',        label: 'Sad',             sub: 'Soulful & Heartbreak',  query: 'hindi sad emotional songs',     cls: 'cat-sad' },
@@ -483,7 +483,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.0.4',
+          appVersion: 'v7.1.0',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -1301,7 +1301,7 @@
         isCircle: true,
         showOverlay: false,
         rankPill: a.badge || `#${idx + 1}`,
-        onClick: () => openDynamicCollection(a.name, `POPULAR ARTIST • #${idx + 1}`, a.sub || `Top songs by ${a.name}`, a.query || a.name, 'grad-radio-gold', true, a.cover)
+        onClick: () => openDynamicCollection(a.name, `POPULAR ARTIST • #${idx + 1}`, a.sub || `Top songs by ${a.name}`, a.name, 'grad-radio-gold', true, a.cover, { mode: 'artist', artistName: a.name })
       }));
     });
 
@@ -1652,7 +1652,7 @@
         btn.append(n, s);
         btn.addEventListener('click', () => {
           selectHomeCategory(cat.id);
-          openDynamicCollection(cat.label, 'CATEGORY', `${cat.sub} on Sandify`, cat.query, 'grad-bollywood', false, '');
+          openDynamicCollection(cat.label, 'CATEGORY', `${cat.sub} on Sandify`, cat.query, 'grad-bollywood', false, '', { mode: 'category', catId: cat.id });
         });
         grid.appendChild(btn);
       });
@@ -2960,8 +2960,18 @@
   // --------------------------------------------------------------------------
   // 5. DETAIL VIEW, LIBRARY, SEARCH & SPOTIFY IMPORT
   // --------------------------------------------------------------------------
-  function openStaticPlaylistView({ id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl = '' }, navOpts = {}) {
-    currentDetailState = { id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl };
+  function openStaticPlaylistView(spec, navOpts = {}) {
+    const {
+      id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl = '',
+      isDynamic = false, dynQuery = '', dynMode = 'search', dynCatId = '', dynArtistName = '',
+      dynPage = 1, dynHasMore = false, dynLoading = false, dynAutoRanked = false
+    } = spec;
+    currentDetailState = {
+      id, type, title, desc, gradClass, glyph, isCircle, coverUrl, tracks, canDelete, playlistUrl,
+      isDynamic: Boolean(isDynamic), dynQuery, dynMode, dynCatId, dynArtistName,
+      dynPage: Number(dynPage) || 1, dynHasMore: Boolean(dynHasMore), dynLoading: Boolean(dynLoading),
+      dynAutoRanked: Boolean(dynAutoRanked)
+    };
     switchView('playlist', { skipHistory: Boolean(navOpts.skipHistory), detailKey: id || title, restoreScrollTop: navOpts.restoreScrollTop || 0 });
 
     const coverBox = $('detailCoverBox');
@@ -3003,23 +3013,28 @@
   let searchHasMorePages = false;
   let searchLoadingMorePages = false;
 
+  let activeInfiniteScrollEl = null;
+  let activeInfiniteScrollFn = null;
+  let activeWindowScrollFn = null;
+
   function disconnectInfiniteObserver() {
     if (activeInfiniteObserver) {
       try { activeInfiniteObserver.disconnect(); } catch { /* ignore */ }
       activeInfiniteObserver = null;
     }
-  }
-
-  let activeInfiniteScrollEl = null;
-  let activeInfiniteScrollFn = null;
-
-  function appendInfiniteLoadMoreFooter(container, onLoadMore, labelText = 'Load More Songs') {
-    disconnectInfiniteObserver();
     if (activeInfiniteScrollEl && activeInfiniteScrollFn) {
       try { activeInfiniteScrollEl.removeEventListener('scroll', activeInfiniteScrollFn); } catch { /* ignore */ }
       activeInfiniteScrollEl = null;
       activeInfiniteScrollFn = null;
     }
+    if (activeWindowScrollFn) {
+      try { window.removeEventListener('scroll', activeWindowScrollFn); } catch { /* ignore */ }
+      activeWindowScrollFn = null;
+    }
+  }
+
+  function appendInfiniteLoadMoreFooter(container, onLoadMore, labelText = 'Load More Songs') {
+    disconnectInfiniteObserver();
     const wrap = document.createElement('div');
     wrap.className = 'sp-load-more-wrap';
     const btn = document.createElement('button');
@@ -3037,24 +3052,57 @@
     container.appendChild(wrap);
 
     const scrollRoot = $('mainScroll') || null;
+    const mainIsScrollable = Boolean(scrollRoot && scrollRoot.scrollHeight > scrollRoot.clientHeight + 20);
     if ('IntersectionObserver' in window) {
       activeInfiniteObserver = new IntersectionObserver((entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           trigger();
         }
-      }, { root: scrollRoot, rootMargin: '420px 0px' });
+      }, { root: mainIsScrollable ? scrollRoot : null, rootMargin: '900px 0px' });
       activeInfiniteObserver.observe(wrap);
     }
-    // Dual-layer scroll fallback for Android WebView reliability inside #mainScroll
+    // Dual-layer scroll fallback for Desktop + Mobile + Android WebView reliability
     if (scrollRoot) {
       activeInfiniteScrollEl = scrollRoot;
       activeInfiniteScrollFn = () => {
         if (btn.disabled || !wrap.isConnected) return;
         const remaining = scrollRoot.scrollHeight - (scrollRoot.scrollTop + scrollRoot.clientHeight);
-        if (remaining < 480) trigger();
+        if (remaining < 900) trigger();
       };
       scrollRoot.addEventListener('scroll', activeInfiniteScrollFn, { passive: true });
     }
+    activeWindowScrollFn = () => {
+      if (btn.disabled || !wrap.isConnected) return;
+      const rect = wrap.getBoundingClientRect();
+      if (rect.top <= (window.innerHeight || 900) + 900) trigger();
+    };
+    window.addEventListener('scroll', activeWindowScrollFn, { passive: true });
+  }
+
+  async function fetchCollectionPageWithFallback(state, pageNum, limit = 50) {
+    const qs = new URLSearchParams({
+      mode: state.dynMode || 'search',
+      id: state.dynCatId || '',
+      name: state.dynArtistName || '',
+      q: state.dynQuery || state.title || '',
+      page: String(pageNum),
+      limit: String(limit)
+    });
+    const res = await fetch(`${API_BASE}/api/collection?${qs.toString()}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.tracks)) return data;
+    }
+    // Safe fallback to /api/search if worker hasn't been updated to v7.1.0 yet
+    const fbRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(state.dynQuery || state.title)}&limit=${limit}&page=${pageNum}`);
+    if (!fbRes.ok) throw new Error('HTTP error');
+    return fbRes.json();
+  }
+
+  function formatCollectionDesc(state) {
+    const count = state.tracks.length;
+    const suffix = state.dynAutoRanked ? ' • Auto-ranked 4.5h' : '';
+    return `${state.desc} • ${count}${state.dynHasMore ? '+' : ''} songs${suffix}`;
   }
 
   async function loadMoreDynamicCollectionTracks(btn, wrap, skipStreak = 0) {
@@ -3062,43 +3110,54 @@
       if (wrap) wrap.remove();
       return;
     }
-    const targetTitle = currentDetailState.title;
+    const targetId = currentDetailState.id;
     const nextPage = (currentDetailState.dynPage || 1) + 1;
     currentDetailState.dynLoading = true;
     try {
-      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(currentDetailState.dynQuery)}&limit=30&page=${nextPage}`);
-      if (!res.ok) throw new Error('HTTP error');
-      const data = await res.json();
-      if (!currentDetailState || currentDetailState.title !== targetTitle) return;
+      const data = await fetchCollectionPageWithFallback(currentDetailState, nextPage, 50);
+      if (!currentDetailState || currentDetailState.id !== targetId) return;
 
       const incoming = (data.tracks || []).map(sanitizeTrack);
       const existingIds = new Set(currentDetailState.tracks.map((t) => t.id));
-      const fresh = incoming.filter((t) => t.id && !existingIds.has(t.id));
+      const existingFp = new Set(currentDetailState.tracks.map((t) => `${String(t.title || '').toLowerCase().trim()}|${String(t.artist || '').toLowerCase().split(',')[0].trim()}`));
+      const fresh = incoming.filter((t) => {
+        if (!t.id || existingIds.has(t.id)) return false;
+        const fp = `${String(t.title || '').toLowerCase().trim()}|${String(t.artist || '').toLowerCase().split(',')[0].trim()}`;
+        if (fp.length > 4 && existingFp.has(fp)) return false;
+        existingIds.add(t.id);
+        existingFp.add(fp);
+        return true;
+      });
       currentDetailState.dynPage = nextPage;
-      currentDetailState.dynHasMore = Boolean(data.hasMore && nextPage < 100 && incoming.length > 0);
+      currentDetailState.dynHasMore = Boolean(data.hasMore !== false && nextPage < 500 && incoming.length > 0);
+      if (data.autoRankHours) currentDetailState.dynAutoRanked = true;
 
       if (fresh.length) {
         const startIdx = currentDetailState.tracks.length;
         currentDetailState.tracks = currentDetailState.tracks.concat(fresh);
-        // Also extend active queue seamlessly if user is currently playing this collection
+        // Extend active queue seamlessly if user is currently playing this collection
         if (isQueuePlaylistMode && playingPlaylistId === currentDetailState.id) {
           const qIds = new Set(currentQueue.map((t) => t && t.id));
           const qAdd = fresh.filter((t) => t.id && !qIds.has(t.id));
-          if (qAdd.length) currentQueue = currentQueue.concat(qAdd);
+          if (qAdd.length) {
+            currentQueue = currentQueue.concat(qAdd);
+            appendTracksToLiveNativeQueue(qAdd);
+          }
         }
-        $('detailDesc').textContent = `${currentDetailState.desc} • ${currentDetailState.tracks.length} songs`;
+        $('detailDesc').textContent = formatCollectionDesc(currentDetailState);
         const listEl = $('detailTrackList');
         if (wrap && wrap.parentNode) wrap.remove();
         appendTrackRowsInto(listEl, fresh, startIdx, currentDetailState.tracks, true, false);
         if (currentDetailState.dynHasMore && navigator.onLine) {
           appendInfiniteLoadMoreFooter(listEl, loadMoreDynamicCollectionTracks, 'Load More Songs');
         }
-      } else if (currentDetailState.dynHasMore && skipStreak < 4) {
+      } else if (currentDetailState.dynHasMore && skipStreak < 6) {
         currentDetailState.dynLoading = false;
         loadMoreDynamicCollectionTracks(btn, wrap, skipStreak + 1);
         return;
       } else {
         currentDetailState.dynHasMore = false;
+        $('detailDesc').textContent = formatCollectionDesc(currentDetailState);
         if (wrap) wrap.remove();
       }
     } catch {
@@ -3107,16 +3166,26 @@
         btn.textContent = 'Tap to Load More Songs';
       }
     } finally {
-      if (currentDetailState && currentDetailState.title === targetTitle) {
+      if (currentDetailState && currentDetailState.id === targetId) {
         currentDetailState.dynLoading = false;
       }
     }
   }
 
-  async function openDynamicCollection(title, type, desc, query, gradClass, isCircle, coverUrl) {
+  async function openDynamicCollection(title, type, desc, query, gradClass, isCircle, coverUrl, meta = {}) {
     disconnectInfiniteObserver();
+    const inferredMode = meta.mode
+      || ((String(type || '').toUpperCase().includes('ARTIST') || isCircle) ? 'artist'
+      : (String(type || '').toUpperCase().includes('CATEGORY')) ? 'category'
+      : 'search');
+    const inferredCatId = meta.catId || (inferredMode === 'category'
+      ? ((SANDIFY_CATEGORIES.find((c) => c.label.toLowerCase() === String(title || '').toLowerCase()) || {}).id || String(title || '').toLowerCase())
+      : '');
+    const inferredArtistName = meta.artistName || (inferredMode === 'artist' ? title : '');
+    const colId = `dyn_${inferredMode}_${inferredCatId || inferredArtistName || query}`;
+
     openStaticPlaylistView({
-      id: 'dyn_' + query,
+      id: colId,
       type,
       title,
       desc,
@@ -3128,34 +3197,41 @@
       canDelete: false,
       isDynamic: true,
       dynQuery: query,
+      dynMode: inferredMode,
+      dynCatId: inferredCatId,
+      dynArtistName: inferredArtistName,
       dynPage: 1,
       dynHasMore: true,
-      dynLoading: false
+      dynLoading: false,
+      dynAutoRanked: true
     });
     if (!navigator.onLine) { $('detailStatusMsg').textContent = 'You are offline. Open Offline Downloads.'; return; }
     $('detailStatusMsg').textContent = `Loading "${title}"...`;
     try {
-      const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}&limit=30&page=1`);
-      const data = await res.json();
+      const data = await fetchCollectionPageWithFallback(currentDetailState, 1, 50);
       const tracks = (data.tracks || []).map(sanitizeTrack);
-      if (currentDetailState && currentDetailState.title === title) {
+      if (currentDetailState && currentDetailState.id === colId) {
         currentDetailState.tracks = tracks;
         currentDetailState.dynPage = 1;
         currentDetailState.dynHasMore = Boolean(data.hasMore !== false && tracks.length > 0);
+        currentDetailState.dynAutoRanked = Boolean(data.autoRankHours);
+        const bestCover = getSafeVisualUrl(coverUrl) || getSafeVisualUrl(data.coverHint || '') || (tracks[0] && getSafeVisualUrl(tracks[0].cover)) || '';
         const topEntry = navStack[navStack.length - 1];
-        if (topEntry && topEntry.view === 'playlist' && topEntry.detailState && topEntry.detailState.title === title) {
+        if (topEntry && topEntry.view === 'playlist' && topEntry.detailState && topEntry.detailState.id === colId) {
           topEntry.detailState.tracks = tracks;
-          if (!getSafeVisualUrl(coverUrl) && tracks[0] && tracks[0].cover) topEntry.detailState.coverUrl = tracks[0].cover;
+          topEntry.detailState.dynHasMore = currentDetailState.dynHasMore;
+          topEntry.detailState.dynAutoRanked = currentDetailState.dynAutoRanked;
+          if (!getSafeVisualUrl(coverUrl) && bestCover) topEntry.detailState.coverUrl = bestCover;
         }
-        if (!getSafeVisualUrl(coverUrl) && tracks[0] && tracks[0].cover) {
+        if (!getSafeVisualUrl(coverUrl) && bestCover) {
           const coverBox = $('detailCoverBox');
           coverBox.textContent = '';
           const img = document.createElement('img');
-          img.src = tracks[0].cover;
+          img.src = bestCover;
           img.alt = title;
           coverBox.appendChild(img);
         }
-        $('detailDesc').textContent = `${desc} • ${tracks.length} songs`;
+        $('detailDesc').textContent = formatCollectionDesc(currentDetailState);
         $('detailStatusMsg').textContent = tracks.length ? '' : 'No songs found.';
         renderDetailTrackList(tracks);
       }
@@ -3887,7 +3963,7 @@
           fallbackIdx: idx,
           isCircle: true,
           showOverlay: false,
-          onClick: () => openDynamicCollection(a.name, 'ARTIST', a.role || `Songs by ${a.name}`, a.query || a.name, 'grad-radio-gold', true, a.cover || '')
+          onClick: () => openDynamicCollection(a.name, 'ARTIST', a.role || `Songs by ${a.name}`, a.name, 'grad-radio-gold', true, a.cover || '', { mode: 'artist', artistName: a.name })
         }));
       });
       host.appendChild(artCarousel);
@@ -4091,7 +4167,7 @@
         chip.append(img, sp);
         chip.addEventListener('click', () => {
           hideAllSearchSuggestions();
-          openDynamicCollection(art.name, 'ARTIST', art.role || `Top songs by ${art.name}`, art.query || art.name, 'grad-radio-gold', true, art.cover || '');
+          openDynamicCollection(art.name, 'ARTIST', art.role || `Top songs by ${art.name}`, art.name, 'grad-radio-gold', true, art.cover || '', { mode: 'artist', artistName: art.name });
         });
         pillRow.appendChild(chip);
       });
@@ -5397,7 +5473,7 @@
     } else if (action === 'go_artist') {
       const primary = String(track.artist || '').split(',')[0].trim() || track.artist;
       closeNowPlayingSheet();
-      openDynamicCollection(primary, 'ARTIST', `Top tracks by ${primary}`, `${primary} hits`, 'grad-radio-gold', true, $('aboutArtistPhoto') ? $('aboutArtistPhoto').src : track.cover);
+      openDynamicCollection(primary, 'ARTIST', `Top tracks by ${primary}`, primary, 'grad-radio-gold', true, $('aboutArtistPhoto') ? $('aboutArtistPhoto').src : track.cover, { mode: 'artist', artistName: primary });
     } else if (action === 'save_offline') {
       saveTrackForOffline(track);
     } else if (action === 'start_jam') {
@@ -6217,7 +6293,7 @@
       const meta = SANDIFY_CATEGORIES.find((c) => c.id === catId);
       if (meta) {
         selectHomeCategory(meta.id);
-        openDynamicCollection(meta.label, 'DAILY MUSIC PICK', `${meta.sub} on SANDIFY`, meta.query, 'grad-bollywood', false, '');
+        openDynamicCollection(meta.label, 'DAILY MUSIC PICK', `${meta.sub} on SANDIFY`, meta.query, 'grad-bollywood', false, '', { mode: 'category', catId: meta.id });
         return;
       }
     }
