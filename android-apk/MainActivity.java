@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.content.SharedPreferences;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -1025,6 +1026,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        dispatchJs("if(typeof window.sandifyOnBatteryOptStatusChanged==='function'){window.sandifyOnBatteryOptStatusChanged(" + (isBatteryOptimizationIgnoredInternal() ? "true" : "false") + ");}");
         if (pendingApkInstallFile != null && pendingApkInstallFile.exists()) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
                 File toInstall = pendingApkInstallFile;
@@ -1196,6 +1198,46 @@ public class MainActivity extends BridgeActivity {
     private void stopWakeWordServiceInternal() {
         try {
             stopService(new Intent(MainActivity.this, SandifyWakeWordService.class));
+        } catch (Exception ignored) {}
+    }
+
+    private boolean isBatteryOptimizationIgnoredInternal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void requestBatteryUnrestrictedInternal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            dispatchJs("if(typeof window.sandifyOnBatteryOptStatusChanged==='function'){window.sandifyOnBatteryOptStatusChanged(true);}");
+            return;
+        }
+        if (isBatteryOptimizationIgnoredInternal()) {
+            dispatchJs("if(typeof window.sandifyOnBatteryOptStatusChanged==='function'){window.sandifyOnBatteryOptStatusChanged(true);}");
+            return;
+        }
+        // 1. Direct 1-tap Android system popup ("Allow Sandify to always run in background?")
+        try {
+            Intent direct = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            direct.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(direct);
+            return;
+        } catch (Exception ignored) {}
+        // 2. Fallback: Android Battery Optimization list
+        try {
+            Intent listIntent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            startActivity(listIntent);
+            return;
+        } catch (Exception ignored) {}
+        // 3. Final fallback: Sandify App Info -> Battery -> Unrestricted
+        try {
+            Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            appInfo.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(appInfo);
         } catch (Exception ignored) {}
     }
 
@@ -1832,6 +1874,16 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean isBatteryOptimizationIgnored() {
+            return isBatteryOptimizationIgnoredInternal();
+        }
+
+        @JavascriptInterface
+        public void requestBatteryUnrestricted() {
+            runOnUiThread(MainActivity.this::requestBatteryUnrestrictedInternal);
+        }
+
+        @JavascriptInterface
         public void speakNativeText(String text, String langCode) {
             speakNativeTextWithGender(text, langCode, "female");
         }
@@ -2117,6 +2169,7 @@ public class MainActivity extends BridgeActivity {
                 obj.put("nativeEq", true);
                 obj.put("appendQueue", true);
                 obj.put("backgroundWakeWord", true);
+                obj.put("batteryUnrestricted", isBatteryOptimizationIgnoredInternal());
             } catch (Exception ignored) {
             }
             return obj.toString();
