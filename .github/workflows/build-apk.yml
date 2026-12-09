@@ -14,12 +14,12 @@ on:
       version_name:
         description: 'App versionName (e.g. 6.1.0)'
         required: true
-        default: '7.2.1'
+        default: '7.2.2'
         type: string
       version_code:
         description: 'Monotonic integer versionCode (e.g. 610)'
         required: true
-        default: '721'
+        default: '722'
         type: string
 
 permissions:
