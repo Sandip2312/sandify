@@ -51,6 +51,19 @@ if (!text.includes('play-services-ads-identifier')) {
   text = text.replace(/dependencies\s*\{/, `${stripAdLibrariesBlock}\ndependencies {`);
 }
 
+
+// Inject 100% Free Open-Source Vosk Offline Wake-Word SDK (Apache 2.0, Zero Ads, Zero API Keys)
+const voskDeps = [
+  '    implementation "net.java.dev.jna:jna:5.13.0@aar"',
+  '    implementation("com.alphacephei:vosk-android:0.3.47") {',
+  '        exclude group: "net.java.dev.jna", module: "jna"',
+  '    }'
+].join('\n');
+
+if (!text.includes('com.alphacephei:vosk-android')) {
+  text = text.replace(/dependencies\s*\{/, `dependencies {\n${voskDeps}`);
+}
+
 if (!text.includes('androidx.media3:media3-exoplayer')) {
   text = text.replace(/dependencies\s*\{/, `dependencies {\n${media3Deps}`);
 }

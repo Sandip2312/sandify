@@ -914,6 +914,11 @@ public class MainActivity extends BridgeActivity {
             String safeSpoken = JSONObject.quote(spokenText != null ? spokenText : "");
             dispatchJs("if(typeof window.sandifyOnBackgroundWakeCommand==='function'){window.sandifyOnBackgroundWakeCommand(" + safeSpoken + ");}");
         }));
+        SandifyWakeWordService.setWakeStatusListener((st, msg) -> runOnUiThread(() -> {
+            String safeSt = JSONObject.quote(st != null ? st : "");
+            String safeMsg = JSONObject.quote(msg != null ? msg : "");
+            dispatchJs("if(typeof window.sandifyOnWakeStatusEvent==='function'){window.sandifyOnWakeStatusEvent(" + safeSt + "," + safeMsg + ");}");
+        }));
 
         SandifyDailyNotificationReceiver.ensureChannel(this);
         SandifyDailyNotificationScheduler.rescheduleFromStorage(this);
@@ -1143,6 +1148,7 @@ public class MainActivity extends BridgeActivity {
             nativeTtsReady = false;
         }
         SandifyWakeWordService.setWakeCommandListener(null);
+        SandifyWakeWordService.setWakeStatusListener(null);
         super.onDestroy();
     }
 
@@ -1191,7 +1197,7 @@ public class MainActivity extends BridgeActivity {
     private void startWakeWordServiceInternal() {
         try {
             Intent svc = new Intent(MainActivity.this, SandifyWakeWordService.class);
-            svc.setAction(SandifyWakeWordService.ACTION_START_STANDBY);
+            svc.setAction(SandifyWakeWordService.ACTION_START_WAKE);
             ContextCompat.startForegroundService(MainActivity.this, svc);
         } catch (Exception ignored) {}
     }
@@ -1852,6 +1858,11 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasBackgroundWakeWord() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean hasOfflineWakeWord() {
             return true;
         }
 
