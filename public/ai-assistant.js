@@ -1291,6 +1291,9 @@
       this.restoreMusicDuck();
       if ($('sandifyAiOverlay')) $('sandifyAiOverlay').classList.add('hidden');
       if (typeof window.sandifySyncBackBridge === 'function') window.sandifySyncBackBridge();
+      if (window.SandifyWakeWord && typeof window.SandifyWakeWord.resumeIfEnabled === 'function') {
+        setTimeout(() => window.SandifyWakeWord.resumeIfEnabled(), 350);
+      }
     },
 
     recordPlayedTrack(track) {
@@ -1352,6 +1355,9 @@
     beginListening() {
       if (!this.isOpen) return;
       this.conversationActive = true;
+      if (window.SandifyWakeWord && typeof window.SandifyWakeWord.pauseTemporarily === 'function') {
+        window.SandifyWakeWord.pauseTemporarily();
+      }
       if (this.voiceOut) this.voiceOut.stop();
       this.duckMusicForVoice();
       this.hideMicPermissionBanner();
@@ -1372,6 +1378,9 @@
       this.restoreMusicDuck();
       this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
       this.setLiveCaption('Stopped listening. Tap the Sandify microphone anytime.');
+      if (window.SandifyWakeWord && typeof window.SandifyWakeWord.resumeIfEnabled === 'function') {
+        setTimeout(() => window.SandifyWakeWord.resumeIfEnabled(), 350);
+      }
     },
 
     repeatLastAnswer() {
@@ -1387,6 +1396,9 @@
 
     syncStateAfterSpeech() {
       this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
+      if (window.SandifyWakeWord && typeof window.SandifyWakeWord.resumeIfEnabled === 'function') {
+        setTimeout(() => window.SandifyWakeWord.resumeIfEnabled(), 400);
+      }
     },
 
     // HONEST PLAYBACK VERIFICATION: Starts real playback FIRST, confirms success, ONLY THEN speaks/shows Playing!

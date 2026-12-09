@@ -486,7 +486,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.2.0',
+          appVersion: 'v7.2.1',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -8177,73 +8177,227 @@
       };
     } catch { /* ignore */ }
 
-    const LS_WAKE_WORD_PREF = 'sandify_wake_word_v720';
+    const LS_WAKE_WORD_PREF = 'sandify_wake_word_v721';
     let wakeEnabled = false;
     let wakeRec = null;
+    let wakeRecActive = false;
     let wakeRestartTimer = null;
+    let wakeWatchdogTimer = null;
     let wakeCommandWindowUntil = 0;
+    let wakeDuckRestoreTimer = null;
     let wakeBusy = false;
+    let wakeLastCmdHash = '';
+    let wakeLastCmdAt = 0;
     let wakeBtnEl = null;
+    let wakeStatusPillEl = null;
+    let wakeLockSentinel = null;
+    let wakeMicVerified = false;
+    let wakePausedReason = '';
 
-    const WAKE_TRIGGERS_RE = /\b(hey\s+sandify|ok\s+sandify|okay\s+sandify|hello\s+sandify|sun\s+sandify|sandify|hey\s+music|ok\s+music|okay\s+music|hello\s+music|hey\s+dj)\b/i;
+    // Matches English, Hinglish phonetic mishearings, AND Hindi Devanagari (because Chrome hi-IN outputs Devanagari!)
+    const WAKE_TRIGGERS_RE = /(?:^|[\s,.:;!?])(hey\s+sandify|ok\s+sandify|okay\s+sandify|hello\s+sandify|sun\s+sandify|hey\s+sandeep|hey\s+sandip|hey\s+sandy|hey\s+sendify|hey\s+sundify|hey\s+centify|hey\s+simplify|hey\s+spotify|ok\s+sandeep|ok\s+sandip|sandify|sendify|sundify|hey\s+music|ok\s+music|okay\s+music|hello\s+music|sun\s+music|a\s+music|he\s+music|hey\s+dj|ok\s+dj|hey\s+song|हे\s+सैंडिफाई|हे\s+संदीफाई|हे\s+सैंडीफाई|हे\s+सेंडीफाई|ओके\s+सैंडिफाई|सैंडिफाई|संदीफाई|सैंडीफाई|हे\s+संदीप|ओके\s+संदीप|हे\s+म्यूजिक|हे\s+म्यूज़िक|ओके\s+म्यूजिक|ओके\s+म्यूज़िक|हेलो\s+म्यूजिक|हे\s+संगीत|हे\s+डीजे|ओके\s+डीजे)(?=$|[\s,.:;!?।])/i;
+
+    // Direct zero-latency fast-control detection (English + Hinglish + Devanagari)
+    function matchFastWakeControl(rawCmd) {
+      const s = String(rawCmd || '').trim().toLowerCase();
+      if (!s) return null;
+      if (/(next|skip|agla|badlo|change\s+song|song\s+change|gaana\s+badlo|gana\s+badlo|अगला|गाना\s*बदलो|सॉन्ग\s*चेंज|बदलो|नेक्स्ट)/i.test(s)) return 'next';
+      if (/(previous|prev|pichla|pichhla|back\s+song|pehle\s+wala|पिछला|प्रीवियस)/i.test(s)) return 'previous';
+      if (/(pause|ruko|rok\s+do|roko|पॉज|पॉज़|रुको|रोक\s*दो|रोको)/i.test(s)) return 'pause';
+      if (/(resume|continue|wapas\s+chalao|chalu\s+karo|शुरू\s*करो|वापस\s*चलाओ|रिज्यूम)/i.test(s)) return 'resume';
+      if (/(^stop$|stop\s+music|band\s+karo|बंद\s*करो|स्टॉप)/i.test(s)) return 'stop';
+      if (/(volume\s+up|volume\s+badhao|awaaz\s+badhao|awaz\s+badhao|louder|आवाज़\s*बढ़ाओ|आवाज\s*बढ़ाओ|वॉल्यूम\s*बढ़ाओ|तेज\s*करो)/i.test(s)) return 'volume_up';
+      if (/(volume\s+down|volume\s+kam|awaaz\s+kam|awaz\s+kam|softer|आवाज़\s*कम|आवाज\s*कम|वॉल्यूम\s*कम|धीमा\s*करो)/i.test(s)) return 'volume_down';
+      return null;
+    }
+
+    function playSoftWakeChime() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(990, ctx.currentTime + 0.11);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.17);
+        setTimeout(() => { try { ctx.close(); } catch { /* ignore */ } }, 260);
+      } catch { /* ignore */ }
+    }
+
+    function ensureWakeStatusPill() {
+      if (wakeStatusPillEl && wakeStatusPillEl.isConnected) return wakeStatusPillEl;
+      const el = document.createElement('div');
+      el.id = 'sandifyWakeStatusPill';
+      el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9999;display:none;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:rgba(12,18,22,0.94);border:1px solid #1ed760;color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 26px rgba(0,0,0,0.45);max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
+      document.body.appendChild(el);
+      wakeStatusPillEl = el;
+      return el;
+    }
+
+    let wakePillHideTimer = null;
+    function showWakeStatusPill(msg, durationMs = 4000, highlight = true) {
+      const el = ensureWakeStatusPill();
+      el.textContent = msg;
+      el.style.borderColor = highlight ? '#1ed760' : 'rgba(255,255,255,0.28)';
+      el.style.display = 'flex';
+      if (wakePillHideTimer) clearTimeout(wakePillHideTimer);
+      if (durationMs > 0) {
+        wakePillHideTimer = setTimeout(() => { el.style.display = 'none'; }, durationMs);
+      }
+    }
+
+    function hideWakeStatusPill() {
+      if (wakePillHideTimer) { clearTimeout(wakePillHideTimer); wakePillHideTimer = null; }
+      if (wakeStatusPillEl) wakeStatusPillEl.style.display = 'none';
+    }
+
+    async function requestWakeScreenLock() {
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        }
+      } catch { /* unsupported or battery saver */ }
+    }
+
+    function releaseWakeScreenLock() {
+      if (wakeLockSentinel) {
+        try { wakeLockSentinel.release(); } catch { /* ignore */ }
+        wakeLockSentinel = null;
+      }
+    }
+
+    // Detects if AI Assistant or Voice Search is ACTIVELY using the microphone right now
+    // (NOTE: Merely having the AI chat modal open while a song plays does NOT block Hey Sandify!)
+    function isOtherMicActivelyUsingHardware() {
+      if (voiceListening) return true;
+      const ai = window.SandifyAiAssistant;
+      if (ai) {
+        if (ai.state === 'listening' || ai.state === 'speaking' || ai.isListening || ai.isSpeaking) return true;
+        // Fallback DOM inspection for AI Talk button active/listening state
+        const aiOv = $('sandifyAiOverlay');
+        if (aiOv && !aiOv.classList.contains('hidden')) {
+          const activeMicEl = aiOv.querySelector('.listening, .is-listening, .speaking, [data-listening="true"], [aria-pressed="true"]');
+          if (activeMicEl) return true;
+        }
+      }
+      return false;
+    }
 
     function updateWakeToggleBtnUi() {
       if (!wakeBtnEl) return;
-      wakeBtnEl.textContent = wakeEnabled ? '🎙 Hey Sandify: ON' : '🎙 Hey Sandify: OFF';
-      wakeBtnEl.style.background = wakeEnabled ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.08)';
-      wakeBtnEl.style.borderColor = wakeEnabled ? '#1ed760' : 'rgba(255, 255, 255, 0.18)';
-      wakeBtnEl.style.color = wakeEnabled ? '#1ed760' : '#e5e7eb';
+      const inCommandWindow = Date.now() <= wakeCommandWindowUntil;
+      if (!wakeEnabled) {
+        wakeBtnEl.textContent = '🎙 Hey Sandify: OFF';
+        wakeBtnEl.style.background = 'rgba(255, 255, 255, 0.08)';
+        wakeBtnEl.style.borderColor = 'rgba(255, 255, 255, 0.18)';
+        wakeBtnEl.style.color = '#e5e7eb';
+      } else if (inCommandWindow) {
+        wakeBtnEl.textContent = '🟢 Sun rahi hoon...';
+        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.35)';
+        wakeBtnEl.style.borderColor = '#1ed760';
+        wakeBtnEl.style.color = '#ffffff';
+      } else if (wakePausedReason) {
+        wakeBtnEl.textContent = '🎙 Hey Sandify: WAIT';
+        wakeBtnEl.style.background = 'rgba(250, 204, 21, 0.18)';
+        wakeBtnEl.style.borderColor = '#facc15';
+        wakeBtnEl.style.color = '#fde047';
+      } else if (wakeRecActive || (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function')) {
+        wakeBtnEl.textContent = '🟢 Hey Sandify: LIVE';
+        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.22)';
+        wakeBtnEl.style.borderColor = '#1ed760';
+        wakeBtnEl.style.color = '#1ed760';
+      } else {
+        wakeBtnEl.textContent = '🎙 Hey Sandify: ON';
+        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.14)';
+        wakeBtnEl.style.borderColor = '#1ed760';
+        wakeBtnEl.style.color = '#86efac';
+      }
+    }
+
+    function duckAudioDeepForWake(shouldDuck) {
+      const bridge = window.SandifyPlayerBridge;
+      if (!bridge) return;
+      if (shouldDuck) {
+        if (wakeDuckRestoreTimer) { clearTimeout(wakeDuckRestoreTimer); wakeDuckRestoreTimer = null; }
+        bridge.duckForVoice(true);
+        // Drop volume even lower (8%) on HTML5 audio so speakers don't drown out voice command!
+        try {
+          const eng = getEngine();
+          if (eng && eng.gainNode) eng.gainNode.gain.value = 0.08;
+          else if ($('audioEngine')) $('audioEngine').volume = 0.08;
+        } catch { /* ignore */ }
+      } else {
+        bridge.duckForVoice(false);
+        setBoostVolume(boostVolumePct, false);
+      }
     }
 
     async function executeHandsFreeWakeCommand(rawCmd) {
       const cmd = Sec.cleanUserInputText(String(rawCmd || ''), 180).trim();
       if (!cmd || wakeBusy) return;
+      const now = Date.now();
+      const cmdFp = cmd.toLowerCase();
+      if (cmdFp === wakeLastCmdHash && (now - wakeLastCmdAt) < 2800) return;
+      wakeLastCmdHash = cmdFp;
+      wakeLastCmdAt = now;
+
       wakeBusy = true;
+      wakeCommandWindowUntil = 0;
+      updateWakeToggleBtnUi();
       const bridge = window.SandifyPlayerBridge;
-      if (bridge) bridge.duckForVoice(true);
+      duckAudioDeepForWake(true);
       try {
-        const low = cmd.toLowerCase();
-        // Ultra-fast zero-latency local player controls
-        if (/^(next|next\s+song|skip|agla|agla\s+gaana|gaana\s+badlo|song\s+change|change\s+song|badlo)$/.test(low)) {
+        const fastCtrl = matchFastWakeControl(cmd);
+        if (fastCtrl === 'next') {
           if (bridge) bridge.next();
-          showToast('🎙 Hey Sandify: Next Song');
+          showWakeStatusPill('🎙 Next Song!', 2200, true);
           return;
         }
-        if (/^(previous|prev|pichla|pichla\s+gaana|back\s+song)$/.test(low)) {
+        if (fastCtrl === 'previous') {
           if (bridge) bridge.previous();
-          showToast('🎙 Hey Sandify: Previous Song');
+          showWakeStatusPill('🎙 Previous Song!', 2200, true);
           return;
         }
-        if (/^(pause|ruko|rok\s+do|pause\s+music|gaana\s+roko)$/.test(low)) {
+        if (fastCtrl === 'pause') {
           if (bridge) bridge.pause();
-          showToast('🎙 Hey Sandify: Paused');
+          showWakeStatusPill('🎙 Music Paused', 2200, true);
           return;
         }
-        if (/^(resume|play|chalao|wapas\s+chalao|start\s+music)$/.test(low)) {
+        if (fastCtrl === 'resume') {
           if (bridge) bridge.resume();
-          showToast('🎙 Hey Sandify: Resumed');
+          showWakeStatusPill('🎙 Music Resumed', 2200, true);
           return;
         }
-        if (/^(stop|band\s+karo|music\s+band\s+karo)$/.test(low)) {
+        if (fastCtrl === 'stop') {
           if (bridge) bridge.stop();
-          showToast('🎙 Hey Sandify: Stopped');
+          showWakeStatusPill('🎙 Music Stopped', 2200, true);
           return;
         }
-        if (/(volume\s+up|awaaz\s+badhao|awaz\s+badhao|volume\s+badhao|louder)/.test(low)) {
+        if (fastCtrl === 'volume_up') {
           if (bridge) bridge.volumeUp();
+          showWakeStatusPill('🎙 Volume Up', 1800, true);
           return;
         }
-        if (/(volume\s+down|awaaz\s+kam|awaz\s+kam|volume\s+kam|softer)/.test(low)) {
+        if (fastCtrl === 'volume_down') {
           if (bridge) bridge.volumeDown();
+          showWakeStatusPill('🎙 Volume Down', 1800, true);
           return;
         }
 
-        // Complex song / artist / Mahadev / DJ Mix request -> ask Sandify AI directly in background!
         if (!navigator.onLine) {
-          showToast('Offline — wake word controls (next/pause/volume) still work!');
+          showWakeStatusPill('Offline — Next / Pause / Volume commands still work!', 3000, false);
           return;
         }
-        showToast(`🎙 Sandify AI: "${cmd}"...`);
+        showWakeStatusPill(`🎙 Sandify AI: "${cmd}"...`, 8000, true);
         const np = bridge ? bridge.getNowPlaying() : { track: null, isPlaying: false };
         const res = await fetch(`${API_BASE}/api/ai-assistant/chat`, {
           method: 'POST',
@@ -8278,48 +8432,83 @@
             data.search_query || cmd,
             { mood: data.mood || '', lang: data.language || '' }
           );
-          if (data.reply) showToast(`🎙 ${data.reply}`);
+          if (data.reply) showWakeStatusPill(`🎙 ${data.reply}`, 3800, true);
         } else if (data && data.reply) {
-          showToast(`🎙 ${data.reply}`);
+          showWakeStatusPill(`🎙 ${data.reply}`, 3800, true);
         }
       } catch {
-        showToast('🎙 Wake command could not complete.');
+        showWakeStatusPill('🎙 Command run nahi hua — phir bolein.', 2600, false);
       } finally {
         setTimeout(() => {
-          if (bridge) bridge.duckForVoice(false);
+          duckAudioDeepForWake(false);
           wakeBusy = false;
-        }, 650);
+          updateWakeToggleBtnUi();
+        }, 700);
       }
     }
 
-    function processWakeTranscript(rawText) {
+    function openWakeListeningWindow() {
+      const now = Date.now();
+      const alreadyOpen = now <= wakeCommandWindowUntil;
+      wakeCommandWindowUntil = now + 8000;
+      duckAudioDeepForWake(true);
+      updateWakeToggleBtnUi();
+      if (!alreadyOpen) playSoftWakeChime();
+      showWakeStatusPill('🎙 Haan boliye! (Next song / Gaana badlo / Koi bhi song naam)', 8000, true);
+      if (wakeDuckRestoreTimer) clearTimeout(wakeDuckRestoreTimer);
+      wakeDuckRestoreTimer = setTimeout(() => {
+        if (Date.now() >= wakeCommandWindowUntil && !wakeBusy) {
+          wakeCommandWindowUntil = 0;
+          duckAudioDeepForWake(false);
+          hideWakeStatusPill();
+          updateWakeToggleBtnUi();
+        }
+      }, 8200);
+    }
+
+    function processWakeTranscript(rawText, isFinalResult = true) {
       const text = Sec.cleanUserInputText(String(rawText || ''), 200).trim();
-      if (!text) return;
+      if (!text || wakeBusy) return;
       const now = Date.now();
       const wakeMatch = text.match(WAKE_TRIGGERS_RE);
 
       if (wakeMatch) {
-        const afterWake = text.slice((wakeMatch.index || 0) + wakeMatch[0].length).replace(/^[\s,.:;-]+/, '').trim();
-        if (afterWake.length >= 2) {
+        const afterWake = text.slice((wakeMatch.index || 0) + wakeMatch[0].length).replace(/^[\s,.:;!?।-]+/, '').trim();
+        // If user already spoke full command after wake-word AND speech finalized -> execute immediately!
+        if (isFinalResult && afterWake.length >= 2) {
           wakeCommandWindowUntil = 0;
           executeHandsFreeWakeCommand(afterWake);
-        } else {
-          // User only said "Hey Sandify" or "Hey Music" -> open 7s listening window & duck audio!
-          wakeCommandWindowUntil = now + 7000;
-          if (window.SandifyPlayerBridge) window.SandifyPlayerBridge.duckForVoice(true);
-          showToast('🎙 Haan boliye! (Next song, Pause, ya koi bhi gaana bolein)');
-          setTimeout(() => {
-            if (Date.now() >= wakeCommandWindowUntil && !wakeBusy && window.SandifyPlayerBridge) {
-              window.SandifyPlayerBridge.duckForVoice(false);
-            }
-          }, 7200);
+          return;
+        }
+        // Even on INTERIM result, the instant we hear "Hey Sandify" / "Hey Music", DUCK THE SONG VOLUME IMMEDIATELY
+        // so the loud song stops blocking the user's command!
+        openWakeListeningWindow();
+        if (!isFinalResult && afterWake.length >= 2) {
+          const fast = matchFastWakeControl(afterWake);
+          if (fast) {
+            wakeCommandWindowUntil = 0;
+            executeHandsFreeWakeCommand(afterWake);
+          } else {
+            showWakeStatusPill(`🎙 Sun rahi hoon: "${afterWake}"...`, 8000, true);
+          }
         }
         return;
       }
 
+      // User is inside the 8-second post-wake command window!
       if (now <= wakeCommandWindowUntil && text.length >= 2) {
-        wakeCommandWindowUntil = 0;
-        executeHandsFreeWakeCommand(text);
+        if (isFinalResult) {
+          wakeCommandWindowUntil = 0;
+          executeHandsFreeWakeCommand(text);
+        } else {
+          const fast = matchFastWakeControl(text);
+          if (fast) {
+            wakeCommandWindowUntil = 0;
+            executeHandsFreeWakeCommand(text);
+          } else {
+            showWakeStatusPill(`🎙 Sun rahi hoon: "${text}"...`, 8000, true);
+          }
+        }
       }
     }
 
@@ -8328,74 +8517,160 @@
       const txt = Sec.cleanUserInputText(String(spokenText || ''), 200).trim();
       if (!txt) return;
       const m = txt.match(WAKE_TRIGGERS_RE);
-      const cleanCmd = m ? txt.slice((m.index || 0) + m[0].length).replace(/^[\s,.:;-]+/, '').trim() : txt;
+      const cleanCmd = m ? txt.slice((m.index || 0) + m[0].length).replace(/^[\s,.:;!?।-]+/, '').trim() : txt;
       if (cleanCmd.length >= 2) {
         executeHandsFreeWakeCommand(cleanCmd);
       } else {
-        processWakeTranscript(txt);
+        processWakeTranscript(txt, true);
       }
     };
 
     function stopWebWakeListener() {
       if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
+      wakeRecActive = false;
       if (wakeRec) {
-        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.abort(); } catch { /* ignore */ }
+        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.onstart = null; wakeRec.abort(); } catch { /* ignore */ }
         wakeRec = null;
       }
+      updateWakeToggleBtnUi();
     }
 
     function startWebWakeListener() {
       if (!wakeEnabled) return;
-      // Pause web wake listener while AI modal or Voice Search modal is actively using the mic
-      if ((window.SandifyAiAssistant && window.SandifyAiAssistant.isOpen) || voiceListening || document.visibilityState !== 'visible') {
+      if (document.visibilityState !== 'visible') {
+        wakePausedReason = 'bg';
         stopWebWakeListener();
         return;
       }
-      // If Native Android Background Wake Service is available, prefer it (works even when minimized!)
-      if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function') {
-        try { window.SandifyAndroid.startBackgroundWakeWord(); } catch { /* ignore */ }
+      if (isOtherMicActivelyUsingHardware()) {
+        wakePausedReason = 'ai_mic';
+        stopWebWakeListener();
         return;
       }
+      wakePausedReason = '';
+
+      // If Native Android Background Wake Service is available, prefer it (works even when minimized!)
+      if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function') {
+        try {
+          window.SandifyAndroid.startBackgroundWakeWord();
+          wakeRecActive = true;
+          updateWakeToggleBtnUi();
+        } catch { /* ignore */ }
+        return;
+      }
+
+      if (wakeRec && wakeRecActive) {
+        updateWakeToggleBtnUi();
+        return;
+      }
+
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) return;
       stopWebWakeListener();
       try {
         const rec = new SpeechRec();
         wakeRec = rec;
-        rec.lang = 'hi-IN';
+        // en-IN recognizes English ("Hey Sandify", "Hey Music", "Next Song") AND Hinglish ("Gaana badlo", "Mahadev song") cleanly!
+        rec.lang = 'en-IN';
         rec.continuous = true;
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
+        rec.interimResults = true;
+        rec.maxAlternatives = 3;
+
+        rec.onstart = () => {
+          wakeRecActive = true;
+          wakePausedReason = '';
+          updateWakeToggleBtnUi();
+        };
+
         rec.onresult = (ev) => {
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
-            if (ev.results[i] && ev.results[i].isFinal && ev.results[i][0]) {
-              processWakeTranscript(ev.results[i][0].transcript || '');
+            const resObj = ev.results[i];
+            if (!resObj || !resObj.length) continue;
+            const isFin = Boolean(resObj.isFinal);
+            // Check ALL 3 alternatives — pick the one containing our wake trigger if present!
+            let chosen = resObj[0] ? (resObj[0].transcript || '') : '';
+            for (let a = 0; a < resObj.length; a++) {
+              const altTxt = resObj[a] ? (resObj[a].transcript || '') : '';
+              if (WAKE_TRIGGERS_RE.test(altTxt)) {
+                chosen = altTxt;
+                break;
+              }
             }
+            if (chosen) processWakeTranscript(chosen, isFin);
           }
         };
+
         rec.onerror = (ev) => {
           const err = (ev && ev.error) || '';
           if (err === 'not-allowed' || err === 'service-not-allowed') {
             wakeEnabled = false;
+            wakeRecActive = false;
             writeLocalJson(LS_WAKE_WORD_PREF, { enabled: false });
-            updateWakeToggleBtnUi();
             stopWebWakeListener();
-            showToast('Microphone permission allow karein "Hey Sandify" wake-word use karne ke liye.');
+            releaseWakeScreenLock();
+            showToast('Microphone permission blocked hai! Address bar ke 🔒 lock icon se Mic Allow karein.');
+            showWakeStatusPill('🎙 Mic Permission Allow karein!', 4500, false);
+          } else if (err === 'audio-capture') {
+            wakeRecActive = false;
+            updateWakeToggleBtnUi();
+            showWakeStatusPill('🎙 Microphone detect nahi hua — mic check karein.', 3500, false);
           }
         };
+
         rec.onend = () => {
           wakeRec = null;
+          wakeRecActive = false;
+          updateWakeToggleBtnUi();
           if (wakeEnabled && document.visibilityState === 'visible') {
-            wakeRestartTimer = setTimeout(() => startWebWakeListener(), 900);
+            wakeRestartTimer = setTimeout(() => startWebWakeListener(), 450);
           }
         };
+
         rec.start();
       } catch {
         wakeRec = null;
+        wakeRecActive = false;
+        updateWakeToggleBtnUi();
       }
     }
 
-    function toggleWakeWordMode(forceState) {
+    // Watchdog: Auto-resumes "Hey Sandify" immediately after AI Assistant finishes talking or closes!
+    function startWakeWatchdog() {
+      if (wakeWatchdogTimer) clearInterval(wakeWatchdogTimer);
+      wakeWatchdogTimer = setInterval(() => {
+        if (!wakeEnabled) return;
+        if (document.visibilityState !== 'visible') return;
+        const otherBusy = isOtherMicActivelyUsingHardware();
+        if (otherBusy && wakeRecActive) {
+          wakePausedReason = 'ai_mic';
+          stopWebWakeListener();
+        } else if (!otherBusy && !wakeRecActive && !wakeRestartTimer) {
+          wakePausedReason = '';
+          startWebWakeListener();
+        }
+      }, 1200);
+    }
+
+    function stopWakeWatchdog() {
+      if (wakeWatchdogTimer) { clearInterval(wakeWatchdogTimer); wakeWatchdogTimer = null; }
+    }
+
+    async function ensureMicPermissionWithAEC() {
+      if (wakeMicVerified) return true;
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        stream.getTracks().forEach((t) => t.stop());
+        wakeMicVerified = true;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function toggleWakeWordMode(forceState) {
       const next = typeof forceState === 'boolean' ? forceState : !wakeEnabled;
       const hasNativeBg = Boolean(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function');
       const hasWebSpeech = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -8403,16 +8678,34 @@
         showToast('Aapke browser/WebView mein live wake-word support nahi hai. Chrome ya latest Sandify APK use karein.');
         return;
       }
+      if (next && !hasNativeBg) {
+        const micOk = await ensureMicPermissionWithAEC();
+        if (!micOk) {
+          showToast('Mic permission allow karein (browser 🔒 icon -> Microphone -> Allow), phir dubara ON karein.');
+          showWakeStatusPill('🎙 Microphone Permission Denied', 4000, false);
+          return;
+        }
+      }
       wakeEnabled = next;
       writeLocalJson(LS_WAKE_WORD_PREF, { enabled: wakeEnabled });
       updateWakeToggleBtnUi();
       if (wakeEnabled) {
+        startWakeWatchdog();
+        requestWakeScreenLock();
         startWebWakeListener();
-        showToast(hasNativeBg
-          ? '🎙 Background "Hey Sandify / Hey Music" ON! Screen lock ya minimize mein bhi bolein.'
-          : '🎙 Hands-Free "Hey Sandify / Hey Music" ON! Ab bolkar gaane change karein.');
+        showWakeStatusPill(
+          hasNativeBg
+            ? '🟢 Hey Sandify LIVE (Background Ready!) — Bolein "Hey Sandify" ya "Hey Music"'
+            : '🟢 Hey Sandify LIVE! Gaane ke beech bolein: "Hey Sandify next song"',
+          4500,
+          true
+        );
       } else {
+        stopWakeWatchdog();
         stopWebWakeListener();
+        releaseWakeScreenLock();
+        hideWakeStatusPill();
+        duckAudioDeepForWake(false);
         if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.stopBackgroundWakeWord === 'function') {
           try { window.SandifyAndroid.stopBackgroundWakeWord(); } catch { /* ignore */ }
         }
@@ -8422,6 +8715,7 @@
 
     window.SandifyWakeWord = Object.freeze({
       isEnabled: () => wakeEnabled,
+      isLive: () => wakeRecActive,
       toggle: () => toggleWakeWordMode(),
       enable: () => toggleWakeWordMode(true),
       disable: () => toggleWakeWordMode(false),
@@ -8432,7 +8726,7 @@
     // Inject compact "Hey Sandify" toggle pill cleanly next to the Top AI button (zero HTML edit required!)
     try {
       const aiTopBtn = $('btnTopAiMood');
-      if (aiTopBtn && aiTopBtn.parentNode && !$('btnWakeWordToggle')) {
+      if (aiTopBtn && aiTopBtn.parentNode && !document.getElementById('btnWakeWordToggle')) {
         const wBtn = document.createElement('button');
         wBtn.type = 'button';
         wBtn.id = 'btnWakeWordToggle';
@@ -8448,11 +8742,28 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && wakeEnabled) {
-        setTimeout(() => startWebWakeListener(), 400);
+        requestWakeScreenLock();
+        setTimeout(() => startWebWakeListener(), 350);
       } else if (document.visibilityState === 'hidden' && !(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function')) {
         stopWebWakeListener();
       }
     });
+
+    // Auto-restore Native Android Background Wake-Word state on APK reopen
+    try {
+      const savedWake = readLocalJson(LS_WAKE_WORD_PREF, { enabled: false });
+      const hasNativeBgOnBoot = Boolean(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function');
+      const nativeAlreadyRunning = Boolean(hasNativeBgOnBoot && typeof window.SandifyAndroid.isBackgroundWakeWordRunning === 'function' && window.SandifyAndroid.isBackgroundWakeWordRunning());
+      if (nativeAlreadyRunning || (hasNativeBgOnBoot && savedWake && savedWake.enabled && typeof window.SandifyAndroid.hasMicPermission === 'function' && window.SandifyAndroid.hasMicPermission())) {
+        wakeEnabled = true;
+        wakeRecActive = true;
+        updateWakeToggleBtnUi();
+        startWakeWatchdog();
+        if (!nativeAlreadyRunning) {
+          try { window.SandifyAndroid.startBackgroundWakeWord(); } catch { /* ignore */ }
+        }
+      }
+    } catch { /* ignore */ }
 
     if (window.SandifyAndroid && typeof window.SandifyAndroid.notifyAppReady === 'function') {
       try { window.SandifyAndroid.notifyAppReady(); } catch { /* ignore */ }
