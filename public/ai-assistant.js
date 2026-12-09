@@ -1565,7 +1565,9 @@
           this.duckMusicForVoice();
           this.voiceOut.speak(reply, replyLang, () => {
             this.restoreMusicDuck();
-            if (data.shouldContinueListening && fromVoice && this.isOpen && this.conversationActive) {
+            const npNow = this.callBridge('getNowPlaying');
+            const musicPlayingNow = Boolean(npNow && npNow.isPlaying);
+            if (data.shouldContinueListening && fromVoice && this.isOpen && this.conversationActive && !musicPlayingNow) {
               setTimeout(() => { if (this.isOpen && this.conversationActive) this.beginListening(); }, 260);
             } else {
               this.syncStateAfterSpeech();
@@ -1622,7 +1624,9 @@
         this.duckMusicForVoice();
         this.voiceOut.speak(reply, replyLang, () => {
           this.restoreMusicDuck();
-          if (data.shouldContinueListening && fromVoice && this.isOpen && this.conversationActive) {
+          const npNow = this.callBridge('getNowPlaying');
+            const musicPlayingNow = Boolean(npNow && npNow.isPlaying);
+            if (data.shouldContinueListening && fromVoice && this.isOpen && this.conversationActive && !musicPlayingNow) {
             setTimeout(() => {
               if (this.isOpen && this.conversationActive && this.state !== 'listening') {
                 this.beginListening();
