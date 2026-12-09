@@ -14,12 +14,12 @@ on:
       version_name:
         description: 'App versionName (e.g. 6.1.0)'
         required: true
-        default: '7.0.0'
+        default: '7.2.1'
         type: string
       version_code:
         description: 'Monotonic integer versionCode (e.g. 610)'
         required: true
-        default: '700'
+        default: '721'
         type: string
 
 permissions:
@@ -96,6 +96,7 @@ jobs:
           cp android-apk/SandifyDailyNotificationReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationReceiver.java
           cp android-apk/SandifyDailyNotificationScheduler.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationScheduler.java
           cp android-apk/SandifyBootReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyBootReceiver.java
+          cp android-apk/SandifyWakeWordService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyWakeWordService.java
           mkdir -p android-apk/android/app/src/main/res/drawable android-apk/android/app/src/main/res/values
           cp android-apk/ic_stat_sandify.xml android-apk/android/app/src/main/res/drawable/ic_stat_sandify.xml
           cp android-apk/sandify_strings.xml android-apk/android/app/src/main/res/values/sandify_strings.xml
