@@ -224,6 +224,9 @@
   }
 
   let activeAiMoodLock = null; // { mood: 'romantic', lang: 'bhojpuri', label: 'Bhojpuri Romantic Mix' }
+  let activeDjMode = { enabled: false, crossfadeSec: 0, jumpToHookSec: 0, clipDurationSec: 0, languages: [] };
+  let djHookJumpedTrackId = '';
+  let djClipTriggerTrackId = '';
   let pendingAiMoodResult = null;
   let aiMoodSelectedMood = 'happy';
   let aiMoodSelectedLang = '';
@@ -483,7 +486,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.1.0',
+          appVersion: 'v7.2.0',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -2413,7 +2416,12 @@
 
     if (contextTitle && !String(contextTitle).startsWith('AI Mood DJ') && contextTitle !== 'Related Songs') {
       activeAiMoodLock = null;
+      if (activeDjMode.enabled) {
+        activeDjMode = { enabled: false, crossfadeSec: 0, jumpToHookSec: 0, clipDurationSec: 0, languages: [] };
+      }
     }
+    djHookJumpedTrackId = '';
+    djClipTriggerTrackId = '';
     if (contextTitle) {
       playingContextLabel = String(contextTitle).startsWith('AI Mood DJ')
         ? 'Playing from AI Mood DJ'
@@ -7081,6 +7089,23 @@
             resolveTrackAudioIfNeeded(currentQueue[currentIndex + 1]).catch(() => {});
           }
         }
+        // Live DJ Nonstop Mode: jump to energetic hook/main part & seamless crossfade with ZERO pause!
+        if (activeDjMode.enabled && dur > 80 && !audio.paused) {
+          if (activeDjMode.jumpToHookSec > 0 && djHookJumpedTrackId !== currentTrack.id && cur < 4) {
+            djHookJumpedTrackId = currentTrack.id;
+            const targetStart = Math.min(activeDjMode.jumpToHookSec, Math.floor(dur * 0.25));
+            if (targetStart >= 15) {
+              try { audio.currentTime = targetStart; } catch { /* ignore */ }
+            }
+          }
+          if (activeDjMode.clipDurationSec > 20 && djClipTriggerTrackId !== currentTrack.id) {
+            const clipEnd = (activeDjMode.jumpToHookSec > 0 ? Math.min(activeDjMode.jumpToHookSec, Math.floor(dur * 0.25)) : 0) + activeDjMode.clipDurationSec;
+            if (cur >= Math.min(clipEnd, dur - 8)) {
+              djClipTriggerTrackId = currentTrack.id;
+              playStep(1, true);
+            }
+          }
+        }
         // Smooth Crossfade transition near end of track
         if (dur > 0 && !audio.paused) {
           eng.checkCrossfadeOut(currentTrack.id, cur, dur, () => playStep(1, true));
@@ -8105,6 +8130,327 @@
         if (currentIndex + 1 < currentQueue.length) {
           playFromQueue(currentQueue, currentIndex + 1, false, 'Related Songs', false);
         }
+      }
+    });
+
+    // =========================================================================
+    // PHASE 16 (v7.2.0): AUTO-DJ NONSTOP CROSSFADE + "HEY SANDIFY / HEY MUSIC"
+    // HANDS-FREE WAKE-WORD ENGINE (100% Free — Web + Native Android Hook!)
+    // =========================================================================
+    function applyAiDjModeConfig(djCfg) {
+      const eng = getEngine();
+      if (djCfg && djCfg.enabled) {
+        const cfSec = Math.max(3, Math.min(10, Number(djCfg.crossfadeSec) || 6));
+        activeDjMode = {
+          enabled: true,
+          crossfadeSec: cfSec,
+          jumpToHookSec: Math.max(0, Number(djCfg.jumpToHookSec) || 0),
+          clipDurationSec: Math.max(0, Number(djCfg.clipDurationSec) || 0),
+          languages: Array.isArray(djCfg.languages) ? djCfg.languages : []
+        };
+        if (eng) {
+          eng.setCrossfadeSec(cfSec);
+          syncEqAndCrossfadeUi();
+        }
+        showToast(activeDjMode.jumpToHookSec > 0
+          ? `DJ Nonstop Mix ON (${cfSec}s Crossfade • Main Hook Mode)`
+          : `DJ Nonstop Mix ON (${cfSec}s Crossfade • Zero Pause)`);
+      } else if (activeDjMode.enabled) {
+        activeDjMode = { enabled: false, crossfadeSec: 0, jumpToHookSec: 0, clipDurationSec: 0, languages: [] };
+      }
+    }
+
+    // Intercept /api/ai-assistant/chat responses cleanly so DJ Nonstop Crossfade activates automatically!
+    try {
+      const _origFetch = window.fetch.bind(window);
+      window.fetch = async function (input, init) {
+        const resp = await _origFetch(input, init);
+        try {
+          const reqUrl = typeof input === 'string' ? input : (input && input.url) || '';
+          if (reqUrl.includes('/api/ai-assistant/chat') && resp && resp.ok) {
+            resp.clone().json().then((data) => {
+              if (data && data.djMode) applyAiDjModeConfig(data.djMode);
+            }).catch(() => {});
+          }
+        } catch { /* ignore */ }
+        return resp;
+      };
+    } catch { /* ignore */ }
+
+    const LS_WAKE_WORD_PREF = 'sandify_wake_word_v720';
+    let wakeEnabled = false;
+    let wakeRec = null;
+    let wakeRestartTimer = null;
+    let wakeCommandWindowUntil = 0;
+    let wakeBusy = false;
+    let wakeBtnEl = null;
+
+    const WAKE_TRIGGERS_RE = /\b(hey\s+sandify|ok\s+sandify|okay\s+sandify|hello\s+sandify|sun\s+sandify|sandify|hey\s+music|ok\s+music|okay\s+music|hello\s+music|hey\s+dj)\b/i;
+
+    function updateWakeToggleBtnUi() {
+      if (!wakeBtnEl) return;
+      wakeBtnEl.textContent = wakeEnabled ? '🎙 Hey Sandify: ON' : '🎙 Hey Sandify: OFF';
+      wakeBtnEl.style.background = wakeEnabled ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+      wakeBtnEl.style.borderColor = wakeEnabled ? '#1ed760' : 'rgba(255, 255, 255, 0.18)';
+      wakeBtnEl.style.color = wakeEnabled ? '#1ed760' : '#e5e7eb';
+    }
+
+    async function executeHandsFreeWakeCommand(rawCmd) {
+      const cmd = Sec.cleanUserInputText(String(rawCmd || ''), 180).trim();
+      if (!cmd || wakeBusy) return;
+      wakeBusy = true;
+      const bridge = window.SandifyPlayerBridge;
+      if (bridge) bridge.duckForVoice(true);
+      try {
+        const low = cmd.toLowerCase();
+        // Ultra-fast zero-latency local player controls
+        if (/^(next|next\s+song|skip|agla|agla\s+gaana|gaana\s+badlo|song\s+change|change\s+song|badlo)$/.test(low)) {
+          if (bridge) bridge.next();
+          showToast('🎙 Hey Sandify: Next Song');
+          return;
+        }
+        if (/^(previous|prev|pichla|pichla\s+gaana|back\s+song)$/.test(low)) {
+          if (bridge) bridge.previous();
+          showToast('🎙 Hey Sandify: Previous Song');
+          return;
+        }
+        if (/^(pause|ruko|rok\s+do|pause\s+music|gaana\s+roko)$/.test(low)) {
+          if (bridge) bridge.pause();
+          showToast('🎙 Hey Sandify: Paused');
+          return;
+        }
+        if (/^(resume|play|chalao|wapas\s+chalao|start\s+music)$/.test(low)) {
+          if (bridge) bridge.resume();
+          showToast('🎙 Hey Sandify: Resumed');
+          return;
+        }
+        if (/^(stop|band\s+karo|music\s+band\s+karo)$/.test(low)) {
+          if (bridge) bridge.stop();
+          showToast('🎙 Hey Sandify: Stopped');
+          return;
+        }
+        if (/(volume\s+up|awaaz\s+badhao|awaz\s+badhao|volume\s+badhao|louder)/.test(low)) {
+          if (bridge) bridge.volumeUp();
+          return;
+        }
+        if (/(volume\s+down|awaaz\s+kam|awaz\s+kam|volume\s+kam|softer)/.test(low)) {
+          if (bridge) bridge.volumeDown();
+          return;
+        }
+
+        // Complex song / artist / Mahadev / DJ Mix request -> ask Sandify AI directly in background!
+        if (!navigator.onLine) {
+          showToast('Offline — wake word controls (next/pause/volume) still work!');
+          return;
+        }
+        showToast(`🎙 Sandify AI: "${cmd}"...`);
+        const np = bridge ? bridge.getNowPlaying() : { track: null, isPlaying: false };
+        const res = await fetch(`${API_BASE}/api/ai-assistant/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: cmd,
+            userName: bridge ? bridge.getUserFirstName() : '',
+            preferredLang: 'auto',
+            voiceGender: 'female',
+            nowPlaying: np.track ? {
+              id: np.track.id,
+              title: np.track.title,
+              artist: np.track.artist,
+              language: np.track.language || '',
+              isPlaying: np.isPlaying
+            } : {}
+          })
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.djMode) applyAiDjModeConfig(data.djMode);
+        if (data && data.action === 'pause' && bridge) bridge.pause();
+        else if (data && data.action === 'resume' && bridge) bridge.resume();
+        else if (data && data.action === 'next' && bridge) bridge.next();
+        else if (data && data.action === 'previous' && bridge) bridge.previous();
+        else if (data && data.action === 'stop' && bridge) bridge.stop();
+        else if (data && data.action === 'volume_up' && bridge) bridge.volumeUp();
+        else if (data && data.action === 'volume_down' && bridge) bridge.volumeDown();
+        else if (data && Array.isArray(data.tracks) && data.tracks.length && bridge) {
+          await bridge.playTracks(
+            data.tracks,
+            data.search_query || cmd,
+            { mood: data.mood || '', lang: data.language || '' }
+          );
+          if (data.reply) showToast(`🎙 ${data.reply}`);
+        } else if (data && data.reply) {
+          showToast(`🎙 ${data.reply}`);
+        }
+      } catch {
+        showToast('🎙 Wake command could not complete.');
+      } finally {
+        setTimeout(() => {
+          if (bridge) bridge.duckForVoice(false);
+          wakeBusy = false;
+        }, 650);
+      }
+    }
+
+    function processWakeTranscript(rawText) {
+      const text = Sec.cleanUserInputText(String(rawText || ''), 200).trim();
+      if (!text) return;
+      const now = Date.now();
+      const wakeMatch = text.match(WAKE_TRIGGERS_RE);
+
+      if (wakeMatch) {
+        const afterWake = text.slice((wakeMatch.index || 0) + wakeMatch[0].length).replace(/^[\s,.:;-]+/, '').trim();
+        if (afterWake.length >= 2) {
+          wakeCommandWindowUntil = 0;
+          executeHandsFreeWakeCommand(afterWake);
+        } else {
+          // User only said "Hey Sandify" or "Hey Music" -> open 7s listening window & duck audio!
+          wakeCommandWindowUntil = now + 7000;
+          if (window.SandifyPlayerBridge) window.SandifyPlayerBridge.duckForVoice(true);
+          showToast('🎙 Haan boliye! (Next song, Pause, ya koi bhi gaana bolein)');
+          setTimeout(() => {
+            if (Date.now() >= wakeCommandWindowUntil && !wakeBusy && window.SandifyPlayerBridge) {
+              window.SandifyPlayerBridge.duckForVoice(false);
+            }
+          }, 7200);
+        }
+        return;
+      }
+
+      if (now <= wakeCommandWindowUntil && text.length >= 2) {
+        wakeCommandWindowUntil = 0;
+        executeHandsFreeWakeCommand(text);
+      }
+    }
+
+    // Native Android Background Wake-Word Bridge Hook (works even when screen is OFF / app minimized in APK!)
+    window.sandifyOnBackgroundWakeCommand = (spokenText) => {
+      const txt = Sec.cleanUserInputText(String(spokenText || ''), 200).trim();
+      if (!txt) return;
+      const m = txt.match(WAKE_TRIGGERS_RE);
+      const cleanCmd = m ? txt.slice((m.index || 0) + m[0].length).replace(/^[\s,.:;-]+/, '').trim() : txt;
+      if (cleanCmd.length >= 2) {
+        executeHandsFreeWakeCommand(cleanCmd);
+      } else {
+        processWakeTranscript(txt);
+      }
+    };
+
+    function stopWebWakeListener() {
+      if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
+      if (wakeRec) {
+        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.abort(); } catch { /* ignore */ }
+        wakeRec = null;
+      }
+    }
+
+    function startWebWakeListener() {
+      if (!wakeEnabled) return;
+      // Pause web wake listener while AI modal or Voice Search modal is actively using the mic
+      if ((window.SandifyAiAssistant && window.SandifyAiAssistant.isOpen) || voiceListening || document.visibilityState !== 'visible') {
+        stopWebWakeListener();
+        return;
+      }
+      // If Native Android Background Wake Service is available, prefer it (works even when minimized!)
+      if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function') {
+        try { window.SandifyAndroid.startBackgroundWakeWord(); } catch { /* ignore */ }
+        return;
+      }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+      stopWebWakeListener();
+      try {
+        const rec = new SpeechRec();
+        wakeRec = rec;
+        rec.lang = 'hi-IN';
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = (ev) => {
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            if (ev.results[i] && ev.results[i].isFinal && ev.results[i][0]) {
+              processWakeTranscript(ev.results[i][0].transcript || '');
+            }
+          }
+        };
+        rec.onerror = (ev) => {
+          const err = (ev && ev.error) || '';
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            wakeEnabled = false;
+            writeLocalJson(LS_WAKE_WORD_PREF, { enabled: false });
+            updateWakeToggleBtnUi();
+            stopWebWakeListener();
+            showToast('Microphone permission allow karein "Hey Sandify" wake-word use karne ke liye.');
+          }
+        };
+        rec.onend = () => {
+          wakeRec = null;
+          if (wakeEnabled && document.visibilityState === 'visible') {
+            wakeRestartTimer = setTimeout(() => startWebWakeListener(), 900);
+          }
+        };
+        rec.start();
+      } catch {
+        wakeRec = null;
+      }
+    }
+
+    function toggleWakeWordMode(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !wakeEnabled;
+      const hasNativeBg = Boolean(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function');
+      const hasWebSpeech = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (next && !hasNativeBg && !hasWebSpeech) {
+        showToast('Aapke browser/WebView mein live wake-word support nahi hai. Chrome ya latest Sandify APK use karein.');
+        return;
+      }
+      wakeEnabled = next;
+      writeLocalJson(LS_WAKE_WORD_PREF, { enabled: wakeEnabled });
+      updateWakeToggleBtnUi();
+      if (wakeEnabled) {
+        startWebWakeListener();
+        showToast(hasNativeBg
+          ? '🎙 Background "Hey Sandify / Hey Music" ON! Screen lock ya minimize mein bhi bolein.'
+          : '🎙 Hands-Free "Hey Sandify / Hey Music" ON! Ab bolkar gaane change karein.');
+      } else {
+        stopWebWakeListener();
+        if (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.stopBackgroundWakeWord === 'function') {
+          try { window.SandifyAndroid.stopBackgroundWakeWord(); } catch { /* ignore */ }
+        }
+        showToast('Hey Sandify Wake-Word OFF');
+      }
+    }
+
+    window.SandifyWakeWord = Object.freeze({
+      isEnabled: () => wakeEnabled,
+      toggle: () => toggleWakeWordMode(),
+      enable: () => toggleWakeWordMode(true),
+      disable: () => toggleWakeWordMode(false),
+      pauseTemporarily: () => stopWebWakeListener(),
+      resumeIfEnabled: () => { if (wakeEnabled) startWebWakeListener(); }
+    });
+
+    // Inject compact "Hey Sandify" toggle pill cleanly next to the Top AI button (zero HTML edit required!)
+    try {
+      const aiTopBtn = $('btnTopAiMood');
+      if (aiTopBtn && aiTopBtn.parentNode && !$('btnWakeWordToggle')) {
+        const wBtn = document.createElement('button');
+        wBtn.type = 'button';
+        wBtn.id = 'btnWakeWordToggle';
+        wBtn.className = 'sp-preset-btn';
+        wBtn.style.cssText = 'font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);cursor:pointer;white-space:nowrap;';
+        wBtn.title = 'Hands-Free Wake Word: Bolein "Hey Sandify" ya "Hey Music"';
+        wBtn.addEventListener('click', () => toggleWakeWordMode());
+        aiTopBtn.parentNode.insertBefore(wBtn, aiTopBtn.nextSibling);
+        wakeBtnEl = wBtn;
+        updateWakeToggleBtnUi();
+      }
+    } catch { /* ignore */ }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeEnabled) {
+        setTimeout(() => startWebWakeListener(), 400);
+      } else if (document.visibilityState === 'hidden' && !(inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function')) {
+        stopWebWakeListener();
       }
     });
 
