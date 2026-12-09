@@ -486,7 +486,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.2.6',
+          appVersion: 'v7.2.7',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -8321,6 +8321,15 @@
       return false;
     }
 
+    function hasOfflineVoskWake() {
+      return Boolean(
+        window.SandifyAndroid &&
+        typeof window.SandifyAndroid.hasOfflineWakeWord === 'function' &&
+        window.SandifyAndroid.hasOfflineWakeWord() === true &&
+        typeof window.SandifyAndroid.startBackgroundWakeWord === 'function'
+      );
+    }
+
     function hasNativeBgWake() {
       return Boolean(window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function');
     }
@@ -8344,10 +8353,11 @@
     function updateWakeToggleBtnUi() {
       const inCommandWindow = Date.now() <= wakeCommandWindowUntil || wakeOneShotNativePending;
       const compactTop = window.innerWidth <= 900;
-      const nativeMode = isAndroidNativeMode();
+      const hasVosk = hasOfflineVoskWake();
+      const nativeOneShotOnly = isAndroidNativeMode() && !hasVosk;
 
-      let fullLabel = nativeMode ? '🎙 Bolkar Song Badlein' : '🎙 Hey Sandify: OFF';
-      let shortLabel = nativeMode ? '🎙 Voice' : '🎙 OFF';
+      let fullLabel = nativeOneShotOnly ? '🎙 Bolkar Song Badlein' : '🎙 Hey Sandify: OFF';
+      let shortLabel = nativeOneShotOnly ? '🎙 Voice' : '🎙 OFF';
       let bg = 'rgba(255, 255, 255, 0.08)';
       let bc = 'rgba(255, 255, 255, 0.18)';
       let col = '#e5e7eb';
@@ -8358,21 +8368,21 @@
         bg = 'rgba(30, 215, 96, 0.35)';
         bc = '#1ed760';
         col = '#ffffff';
-      } else if (!nativeMode && wakeEnabled && wakePausedReason) {
+      } else if (!nativeOneShotOnly && wakeEnabled && wakePausedReason) {
         fullLabel = '🎙 Hey Sandify: WAIT';
         shortLabel = '🎙 WAIT';
         bg = 'rgba(250, 204, 21, 0.18)';
         bc = '#facc15';
         col = '#fde047';
-      } else if (!nativeMode && wakeEnabled && wakeRecActive) {
+      } else if (!nativeOneShotOnly && wakeEnabled && (wakeRecActive || hasVosk)) {
         fullLabel = '🟢 Hey Sandify: LIVE';
         shortLabel = '🟢 LIVE';
         bg = 'rgba(30, 215, 96, 0.22)';
         bc = '#1ed760';
         col = '#1ed760';
-      } else if (nativeMode && wakeEnabled) {
-        fullLabel = '🎙 Bolkar Song Badlein (BG Ready)';
-        shortLabel = '🎙 Voice';
+      } else if (wakeEnabled) {
+        fullLabel = hasVosk ? '🎙 Hey Sandify: ON' : '🎙 Bolkar Song Badlein';
+        shortLabel = hasVosk ? '🎙 ON' : '🎙 Voice';
         bg = 'rgba(30, 215, 96, 0.16)';
         bc = '#1ed760';
         col = '#86efac';
@@ -8566,12 +8576,56 @@
     // Native Android Background Notification "Speak" Hook (1-shot command — never loops!)
     window.sandifyOnBackgroundWakeCommand = (spokenText) => {
       stopOneShotNativeVoice(false);
+      wakeCommandWindowUntil = 0;
       const txt = Sec.cleanUserInputText(String(spokenText || ''), 180).trim();
       if (!txt) return;
       const m = txt.match(WAKE_TRIGGERS_RE);
       const cleanCmd = m ? txt.slice((m.index || 0) + m[0].length).replace(/^[\s,.:;!?।-]+/, '').trim() : txt;
       if (cleanCmd.length >= 2) {
         executeHandsFreeWakeCommand(cleanCmd);
+      }
+    };
+
+    // Live status updates from Offline Vosk Wake-Word Service (v7.2.7+ APK)
+    window.sandifyOnWakeStatusEvent = (st, msg) => {
+      const stateStr = String(st || '');
+      const cleanMsg = Sec.cleanUserInputText(String(msg || ''), 160);
+      if (stateStr === 'downloading' || stateStr === 'loading') {
+        wakeEnabled = true;
+        wakeRecActive = false;
+        updateWakeToggleBtnUi();
+        if (cleanMsg) showWakeStatusPill('⬇️ ' + cleanMsg, 12000, true);
+      } else if (stateStr === 'live') {
+        wakeEnabled = true;
+        wakeRecActive = true;
+        wakeOneShotNativePending = false;
+        wakeCommandWindowUntil = 0;
+        if (!wakeBusy) duckAudioDeepForWake(false);
+        updateWakeToggleBtnUi();
+        if (cleanMsg && cleanMsg.includes('Zero Pause')) {
+          showWakeStatusPill('🟢 Hey Music / Hey Sandify LIVE! Bina touch kiye bolein.', 4200, true);
+        }
+      } else if (stateStr === 'triggered') {
+        wakeEnabled = true;
+        wakeOneShotNativePending = true;
+        duckAudioDeepForWake(true);
+        playSoftWakeChime();
+        updateWakeToggleBtnUi();
+        showWakeStatusPill(cleanMsg || '🟢 Haan boliye! Song naam ya Next/Pause bolein', 8500, true);
+      } else if (stateStr === 'stopped') {
+        wakeEnabled = false;
+        wakeRecActive = false;
+        wakeOneShotNativePending = false;
+        wakeCommandWindowUntil = 0;
+        duckAudioDeepForWake(false);
+        writeLocalJson(LS_WAKE_WORD_PREF, { enabled: false });
+        updateWakeToggleBtnUi();
+        hideWakeStatusPill();
+      } else if (stateStr === 'error') {
+        wakeOneShotNativePending = false;
+        duckAudioDeepForWake(false);
+        updateWakeToggleBtnUi();
+        if (cleanMsg) showWakeStatusPill('⚠️ ' + cleanMsg, 4500, false);
       }
     };
 
@@ -8846,7 +8900,30 @@
     }
 
     async function toggleWakeWordMode(forceState) {
-      // On Android APK, NEVER run an infinite mic loop — run crisp 1-shot Voice Command!
+      // Tier 1 (v7.2.7+ APK): True Offline Zero-Pause Vosk Wake-Word ("Hey Music" & "Hey Sandify")!
+      if (hasOfflineVoskWake()) {
+        const next = typeof forceState === 'boolean' ? forceState : !wakeEnabled;
+        wakeEnabled = next;
+        writeLocalJson(LS_WAKE_WORD_PREF, { enabled: wakeEnabled });
+        if (wakeEnabled) {
+          wakeRecActive = false;
+          updateWakeToggleBtnUi();
+          try { window.SandifyAndroid.startBackgroundWakeWord(); } catch { /* ignore */ }
+          showWakeStatusPill('🎙 Hey Music / Hey Sandify ON ho raha hai...', 5000, true);
+          setTimeout(() => showBatteryUnrestrictedPrompt(), 1500);
+        } else {
+          wakeRecActive = false;
+          stopOneShotNativeVoice(true);
+          hideBatteryUnrestrictedPrompt();
+          hideWakeStatusPill();
+          try { window.SandifyAndroid.stopBackgroundWakeWord(); } catch { /* ignore */ }
+          updateWakeToggleBtnUi();
+          showToast('Hey Sandify Wake-Word OFF');
+        }
+        return;
+      }
+
+      // Tier 2 (Older v7.0.0 - v7.2.3 APKs without Vosk): Safe 1-shot Voice Command (zero song pause)
       if (isAndroidNativeMode()) {
         if (forceState === false) {
           stopOneShotNativeVoice(true);
@@ -8928,9 +9005,20 @@
       }, { passive: true });
     } catch { /* ignore */ }
 
-    // Safety cleanup on APK boot: kill any leftover old v7.2.3 looping service so songs NEVER auto-pause!
+    // Boot sync: On v7.2.7+ Vosk APK restore Offline Wake-Word cleanly; on older APKs kill legacy pausing loop!
     try {
-      if (isAndroidNativeMode() && hasNativeBgWake() && !hasNativeOneShotTrigger() && window.SandifyAndroid && typeof window.SandifyAndroid.stopBackgroundWakeWord === 'function') {
+      if (hasOfflineVoskWake()) {
+        const savedWake = readLocalJson(LS_WAKE_WORD_PREF, { enabled: false });
+        const alreadyRun = Boolean(typeof window.SandifyAndroid.isBackgroundWakeWordRunning === 'function' && window.SandifyAndroid.isBackgroundWakeWordRunning());
+        if (alreadyRun || (savedWake && savedWake.enabled && typeof window.SandifyAndroid.hasMicPermission === 'function' && window.SandifyAndroid.hasMicPermission())) {
+          wakeEnabled = true;
+          wakeRecActive = alreadyRun;
+          updateWakeToggleBtnUi();
+          if (!alreadyRun) {
+            try { window.SandifyAndroid.startBackgroundWakeWord(); } catch { /* ignore */ }
+          }
+        }
+      } else if (isAndroidNativeMode() && hasNativeBgWake() && !hasNativeOneShotTrigger() && window.SandifyAndroid && typeof window.SandifyAndroid.stopBackgroundWakeWord === 'function') {
         window.SandifyAndroid.stopBackgroundWakeWord();
       }
     } catch { /* ignore */ }
