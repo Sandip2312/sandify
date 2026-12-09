@@ -29,18 +29,28 @@ import androidx.core.content.ContextCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
- * SandifyWakeWordService (v7.2.1) — 100% Free Native Android Background Wake-Word Service.
- * Runs as a foreground microphone service ONLY when the user explicitly toggles "Hey Sandify: ON".
- * Listens in background / minimized / screen-off mode for:
- *   "Hey Sandify", "OK Sandify", "Hey Music", "OK Music", "Hey DJ", "Gaana Badlo", "Next Song"
- * Forwards recognized commands directly to MainActivity WebView -> window.sandifyOnBackgroundWakeCommand(...)
+ * SandifyWakeWordService (v7.2.6) — Zero-Pause, Zero-False-Trigger Background Voice Service.
+ *
+ * Why v7.2.6 eliminates the old infinite SpeechRecognizer loop:
+ *   Android's Google SpeechRecognizer steals AudioFocus on every startListening() call, which
+ *   caused songs to pause every few seconds and triggered false mic activations from music/noise.
+ *
+ * How v7.2.6 works cleanly:
+ *   - While idle, microphone stays 100% OFF (ZERO song pauses, ZERO false triggers, ZERO mic drain).
+ *   - Shows a lightweight ongoing notification with a 1-tap "Speak" action button that works
+ *     even when Sandify is minimized in another app or from the Lock Screen!
+ *   - Tapping "Speak" (or in-app Voice Cmd) activates the mic STRICTLY ONCE for one voice command,
+ *     dispatches it to Sandify AI in background, and immediately releases mic & AudioFocus.
  */
 public class SandifyWakeWordService extends Service {
     public static final String CHANNEL_ID = "sandify_wake_word_channel";
     public static final int NOTIF_ID = 7201;
+
+    public static final String ACTION_START_STANDBY = "com.sandify.music.WAKE_STANDBY";
+    public static final String ACTION_LISTEN_ONCE   = "com.sandify.music.WAKE_LISTEN_ONCE";
+    public static final String ACTION_STOP_SERVICE  = "com.sandify.music.WAKE_STOP";
 
     public interface WakeCommandListener {
         void onWakeCommand(String spokenText);
@@ -48,17 +58,11 @@ public class SandifyWakeWordService extends Service {
 
     private static volatile WakeCommandListener sListener = null;
     private static volatile boolean sRunning = false;
-    private static volatile boolean sTemporarilyPaused = false;
+    private static volatile boolean sListeningNow = false;
     private static volatile SandifyWakeWordService sInstance = null;
-
-    private static final Pattern WAKE_PATTERN = Pattern.compile(
-        "(?:^|[\\s,.:;!?])(hey\\s+sandify|ok\\s+sandify|okay\\s+sandify|hello\\s+sandify|sun\\s+sandify|hey\\s+sandeep|hey\\s+sandip|hey\\s+sandy|hey\\s+sendify|hey\\s+sundify|hey\\s+spotify|sandify|sendify|sundify|hey\\s+music|ok\\s+music|okay\\s+music|hello\\s+music|sun\\s+music|hey\\s+dj|ok\\s+dj|gaana\\s+badlo|next\\s+song|हे\\s+सैंडिफाई|सैंडिफाई|हे\\s+संदीप|हे\\s+म्यूजिक|हे\\s+म्यूज़िक|हे\\s+डीजे|गाना\\s+बदलो)(?=$|[\\s,.:;!?।])",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-    );
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer speechRecognizer = null;
-    private long listenWindowUntilMs = 0L;
     private PowerManager.WakeLock wakeLock = null;
 
     public static void setWakeCommandListener(@Nullable WakeCommandListener listener) {
@@ -69,19 +73,14 @@ public class SandifyWakeWordService extends Service {
         return sRunning;
     }
 
+    public static boolean isListeningNow() {
+        return sListeningNow;
+    }
+
     public static void setTemporarilyPaused(boolean paused) {
-        sTemporarilyPaused = paused;
         SandifyWakeWordService inst = sInstance;
-        if (inst != null) {
-            inst.mainHandler.post(() -> {
-                if (paused) {
-                    inst.mainHandler.removeCallbacksAndMessages(null);
-                    inst.destroyRecognizer();
-                    inst.duckMusicBriefly(false);
-                } else if (sRunning) {
-                    inst.scheduleRestart(550L);
-                }
-            });
+        if (inst != null && paused) {
+            inst.mainHandler.post(inst::stopSingleListenCleanly);
         }
     }
 
@@ -99,7 +98,7 @@ public class SandifyWakeWordService extends Service {
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Sandify::WakeWordCPU");
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Sandify::BgVoiceCPU");
                 wakeLock.setReferenceCounted(false);
             }
         } catch (Exception ignored) {}
@@ -107,21 +106,29 @@ public class SandifyWakeWordService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START_STANDBY;
+        if (ACTION_STOP_SERVICE.equals(action)) {
+            stopSingleListenCleanly();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
             stopSelf();
             return START_NOT_STICKY;
         }
-        Notification notif = buildNotification();
+
+        sRunning = true;
+        boolean triggerListen = ACTION_LISTEN_ONCE.equals(action);
+        Notification notif = buildNotification(triggerListen);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
         } else {
             startForeground(NOTIF_ID, notif);
         }
-        if (!sRunning) {
-            sRunning = true;
-            sTemporarilyPaused = false;
-            mainHandler.post(this::startListeningLoop);
+
+        if (triggerListen) {
+            mainHandler.post(this::startSingleCommandListen);
         }
         return START_STICKY;
     }
@@ -178,23 +185,36 @@ public class SandifyWakeWordService extends Service {
 
     private void pulseWakeLockForDispatch() {
         try {
-            if (wakeLock != null) wakeLock.acquire(4000L);
+            if (wakeLock != null) wakeLock.acquire(7000L);
         } catch (Exception ignored) {}
     }
 
-    private void startListeningLoop() {
-        if (!sRunning || sTemporarilyPaused) return;
+    private void updateNotificationUi(boolean listening) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null && sRunning) {
+                nm.notify(NOTIF_ID, buildNotification(listening));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void startSingleCommandListen() {
+        if (!sRunning) return;
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
             stopSelf();
             return;
         }
-        destroyRecognizer();
+        stopSingleListenCleanly();
+
         SpeechRecognizer sr = createBestRecognizer();
-        if (sr == null) {
-            scheduleRestart(3000L);
-            return;
-        }
+        if (sr == null) return;
+
+        sListeningNow = true;
+        pulseWakeLockForDispatch();
+        duckMusicBriefly(true);
+        updateNotificationUi(true);
+
         speechRecognizer = sr;
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
@@ -202,109 +222,64 @@ public class SandifyWakeWordService extends Service {
             @Override public void onRmsChanged(float rmsdB) {}
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
+            @Override public void onPartialResults(Bundle partialResults) {}
             @Override public void onEvent(int eventType, Bundle params) {}
 
             @Override
-            public void onPartialResults(Bundle partialResults) {
-                if (!sRunning || sTemporarilyPaused) return;
-                ArrayList<String> list = partialResults != null
-                    ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
-                if (list != null && !list.isEmpty()) {
-                    String partial = list.get(0);
-                    if (partial != null && WAKE_PATTERN.matcher(partial).find()) {
-                        duckMusicBriefly(true);
-                    }
-                }
-            }
-
-            @Override
             public void onResults(Bundle results) {
-                if (!sRunning || sTemporarilyPaused) return;
                 ArrayList<String> matches = results != null
                     ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
-                String chosen = "";
-                if (matches != null && !matches.isEmpty()) {
-                    for (String cand : matches) {
-                        if (cand != null && WAKE_PATTERN.matcher(cand).find()) {
-                            chosen = cand.trim();
-                            break;
-                        }
-                    }
-                    if (chosen.isEmpty() && matches.get(0) != null) {
-                        chosen = matches.get(0).trim();
-                    }
+                String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                    ? matches.get(0).trim() : "";
+                stopSingleListenCleanly();
+                if (!spoken.isEmpty()) {
+                    pulseWakeLockForDispatch();
+                    WakeCommandListener cb = sListener;
+                    if (cb != null) cb.onWakeCommand(spoken);
                 }
-                if (!chosen.isEmpty()) {
-                    long now = System.currentTimeMillis();
-                    boolean hasWake = WAKE_PATTERN.matcher(chosen).find();
-                    if (hasWake || now <= listenWindowUntilMs) {
-                        String[] words = chosen.split("\\s+");
-                        listenWindowUntilMs = (hasWake && words.length <= 2) ? (now + 8000L) : 0L;
-                        pulseWakeLockForDispatch();
-                        WakeCommandListener cb = sListener;
-                        if (cb != null) cb.onWakeCommand(chosen);
-                    }
-                }
-                mainHandler.postDelayed(() -> duckMusicBriefly(false), 950L);
-                scheduleRestart(450L);
             }
 
             @Override
             public void onError(int error) {
-                duckMusicBriefly(false);
-                if (!sRunning || sTemporarilyPaused) return;
-                long delay;
-                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                    delay = 1200L;
-                } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
-                    delay = 2500L;
-                } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    stopSelf();
-                    return;
-                } else {
-                    delay = 650L;
-                }
-                scheduleRestart(delay);
+                stopSingleListenCleanly();
             }
         });
 
         Intent sttIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
-        sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, new Locale("en", "IN").toLanguageTag());
-        sttIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-        sttIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
+        sttIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, new Locale("hi", "IN").toLanguageTag());
+        sttIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        sttIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
         sttIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        sttIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
         try {
             sr.startListening(sttIntent);
+            // Safety auto-stop after 9s so mic NEVER stays stuck ON!
+            mainHandler.postDelayed(this::stopSingleListenCleanly, 9000L);
         } catch (Exception e) {
-            scheduleRestart(1500L);
+            stopSingleListenCleanly();
         }
     }
 
-    private void scheduleRestart(long delayMs) {
+    private void stopSingleListenCleanly() {
         mainHandler.removeCallbacksAndMessages(null);
-        if (!sRunning || sTemporarilyPaused) return;
-        mainHandler.postDelayed(this::startListeningLoop, delayMs);
-    }
-
-    private void destroyRecognizer() {
+        sListeningNow = false;
         if (speechRecognizer != null) {
             try { speechRecognizer.stopListening(); } catch (Exception ignored) {}
             try { speechRecognizer.cancel(); } catch (Exception ignored) {}
             try { speechRecognizer.destroy(); } catch (Exception ignored) {}
             speechRecognizer = null;
         }
+        duckMusicBriefly(false);
+        updateNotificationUi(false);
     }
 
     @Override
     public void onDestroy() {
         sRunning = false;
-        sTemporarilyPaused = false;
+        stopSingleListenCleanly();
         sInstance = null;
-        duckMusicBriefly(false);
-        mainHandler.removeCallbacksAndMessages(null);
-        destroyRecognizer();
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         } catch (Exception ignored) {}
@@ -315,28 +290,42 @@ public class SandifyWakeWordService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID,
-                "Sandify Hands-Free Voice",
+                "Sandify Background Voice Control",
                 NotificationManager.IMPORTANCE_LOW
             );
-            ch.setDescription("Listens in background for Hey Sandify / Hey Music when enabled");
+            ch.setDescription("1-tap background voice command button (mic stays OFF until tapped)");
             ch.setShowBadge(false);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
     }
 
-    private Notification buildNotification() {
+    private Notification buildNotification(boolean listening) {
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+
         Intent launchIntent = new Intent(this, MainActivity.class);
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getActivity(this, 7201, launchIntent, piFlags);
+        PendingIntent openPi = PendingIntent.getActivity(this, 7201, launchIntent, piFlags);
+
+        Intent listenIntent = new Intent(this, SandifyWakeWordService.class);
+        listenIntent.setAction(ACTION_LISTEN_ONCE);
+        PendingIntent listenPi = PendingIntent.getService(this, 7202, listenIntent, piFlags);
+
+        Intent stopIntent = new Intent(this, SandifyWakeWordService.class);
+        stopIntent.setAction(ACTION_STOP_SERVICE);
+        PendingIntent stopPi = PendingIntent.getService(this, 7203, stopIntent, piFlags);
+
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Sandify Hands-Free Active")
-            .setContentText("Bolein \"Hey Sandify\" ya \"Hey Music\" — background mein bhi gaane change honge")
+            .setContentTitle(listening ? "Sandify Sun Rahi Hai..." : "Sandify Background Voice Ready")
+            .setContentText(listening
+                ? "Ab song naam, Next ya Pause bolein (mic apne aap OFF ho jayega)"
+                : "Mic OFF hai (0% pause) — gaana badalne ke liye 'Speak' tap karein")
             .setSmallIcon(R.drawable.ic_stat_sandify)
-            .setContentIntent(pi)
+            .setContentIntent(openPi)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(0, listening ? "Listening..." : "🎙 Speak", listenPi)
+            .addAction(0, "Close", stopPi)
             .build();
     }
 }

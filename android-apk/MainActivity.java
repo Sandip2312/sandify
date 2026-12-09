@@ -1191,6 +1191,15 @@ public class MainActivity extends BridgeActivity {
     private void startWakeWordServiceInternal() {
         try {
             Intent svc = new Intent(MainActivity.this, SandifyWakeWordService.class);
+            svc.setAction(SandifyWakeWordService.ACTION_START_STANDBY);
+            ContextCompat.startForegroundService(MainActivity.this, svc);
+        } catch (Exception ignored) {}
+    }
+
+    private void triggerBackgroundVoiceOnceInternal() {
+        try {
+            Intent svc = new Intent(MainActivity.this, SandifyWakeWordService.class);
+            svc.setAction(SandifyWakeWordService.ACTION_LISTEN_ONCE);
             ContextCompat.startForegroundService(MainActivity.this, svc);
         } catch (Exception ignored) {}
     }
@@ -1871,6 +1880,23 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void stopBackgroundWakeWord() {
             runOnUiThread(MainActivity.this::stopWakeWordServiceInternal);
+        }
+
+        @JavascriptInterface
+        public void triggerBackgroundVoiceOnce() {
+            runOnUiThread(() -> {
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                    triggerBackgroundVoiceOnceInternal();
+                } else {
+                    pendingStartWakeWordAfterPerm = true;
+                    ActivityCompat.requestPermissions(
+                        MainActivity.this,
+                        new String[]{Manifest.permission.RECORD_AUDIO},
+                        REQ_RECORD_AUDIO
+                    );
+                }
+            });
         }
 
         @JavascriptInterface
