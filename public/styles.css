@@ -4206,3 +4206,310 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .ai-voice-pill-select {
   max-width: 92px;
 }
+
+
+/* ============================================================================
+ * v7.2.4: Complete Mobile-First APK UI Polish (Zero Right-Edge Cutoff,
+ * Clean Topbar, Symmetrical Hero Buttons, Crisp AI Header & Track Rows)
+ * ============================================================================ */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.sp-topbar {
+  width: 100%;
+  max-width: 100vw;
+  overflow: hidden;
+}
+
+.sp-top-left {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.sp-top-right {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.sp-wake-pill {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e5e7eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sp-wake-hero-btn {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  /* 1. Topbar: Guarantee ALL buttons (Logo, Wake Mic, Bell, Timer, Login/Account) fit inside 360px+ screens */
+  .sp-topbar {
+    height: 54px;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .sp-top-left {
+    gap: 6px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .sp-logo-btn {
+    gap: 6px;
+    font-size: 0.98rem;
+    white-space: nowrap;
+  }
+  .sp-logo-btn img {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  .sp-offline-badge {
+    padding: 3px 6px;
+    font-size: 0.64rem;
+  }
+  .sp-top-right {
+    gap: 5px;
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  /* Hide redundant topbar AI pill on mobile (Hero "Talk to Sandify AI" + Floating AI Orb are already on every screen!) */
+  #btnTopAiMood {
+    display: none !important;
+  }
+
+  .sp-wake-pill {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 0.7rem;
+  }
+
+  .sp-notif-bell {
+    width: 30px;
+    height: 30px;
+    font-size: 0.86rem;
+  }
+
+  .sp-pill-white {
+    padding: 5px 8px;
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+
+  .sp-trial-pill {
+    padding: 4px 8px;
+    font-size: 0.7rem;
+    max-width: 74px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sp-login-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* 2. Hero Card: Symmetrical 2-column button grid + full-width Hands-Free Wake toggle */
+  .sp-hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sp-hero-actions .btn {
+    width: 100%;
+    padding: 9px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sp-wake-hero-btn {
+    display: inline-flex;
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+    padding: 9px 12px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #e5e7eb;
+  }
+
+  /* 3. Section Headers & Main Scroll Bottom Clearance */
+  .sp-section-head {
+    align-items: center;
+  }
+  .sp-section-head h2 {
+    font-size: 1.1rem;
+    line-height: 1.25;
+  }
+  .sp-main {
+    padding: 10px 12px 86px;
+  }
+
+  /* 4. Sleeker Floating AI Orb so it never crowds cards or mini-player */
+  .sp-ai-fab {
+    right: 12px;
+    bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px) + 74px);
+    width: 46px;
+    height: 46px;
+  }
+  .sp-ai-fab img {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* 5. Mini-Player: Prevent long song titles from ever pushing Play/Next off screen */
+  .sp-player-left {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sp-player-meta {
+    min-width: 0;
+  }
+
+  /* 6. Detail View & Track Rows: Clean mobile sizing, zero button overflow */
+  .sp-detail-hero {
+    gap: 14px;
+    padding: 10px 0 16px;
+  }
+  .sp-detail-cover {
+    width: 128px;
+    height: 128px;
+    font-size: 2.2rem;
+  }
+  .sp-detail-title {
+    font-size: 1.45rem;
+  }
+  .sp-detail-actions {
+    gap: 8px;
+  }
+  .sp-big-play {
+    width: 46px;
+    height: 46px;
+    font-size: 1.15rem;
+  }
+  .sp-track-row {
+    min-width: 0;
+    gap: 8px;
+  }
+  .sp-track-btns {
+    gap: 4px;
+  }
+  .sp-badge-offline,
+  .sp-badge-local,
+  .sp-badge-sp {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+
+  /* 7. AI Voice Overlay Header: Ensure Close (X) button NEVER cuts off on 360px phones */
+  .ai-voice-header {
+    gap: 5px;
+  }
+  .ai-head-brand {
+    gap: 6px;
+  }
+  .ai-head-brand img {
+    width: 22px;
+    height: 22px;
+  }
+  .ai-head-brand h2 {
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+  }
+  .ai-head-right {
+    gap: 4px;
+    min-width: 0;
+  }
+  .ai-mic-live-dot {
+    font-size: 0.6rem;
+    padding: 2px 6px;
+  }
+  .ai-lang-select {
+    padding: 3px 7px;
+    font-size: 0.68rem;
+    max-width: 96px;
+  }
+  .ai-voice-pill-select {
+    max-width: 68px;
+  }
+  .ai-icon-close {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* 8. Modals & Bottom Sheets: Comfortable mobile padding */
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+}
+
+/* Extra-small Android phones (<= 380px width) */
+@media (max-width: 380px) {
+  .sp-topbar {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .sp-logo-btn {
+    font-size: 0.9rem;
+    gap: 5px;
+  }
+  .sp-logo-btn img {
+    width: 24px;
+    height: 24px;
+  }
+  .sp-top-right {
+    gap: 4px;
+  }
+  .sp-wake-pill {
+    padding: 0 6px;
+    font-size: 0.66rem;
+  }
+  .sp-notif-bell {
+    width: 28px;
+    height: 28px;
+    font-size: 0.8rem;
+  }
+  .sp-trial-pill {
+    padding: 4px 6px;
+    font-size: 0.66rem;
+    max-width: 62px;
+  }
+  .sp-login-btn {
+    padding: 5px 8px;
+    font-size: 0.7rem;
+  }
+  .ai-head-brand h2 {
+    font-size: 0.74rem;
+  }
+  .ai-lang-select {
+    max-width: 82px;
+  }
+  .ai-voice-pill-select {
+    max-width: 62px;
+  }
+}

@@ -486,7 +486,7 @@
           col,
           page: pagePath,
           device: deviceSummary,
-          appVersion: 'v7.2.2',
+          appVersion: 'v7.2.4',
           stack: sanitizeCrashStack(meta.stack || '')
         }),
         keepalive: true
@@ -671,6 +671,8 @@
       $('btnDownloadApkTop').classList.add('hidden');
       $('apkBannerStrip').classList.add('hidden');
       $('googleStepBox').classList.add('hidden');
+    } else if (window.innerWidth <= 520 && $('btnDownloadApkTop')) {
+      $('btnDownloadApkTop').textContent = 'APK';
     }
   }
 
@@ -1848,9 +1850,10 @@
     const importGate = $('importLoginGate');
     const member = getMember();
 
+    const isCompactMob = window.innerWidth <= 520;
     if (member) {
       const first = Sec.cleanUserInputText(member.name || 'Member', 16).split(' ')[0];
-      chip.textContent = `${first} • Free`;
+      chip.textContent = isCompactMob ? first : `${first} • Free`;
       chip.classList.add('unlocked');
       loginTop.textContent = 'Account';
       if (loginMobLib) loginMobLib.textContent = `${first} (Free)`;
@@ -1865,8 +1868,8 @@
 
     const left = Math.max(0, GUEST_DAILY_LIMIT_SEC - getEffectiveGuestUsedSec());
     chip.classList.remove('unlocked');
-    chip.textContent = left > 0 ? `${formatTime(left)}` : '0:00 Locked';
-    loginTop.textContent = 'Login / Sign Up';
+    chip.textContent = left > 0 ? `${formatTime(left)}` : (isCompactMob ? 'Locked' : '0:00 Locked');
+    loginTop.textContent = isCompactMob ? 'Login' : 'Login / Sign Up';
     if (loginMobLib) loginMobLib.textContent = 'Login / Sign Up';
     heroBtn.classList.remove('hidden');
     delBtn.classList.add('hidden');
@@ -8189,6 +8192,7 @@
     let wakeLastCmdHash = '';
     let wakeLastCmdAt = 0;
     let wakeBtnEl = null;
+    let heroWakeBtnEl = null;
     let wakeStatusPillEl = null;
     let wakeLockSentinel = null;
     let wakeMicVerified = false;
@@ -8236,7 +8240,7 @@
       if (wakeStatusPillEl && wakeStatusPillEl.isConnected) return wakeStatusPillEl;
       const el = document.createElement('div');
       el.id = 'sandifyWakeStatusPill';
-      el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9999;display:none;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:rgba(12,18,22,0.94);border:1px solid #1ed760;color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 26px rgba(0,0,0,0.45);max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
+      el.style.cssText = 'position:fixed;left:50%;bottom:' + (window.innerWidth <= 900 ? '138px' : '96px') + ';transform:translateX(-50%);z-index:9999;display:none;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(12,18,22,0.95);border:1px solid #1ed760;color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 8px 26px rgba(0,0,0,0.45);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
       document.body.appendChild(el);
       wakeStatusPillEl = el;
       return el;
@@ -8293,33 +8297,52 @@
     }
 
     function updateWakeToggleBtnUi() {
-      if (!wakeBtnEl) return;
       const inCommandWindow = Date.now() <= wakeCommandWindowUntil;
-      if (!wakeEnabled) {
-        wakeBtnEl.textContent = '🎙 Hey Sandify: OFF';
-        wakeBtnEl.style.background = 'rgba(255, 255, 255, 0.08)';
-        wakeBtnEl.style.borderColor = 'rgba(255, 255, 255, 0.18)';
-        wakeBtnEl.style.color = '#e5e7eb';
-      } else if (inCommandWindow) {
-        wakeBtnEl.textContent = '🟢 Sun rahi hoon...';
-        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.35)';
-        wakeBtnEl.style.borderColor = '#1ed760';
-        wakeBtnEl.style.color = '#ffffff';
-      } else if (wakePausedReason) {
-        wakeBtnEl.textContent = '🎙 Hey Sandify: WAIT';
-        wakeBtnEl.style.background = 'rgba(250, 204, 21, 0.18)';
-        wakeBtnEl.style.borderColor = '#facc15';
-        wakeBtnEl.style.color = '#fde047';
-      } else if (wakeRecActive || (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function')) {
-        wakeBtnEl.textContent = '🟢 Hey Sandify: LIVE';
-        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.22)';
-        wakeBtnEl.style.borderColor = '#1ed760';
-        wakeBtnEl.style.color = '#1ed760';
-      } else {
-        wakeBtnEl.textContent = '🎙 Hey Sandify: ON';
-        wakeBtnEl.style.background = 'rgba(30, 215, 96, 0.14)';
-        wakeBtnEl.style.borderColor = '#1ed760';
-        wakeBtnEl.style.color = '#86efac';
+      const compactTop = window.innerWidth <= 900;
+      const isLiveNow = Boolean(wakeRecActive || (inAndroidApk && window.SandifyAndroid && typeof window.SandifyAndroid.startBackgroundWakeWord === 'function'));
+      let fullLabel = '🎙 Hey Sandify: OFF';
+      let shortLabel = '🎙 OFF';
+      let bg = 'rgba(255, 255, 255, 0.08)';
+      let bc = 'rgba(255, 255, 255, 0.18)';
+      let col = '#e5e7eb';
+
+      if (wakeEnabled && inCommandWindow) {
+        fullLabel = '🟢 Sun rahi hoon...';
+        shortLabel = '🟢 Sun...';
+        bg = 'rgba(30, 215, 96, 0.35)';
+        bc = '#1ed760';
+        col = '#ffffff';
+      } else if (wakeEnabled && wakePausedReason) {
+        fullLabel = '🎙 Hey Sandify: WAIT';
+        shortLabel = '🎙 WAIT';
+        bg = 'rgba(250, 204, 21, 0.18)';
+        bc = '#facc15';
+        col = '#fde047';
+      } else if (wakeEnabled && isLiveNow) {
+        fullLabel = '🟢 Hey Sandify: LIVE';
+        shortLabel = '🟢 LIVE';
+        bg = 'rgba(30, 215, 96, 0.22)';
+        bc = '#1ed760';
+        col = '#1ed760';
+      } else if (wakeEnabled) {
+        fullLabel = '🎙 Hey Sandify: ON';
+        shortLabel = '🎙 ON';
+        bg = 'rgba(30, 215, 96, 0.14)';
+        bc = '#1ed760';
+        col = '#86efac';
+      }
+
+      if (wakeBtnEl) {
+        wakeBtnEl.textContent = compactTop ? shortLabel : fullLabel;
+        wakeBtnEl.style.background = bg;
+        wakeBtnEl.style.borderColor = bc;
+        wakeBtnEl.style.color = col;
+      }
+      if (heroWakeBtnEl) {
+        heroWakeBtnEl.textContent = fullLabel;
+        heroWakeBtnEl.style.background = bg;
+        heroWakeBtnEl.style.borderColor = bc;
+        heroWakeBtnEl.style.color = col;
       }
     }
 
@@ -8801,14 +8824,28 @@
         const wBtn = document.createElement('button');
         wBtn.type = 'button';
         wBtn.id = 'btnWakeWordToggle';
-        wBtn.className = 'sp-preset-btn';
-        wBtn.style.cssText = 'font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);cursor:pointer;white-space:nowrap;';
+        wBtn.className = 'sp-wake-pill';
         wBtn.title = 'Hands-Free Wake Word: Bolein "Hey Sandify" ya "Hey Music"';
         wBtn.addEventListener('click', () => toggleWakeWordMode());
         aiTopBtn.parentNode.insertBefore(wBtn, aiTopBtn.nextSibling);
         wakeBtnEl = wBtn;
-        updateWakeToggleBtnUi();
       }
+      const heroActions = document.querySelector('#homeHeroSection .sp-hero-actions');
+      if (heroActions && !document.getElementById('btnHeroWakeWordToggle')) {
+        const hBtn = document.createElement('button');
+        hBtn.type = 'button';
+        hBtn.id = 'btnHeroWakeWordToggle';
+        hBtn.className = 'sp-wake-hero-btn';
+        hBtn.title = 'Hands-Free Voice Mode: Bolein "Hey Sandify" ya "Hey Music"';
+        hBtn.addEventListener('click', () => toggleWakeWordMode());
+        heroActions.appendChild(hBtn);
+        heroWakeBtnEl = hBtn;
+      }
+      updateWakeToggleBtnUi();
+      window.addEventListener('resize', () => {
+        updateWakeToggleBtnUi();
+        updateMemberUi();
+      }, { passive: true });
     } catch { /* ignore */ }
 
     document.addEventListener('visibilitychange', () => {
