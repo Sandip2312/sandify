@@ -147,6 +147,135 @@
     }
   }
 
+
+  // Production Network Resilience: HTTP 429 (Retry-After) + 5xx Exponential Backoff + Timeout
+  async function resilientFetch(url, options = {}, cfg = {}) {
+    const maxRetries = Number.isInteger(cfg.retries) ? Math.min(3, Math.max(0, cfg.retries)) : 2;
+    const timeoutMs = Number(cfg.timeoutMs) > 0 ? Number(cfg.timeoutMs) : 12000;
+    const fetchImpl = typeof cfg.fetchImpl === 'function' ? cfg.fetchImpl : global.fetch.bind(global);
+    const baseDelayMs = Number(cfg.baseDelayMs) > 0 ? Number(cfg.baseDelayMs) : 500;
+
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const externalSignal = options && options.signal;
+      if (externalSignal && externalSignal.aborted) {
+        const abortErr = new Error('Request aborted');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      const onExtAbort = () => { if (ctrl) ctrl.abort(); };
+      if (externalSignal && ctrl) externalSignal.addEventListener('abort', onExtAbort, { once: true });
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+
+      try {
+        const reqOpts = ctrl ? Object.assign({}, options, { signal: ctrl.signal }) : options;
+        const resp = await fetchImpl(url, reqOpts);
+        if (timer) clearTimeout(timer);
+        if (externalSignal && ctrl) externalSignal.removeEventListener('abort', onExtAbort);
+
+        // Respect Rate Limiting (429) & Transient Server Errors (502/503/504)
+        if ((resp.status === 429 || resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < maxRetries) {
+          let waitMs = baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 180);
+          if (resp.status === 429 && resp.headers && typeof resp.headers.get === 'function') {
+            const ra = Number(resp.headers.get('Retry-After'));
+            if (Number.isFinite(ra) && ra > 0 && ra <= 15) waitMs = ra * 1000;
+          }
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+        return resp;
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        if (externalSignal && ctrl) externalSignal.removeEventListener('abort', onExtAbort);
+        lastErr = err;
+        if (externalSignal && externalSignal.aborted) throw err;
+        if (attempt < maxRetries) {
+          const waitMs = baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 150);
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+      }
+    }
+    throw lastErr || new Error('Network request failed after retries.');
+  }
+
+  // Persistent Offline Background Job Queue (auto-flushes queued telemetry/events when back online)
+  class OfflineBackgroundQueue {
+    constructor(storageKey = 'sandify_bg_queue_v1', maxItems = 25) {
+      this._key = storageKey;
+      this._max = maxItems;
+      this._flushing = false;
+    }
+    _read() {
+      try {
+        if (!global.localStorage) return [];
+        const raw = global.localStorage.getItem(this._key);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+    _write(arr) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(this._key, JSON.stringify(arr.slice(-this._max)));
+        }
+      } catch { /* quota ignore */ }
+    }
+    size() {
+      return this._read().length;
+    }
+    enqueue(job) {
+      if (!job || typeof job.url !== 'string' || !job.url.startsWith('https://')) return false;
+      const items = this._read();
+      items.push({
+        url: job.url,
+        method: job.method || 'POST',
+        body: job.body || {},
+        ts: Date.now()
+      });
+      this._write(items);
+      return true;
+    }
+    async flush(fetchImpl) {
+      if (this._flushing) return 0;
+      if (global.navigator && global.navigator.onLine === false) return 0;
+      const items = this._read();
+      if (!items.length) return 0;
+      this._flushing = true;
+      let sent = 0;
+      const remaining = [];
+      const doFetch = typeof fetchImpl === 'function' ? fetchImpl : global.fetch.bind(global);
+      try {
+        for (const item of items) {
+          // Drop stale jobs older than 48h
+          if (Date.now() - Number(item.ts || 0) > 48 * 3600 * 1000) continue;
+          try {
+            const res = await doFetch(item.url, {
+              method: item.method || 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(item.body || {}),
+              keepalive: true
+            });
+            if (res && (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429))) {
+              sent++;
+            } else {
+              remaining.push(item);
+            }
+          } catch {
+            remaining.push(item);
+          }
+        }
+        this._write(remaining);
+        return sent;
+      } finally {
+        this._flushing = false;
+      }
+    }
+  }
+
   global.SandifySecurity = Object.freeze({
     escHtml,
     safeUrl,
@@ -156,6 +285,8 @@
     isValidIndianMobile,
     isValidEmail,
     validateUploadedFile,
+    resilientFetch,
+    offlineQueue: new OfflineBackgroundQueue(),
     locks: new InFlightLockManager()
   });
 })(window);

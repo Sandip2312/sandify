@@ -457,7 +457,7 @@
   }
 
   function reportFrontendError(code, message, meta = {}) {
-    if (runtimeErrorReportCount >= 4 || !navigator.onLine) return;
+    if (runtimeErrorReportCount >= 4) return;
     const cleanMsg = Sec.cleanUserInputText(message || '', 220);
     if (!cleanMsg || cleanMsg === 'Script error.' || /ResizeObserver loop/i.test(cleanMsg)) return;
     const file = extractCleanFileName(meta.file || '');
@@ -473,24 +473,32 @@
       90
     );
     const pagePath = Sec.cleanUserInputText(`${window.location.pathname || '/'}${window.location.hash || ''}`, 90);
+    const payload = {
+      source: inAndroidApk ? 'android_apk' : 'web_app',
+      code: String(code || 'js').slice(0, 24),
+      message: cleanMsg,
+      file,
+      line,
+      col,
+      page: pagePath,
+      device: deviceSummary,
+      appVersion: 'v7.3.0',
+      stack: sanitizeCrashStack(meta.stack || '')
+    };
+    const errUrl = `${API_BASE}/api/telemetry/error`;
+    if (!navigator.onLine) {
+      if (Sec.offlineQueue) Sec.offlineQueue.enqueue({ url: errUrl, method: 'POST', body: payload });
+      return;
+    }
     try {
-      fetch(`${API_BASE}/api/telemetry/error`, {
+      fetch(errUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source: inAndroidApk ? 'android_apk' : 'web_app',
-          code: String(code || 'js').slice(0, 24),
-          message: cleanMsg,
-          file,
-          line,
-          col,
-          page: pagePath,
-          device: deviceSummary,
-          appVersion: 'v7.2.7',
-          stack: sanitizeCrashStack(meta.stack || '')
-        }),
+        body: JSON.stringify(payload),
         keepalive: true
-      }).catch(() => {});
+      }).catch(() => {
+        if (Sec.offlineQueue) Sec.offlineQueue.enqueue({ url: errUrl, method: 'POST', body: payload });
+      });
     } catch { /* ignore */ }
   }
 
@@ -6828,6 +6836,12 @@
 
   window.addEventListener('online', () => { updateOnlineBadge(); syncGuestDeviceWithServer(0); loadDynamicHomeFeed(); });
   window.addEventListener('offline', updateOnlineBadge);
+    window.addEventListener('online', () => {
+      if (Sec.offlineQueue) Sec.offlineQueue.flush().catch(() => {});
+    });
+    if (navigator.onLine && Sec.offlineQueue && Sec.offlineQueue.size() > 0) {
+      setTimeout(() => { Sec.offlineQueue.flush().catch(() => {}); }, 3500);
+    }
   document.addEventListener('visibilitychange', () => {
     const audio = $('audioEngine');
     if (document.visibilityState === 'hidden') {
