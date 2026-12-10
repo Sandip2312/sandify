@@ -1,1 +1,1 @@
-https://sandify.in/
+https://sandify.in
