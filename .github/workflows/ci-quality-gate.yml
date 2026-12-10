@@ -1,0 +1,34 @@
+name: Sandify CI Quality, Security & Unit Test Gate
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  quality-and-security-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run Full-System Regression & Security Verification Gate
+        run: node scripts/verify-release.mjs
+
+      - name: Run Automated Unit & Resilience Tests
+        run: node scripts/test-unit.mjs
+
+      - name: Validate Android Manifest XMLs & Amazon Sanitizer Dry-Run
+        run: |
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android-apk/AndroidManifest.template.xml'); ET.parse('android-apk/AndroidManifest.amazon.xml'); print('[PASS] Both Android manifests are valid XML')"
+          mkdir -p /tmp/amz-dryrun/src/main/java/com/sandify/music
+          cp android-apk/MainActivity.java /tmp/amz-dryrun/src/main/java/com/sandify/music/MainActivity.java
+          node android-apk/prepare-amazon-store-build.mjs /tmp/amz-dryrun
+          rm -rf /tmp/amz-dryrun

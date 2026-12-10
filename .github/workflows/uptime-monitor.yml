@@ -1,0 +1,40 @@
+name: Sandify 24x7 Production Uptime & API Health Monitor
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Website (https://sandify.in) Availability & Latency
+        run: |
+          START=$(date +%s%3N)
+          HTTP_CODE=$(curl -sS -o /tmp/site.html -w "%{http_code}" --max-time 15 https://sandify.in/)
+          END=$(date +%s%3N)
+          MS=$((END - START))
+          echo "Website HTTP: $HTTP_CODE (${MS}ms)"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "ERROR: https://sandify.in returned HTTP $HTTP_CODE!"
+            exit 1
+          fi
+          grep -qi "Sandify" /tmp/site.html || { echo "ERROR: Sandify shell content missing!"; exit 1; }
+          echo "[PASS] Website healthy in ${MS}ms"
+
+      - name: Check Cloudflare Worker API (/api/health)
+        run: |
+          START=$(date +%s%3N)
+          HTTP_CODE=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 15 https://sandify-api.sandip2312.workers.dev/api/health)
+          END=$(date +%s%3N)
+          MS=$((END - START))
+          echo "API /api/health HTTP: $HTTP_CODE (${MS}ms)"
+          cat /tmp/health.json
+          echo ""
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "ERROR: Worker /api/health returned HTTP $HTTP_CODE!"
+            exit 1
+          fi
+          grep -qi '"ok":true' /tmp/health.json || { echo "ERROR: Worker health payload invalid!"; exit 1; }
+          echo "[PASS] Worker API healthy in ${MS}ms"
