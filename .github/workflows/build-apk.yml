@@ -1,8 +1,16 @@
-name: Build Sandify Android APK (Signed Release + SHA-256)
+name: Build Sandify Android APK (Signed Release + Amazon Appstore Clean Build)
 
 on:
   workflow_dispatch:
     inputs:
+      store_target:
+        description: 'Target Store: amazon (Clean Amazon Appstore APK) or direct (Website/GitHub Full APK)'
+        required: true
+        default: 'amazon'
+        type: choice
+        options:
+          - amazon
+          - direct
       build_type:
         description: 'Build mode: release (signed production APK) or debug (test only)'
         required: true
@@ -12,14 +20,14 @@ on:
           - release
           - debug
       version_name:
-        description: 'App versionName (e.g. 6.1.0)'
+        description: 'App versionName (e.g. 7.2.9)'
         required: true
-        default: '7.2.7'
+        default: '7.2.9'
         type: string
       version_code:
-        description: 'Monotonic integer versionCode (e.g. 610)'
+        description: 'Monotonic integer versionCode (e.g. 729)'
         required: true
-        default: '727'
+        default: '729'
         type: string
 
 permissions:
@@ -40,19 +48,17 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if ! [[ "${{ inputs.version_name }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "ERROR: version_name must match X.Y.Z (e.g. 6.1.0)"
+            echo "ERROR: version_name must match X.Y.Z (e.g. 7.2.9)"
             exit 1
           fi
           if ! [[ "${{ inputs.version_code }}" =~ ^[0-9]+$ ]]; then
-            echo "ERROR: version_code must be a positive integer (e.g. 610)"
+            echo "ERROR: version_code must be a positive integer (e.g. 729)"
             exit 1
           fi
           if [ "${{ inputs.build_type }}" = "release" ]; then
             if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
               echo "ERROR: Release build requires all 4 GitHub Secrets:"
               echo "  ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD"
-              echo "Follow android-apk/README_ANDROID_RELEASE.md to generate and upload your keystore secrets."
-              echo "Or dispatch with build_type=debug for unsigned internal testing."
               exit 1
             fi
           fi
@@ -78,7 +84,7 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      - name: Apply Sandify Icons, Network Security Config, Manifest & MainActivity
+      - name: Apply Sandify Icons, Network Security Config, Manifest & Native Java
         run: |
           rm -rf android-apk/android/app/src/main/res/mipmap-anydpi-v26
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
@@ -88,22 +94,29 @@ jobs:
           done
           mkdir -p android-apk/android/app/src/main/res/xml
           cp android-apk/network_security_config.xml android-apk/android/app/src/main/res/xml/network_security_config.xml
-          cp android-apk/file_paths.xml android-apk/android/app/src/main/res/xml/file_paths.xml
-          cp android-apk/AndroidManifest.template.xml android-apk/android/app/src/main/AndroidManifest.xml
           mkdir -p android-apk/android/app/src/main/java/com/sandify/music
           cp android-apk/MainActivity.java android-apk/android/app/src/main/java/com/sandify/music/MainActivity.java
           cp android-apk/SandifyPlaybackService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyPlaybackService.java
-          cp android-apk/SandifyDailyNotificationReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationReceiver.java
-          cp android-apk/SandifyDailyNotificationScheduler.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationScheduler.java
-          cp android-apk/SandifyBootReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyBootReceiver.java
-          cp android-apk/SandifyWakeWordService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyWakeWordService.java
-          mkdir -p android-apk/android/app/src/main/res/drawable android-apk/android/app/src/main/res/values
+          mkdir -p android-apk/android/app/src/main/res/drawable android-apk/android/app/src/main/res/values android-apk/android/app/src/main/res/drawable-nodpi
           cp android-apk/ic_stat_sandify.xml android-apk/android/app/src/main/res/drawable/ic_stat_sandify.xml
           cp android-apk/sandify_strings.xml android-apk/android/app/src/main/res/values/sandify_strings.xml
           cp android-apk/sandify_styles.xml android-apk/android/app/src/main/res/values/sandify_styles.xml
-          mkdir -p android-apk/android/app/src/main/res/drawable-nodpi
           cp public/icons/icon-512.png android-apk/android/app/src/main/res/drawable-nodpi/sandify_splash_logo.png
           cp android-apk/sandify_splash_icon_inset.xml android-apk/android/app/src/main/res/drawable/sandify_splash_icon_inset.xml
+
+          if [ "${{ inputs.store_target }}" = "amazon" ]; then
+            echo "=== Applying Amazon Appstore Ultra-Clean Configuration ==="
+            cp android-apk/AndroidManifest.amazon.xml android-apk/android/app/src/main/AndroidManifest.xml
+            node android-apk/prepare-amazon-store-build.mjs android-apk/android/app
+          else
+            echo "=== Applying Direct Website Full Configuration ==="
+            cp android-apk/file_paths.xml android-apk/android/app/src/main/res/xml/file_paths.xml
+            cp android-apk/AndroidManifest.template.xml android-apk/android/app/src/main/AndroidManifest.xml
+            cp android-apk/SandifyDailyNotificationReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationReceiver.java
+            cp android-apk/SandifyDailyNotificationScheduler.java android-apk/android/app/src/main/java/com/sandify/music/SandifyDailyNotificationScheduler.java
+            cp android-apk/SandifyBootReceiver.java android-apk/android/app/src/main/java/com/sandify/music/SandifyBootReceiver.java
+            cp android-apk/SandifyWakeWordService.java android-apk/android/app/src/main/java/com/sandify/music/SandifyWakeWordService.java
+          fi
 
       - name: Configure Version & Release Signing in build.gradle
         env:
@@ -121,39 +134,60 @@ jobs:
             android-apk/android/app/build.gradle \
             "${{ inputs.version_code }}" \
             "${{ inputs.version_name }}" \
-            "${{ inputs.build_type }}"
+            "${{ inputs.build_type }}" \
+            "${{ inputs.store_target }}"
 
-      - name: Build & Verify APK + Compute Real SHA-256 Checksum
+      - name: Build & Verify APK + Strict Store Policy & DEX Audit
         working-directory: android-apk/android
         run: |
           chmod +x gradlew
           mkdir -p dist
+          if [ "${{ inputs.store_target }}" = "amazon" ]; then
+            APK_BASENAME="Sandify-Amazon.apk"
+          else
+            APK_BASENAME="Sandify.apk"
+          fi
+
           if [ "${{ inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease
             RAW_APK="app/build/outputs/apk/release/app-release.apk"
-            OUT_APK="dist/Sandify.apk"
+            OUT_APK="dist/${APK_BASENAME}"
             cp "$RAW_APK" "$OUT_APK"
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
             "$APKSIGNER" verify --verbose "$OUT_APK"
-            APKANALYZER=$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer | sort -V | tail -n 1)
-            if [ -n "$APKANALYZER" ]; then
-              echo "=== Merged AndroidManifest.xml Permissions Audit ==="
-              "$APKANALYZER" manifest print "$OUT_APK" | grep -iE "uses-permission|service|receiver" || true
-              if "$APKANALYZER" manifest print "$OUT_APK" | grep -qi "AD_ID"; then
-                echo "ERROR: AD_ID permission leaked into merged manifest!"
-                exit 1
-              fi
-              if "$APKANALYZER" dex packages "$OUT_APK" | grep -qiE "play\.services\.ads|admob|applovin|unity3d\.ads|ironsource|startapp|chartboost|inmobi"; then
-                echo "ERROR: Ad network SDK classes found in DEX!"
-                exit 1
-              fi
-              echo "[PASS] Zero AD_ID permission and zero ad-network SDK classes verified in APK."
-            fi
           else
             ./gradlew assembleDebug
             RAW_APK="app/build/outputs/apk/debug/app-debug.apk"
             OUT_APK="dist/Sandify-debug.apk"
             cp "$RAW_APK" "$OUT_APK"
+          fi
+
+          APKANALYZER=$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer | sort -V | tail -n 1)
+          MERGED_PERMS=""
+          TOP_DEX_PKGS=""
+          if [ -n "$APKANALYZER" ]; then
+            echo "=== Merged AndroidManifest.xml Audit ==="
+            MERGED_PERMS=$("$APKANALYZER" manifest print "$OUT_APK" | grep -iE "uses-permission|service|receiver|provider" || true)
+            echo "$MERGED_PERMS"
+            if echo "$MERGED_PERMS" | grep -qi "AD_ID"; then
+              echo "ERROR: AD_ID permission leaked into merged manifest!"
+              exit 1
+            fi
+            if [ "${{ inputs.store_target }}" = "amazon" ]; then
+              if echo "$MERGED_PERMS" | grep -qiE "REQUEST_INSTALL_PACKAGES|RECEIVE_BOOT_COMPLETED|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|FOREGROUND_SERVICE_MICROPHONE"; then
+                echo "ERROR: Prohibited Amazon store permission leaked into merged manifest!"
+                exit 1
+              fi
+            fi
+            DEX_OUT=$("$APKANALYZER" dex packages "$OUT_APK" || true)
+            TOP_DEX_PKGS=$(echo "$DEX_OUT" | awk '$1 == "P" {print $4}' | cut -d. -f1-3 | sort -u)
+            echo "=== Top-Level DEX Packages ==="
+            echo "$TOP_DEX_PKGS"
+            if echo "$DEX_OUT" | grep -qiE "play\.services\.ads|admob|applovin|unity3d\.ads|ironsource|startapp|chartboost|inmobi|flurry|airpush|leadbolt|tapjoy|adcolony|fyber|mopub"; then
+              echo "ERROR: Ad network SDK classes found in DEX!"
+              exit 1
+            fi
+            echo "[PASS] Strict Store Policy & Zero-Ad-SDK DEX audit passed!"
           fi
 
           SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
@@ -168,12 +202,21 @@ jobs:
 
           {
             echo "## Sandify Android Build Summary"
+            echo "- **Store Target:** ${{ inputs.store_target }}"
             echo "- **Build Type:** ${{ inputs.build_type }}"
             echo "- **Version:** v${{ inputs.version_name }} (versionCode ${{ inputs.version_code }})"
-            echo "- **File Size:** ${SIZE_MB}"
+            echo "- **Output APK:** \`$(basename "$OUT_APK")\` (${SIZE_MB})"
             echo "- **Real SHA-256 Checksum:** \`${SHA256}\`"
             echo ""
-            echo "Copy the SHA-256 checksum above into **Admin Portal -> APK & App Settings -> Verified Signed APK SHA-256 Checksum**."
+            echo "### Merged Manifest Permissions & Components"
+            echo '```xml'
+            echo "$MERGED_PERMS"
+            echo '```'
+            echo ""
+            echo "### Audited Top-Level DEX Packages (Zero Ad SDKs)"
+            echo '```'
+            echo "$TOP_DEX_PKGS"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wipe Ephemeral Keystore Files from Runner
@@ -184,7 +227,7 @@ jobs:
       - name: Upload Build Artifact & SHA-256 Checksum
         uses: actions/upload-artifact@v4
         with:
-          name: Sandify-${{ inputs.build_type }}-v${{ inputs.version_name }}
+          name: Sandify-${{ inputs.store_target }}-${{ inputs.build_type }}-v${{ inputs.version_name }}
           path: |
             ${{ env.APK_PATH }}
             ${{ env.SHA_PATH }}
@@ -196,12 +239,11 @@ jobs:
         run: |
           TAG="v${{ inputs.version_name }}"
           NOTES=$(cat <<EOF
-          Sandify Official Signed Android Release ($TAG / versionCode ${{ inputs.version_code }})
+          Sandify Official Signed Android Release ($TAG / versionCode ${{ inputs.version_code }} — Target: ${{ inputs.store_target }})
           - File Size: ${{ env.APK_SIZE_MB }}
           - SHA-256 Checksum: \`${{ env.APK_SHA256 }}\`
           - Minimum Android: Android 7.0 (API 24)+
-          - Permissions: INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS, RECORD_AUDIO (explicit Tap-to-Talk AI Voice Assistant only)
-          - Highlights: Unified PlayerController, 5-Band Equalizer, 3-State Repeat, Queue Reorder, 10 Categories, Headphones Disconnect Auto-Pause, Native Network Observer, Back-Button Exit Guard.
+          - Strict Zero Ad SDKs & Zero AD_ID verified via apkanalyzer.
           EOF
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
