@@ -4,6 +4,7 @@ const gradlePath = process.argv[2] || 'android/app/build.gradle';
 const versionCode = process.argv[3] || '610';
 const versionName = process.argv[4] || '6.1.0';
 const enableReleaseSigning = process.argv[5] === 'release';
+const storeTarget = (process.argv[6] || 'direct').toLowerCase();
 
 let text = fs.readFileSync(gradlePath, 'utf8');
 
@@ -43,6 +44,15 @@ const stripAdLibrariesBlock = [
   '    exclude group: \'com.chartboost\'',
   '    exclude group: \'com.inmobi.monetization\'',
   '    exclude group: \'com.startapp\'',
+  '    exclude group: \'com.flurry.android\'',
+  '    exclude group: \'com.tapjoy\'',
+  '    exclude group: \'com.adcolony\'',
+  '    exclude group: \'com.fyber\'',
+  '    exclude group: \'com.mopub\'',
+  '    exclude group: \'com.bytedance.sdk\'',
+  '    exclude group: \'com.pangle.global\'',
+  '    exclude group: \'com.google.firebase\', module: \'firebase-analytics\'',
+  '    exclude group: \'com.google.firebase\', module: \'firebase-measurement-connector\'',
   '}',
   ''
 ].join('\n');
@@ -60,7 +70,7 @@ const voskDeps = [
   '    }'
 ].join('\n');
 
-if (!text.includes('com.alphacephei:vosk-android')) {
+if (storeTarget !== 'amazon' && !text.includes('com.alphacephei:vosk-android')) {
   text = text.replace(/dependencies\s*\{/, `dependencies {\n${voskDeps}`);
 }
 
@@ -103,4 +113,4 @@ if (enableReleaseSigning) {
 }
 
 fs.writeFileSync(gradlePath, text, 'utf8');
-console.log(`Patched ${gradlePath}: versionName=${versionName}, versionCode=${versionCode}, media3=true, releaseSigning=${enableReleaseSigning}`);
+console.log(`Patched ${gradlePath}: versionName=${versionName}, versionCode=${versionCode}, storeTarget=${storeTarget}, media3=true, vosk=${storeTarget !== 'amazon'}, releaseSigning=${enableReleaseSigning}`);
