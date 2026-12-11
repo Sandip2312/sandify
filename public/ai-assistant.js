@@ -931,6 +931,8 @@
       bind('btnAiStartConv', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.startConversation(); });
       bind('btnAiStopListen', () => this.stopListeningOnly());
       bind('btnAiMuteVoice', () => this.toggleMute());
+      bind('btnAiStopSpeech', () => this.stopSpeakingImmediately());
+      bind('btnAiClearChat', () => this.requestClearChatWithConfirm());
       bind('btnAiRepeatAns', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.repeatLastAnswer(); });
       bind('btnAiCenterOrb', () => { if (this.voiceOut) this.voiceOut.unlockAudio(); this.handleCenterOrbTap(); });
 
@@ -1097,6 +1099,7 @@
 
       if ($('aiMicPrivacyDot')) $('aiMicPrivacyDot').classList.toggle('hidden', nextState !== 'listening');
       if ($('btnAiStopListen')) $('btnAiStopListen').classList.toggle('hidden', nextState !== 'listening');
+      if ($('btnAiStopSpeech')) $('btnAiStopSpeech').classList.toggle('hidden', nextState !== 'speaking' && nextState !== 'thinking');
       if ($('btnAiStartConv')) $('btnAiStartConv').textContent = this.conversationActive ? 'Talk' : 'Start';
       this.refreshNowPlayingCard();
     },
@@ -1137,7 +1140,7 @@
         const styleMap = {
           female: 'Sweet, Soft Indian Female',
           male: 'Warm Indian Male',
-          neutral: 'Balanced Neutral Voice'
+          neutral: 'Balanced Neutral (uses device voice if supported)'
         };
         $('settingsAiVoiceStyleTag').textContent = styleMap[this.voiceGender] || styleMap.female;
       }
@@ -1383,6 +1386,209 @@
       }
     },
 
+
+    stopSpeakingImmediately() {
+      this.requestSeq++;
+      if (this.inFlightCtrl) { try { this.inFlightCtrl.abort(); } catch { /* ignore */ } this.inFlightCtrl = null; }
+      if (this.voiceOut) this.voiceOut.stop();
+      if (this.speechIn) this.speechIn.stop();
+      this.clearLivePartialBubble();
+      this.restoreMusicDuck();
+      this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');
+      this.setLiveCaption('AI speech stopped. Tap mic anytime.');
+    },
+
+    requestClearChatWithConfirm() {
+      const doClear = () => {
+        this.stopSpeakingImmediately();
+        this.history = [];
+        this.lastAiReply = '';
+        if ($('aiChatStream')) $('aiChatStream').textContent = '';
+        this.setCompactActiveChatMode(false);
+        this.setLiveCaption('Conversation cleared. Your playlists and account remain safe.');
+        if (window.SandifyEcosystemBridge) window.SandifyEcosystemBridge.showToast('AI conversation history cleared.');
+      };
+      if (window.SandifyEcosystemBridge && typeof window.SandifyEcosystemBridge.openConfirmDialog === 'function') {
+        window.SandifyEcosystemBridge.openConfirmDialog({
+          title: 'Clear AI Chat',
+          message: 'Clear current conversation and chat history? Your playlists, liked songs, and account data will NOT be deleted.',
+          confirmLabel: 'Clear Chat',
+          onConfirm: doClear
+        });
+      } else {
+        doClear();
+      }
+    },
+
+    speakAiReplyAndLog(replyText, langCode, trackChoices = null) {
+      this.lastAiReply = replyText;
+      this.lastAiReplyLang = langCode || 'hi-IN';
+      this.appendMessageBubble('assistant', replyText, trackChoices);
+      this.setLiveCaption(replyText);
+      this.history.push({ role: 'assistant', content: replyText });
+      if (this.history.length > 16) this.history = this.history.slice(-16);
+      if (!this.muted && this.voiceOut) {
+        this.setVisualState('speaking');
+        this.duckMusicForVoice();
+        this.voiceOut.speak(replyText, this.lastAiReplyLang, () => {
+          this.restoreMusicDuck();
+          this.syncStateAfterSpeech();
+        });
+      } else {
+        this.syncStateAfterSpeech();
+      }
+    },
+
+    async tryHandleLocalPhase5VoiceIntent(text) {
+      const bridge = window.SandifyEcosystemBridge;
+      const lower = text.toLowerCase().trim();
+      const isGujarati = /[\u0A80-\u0AFF]/.test(text) || this.preferredLang === 'gu-IN';
+      const replyLang = isGujarati ? 'gu-IN' : 'hi-IN';
+
+      if (/^(stop speaking|chup|band karo|બંધ કરો|અવાજ બંધ)/i.test(lower)) {
+        this.stopSpeakingImmediately();
+        return true;
+      }
+
+      if (/[\u0A80-\u0AFF]/.test(text)) {
+        if (/આગળ|નેક્સ્ટ/.test(text)) {
+          this.callBridge('next');
+          this.speakAiReplyAndLog('ચોક્કસ! આગળનું ગીત વગાડી રહી છું.', 'gu-IN');
+          return true;
+        }
+        if (/પાછળ/.test(text)) {
+          this.callBridge('previous');
+          this.speakAiReplyAndLog('ચોક્કસ! પાછળનું ગીત વગાડી રહી છું.', 'gu-IN');
+          return true;
+        }
+        if (/રોકો|પોઝ/.test(text)) {
+          this.callBridge('pause');
+          this.speakAiReplyAndLog('ગીત પોઝ કર્યું છે.', 'gu-IN');
+          return true;
+        }
+        if (/ગરબા|ગુજરાતી|ગીત|વગાડો|સાંભળવા/.test(text)) {
+          const isGarba = /ગરબા/.test(text);
+          const q = isGarba ? 'gujarati garba hits' : 'popular gujarati songs';
+          const intro = isGarba
+            ? 'ચોક્કસ! ઉપલબ્ધ ગરબા ગીતો શોધી રહી છું.'
+            : 'જરૂર! તમારા માટે ગુજરાતી ગીતો શોધી રહી છું.';
+          this.setLiveCaption(intro);
+          try {
+            const r = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=15`);
+            if (r.ok) {
+              const d = await r.json();
+              const tracks = Array.isArray(d.tracks) ? d.tracks : [];
+              if (tracks.length) {
+                await this.playVerifiedQueueWithHonestConfirm(tracks, isGarba ? 'Gujarati Garba' : 'Gujarati Hits', { lang: 'gujarati' }, true, intro, 'gu-IN');
+                return true;
+              }
+            }
+          } catch { /* fall through */ }
+          this.speakAiReplyAndLog('માફ કરશો, અત્યારે ગુજરાતી ગીતો લોડ થઈ શક્યા નથી. કૃપા કરીને ફરી પ્રયાસ કરો.', 'gu-IN');
+          return true;
+        }
+      }
+
+      if (!bridge) return false;
+
+      const mCreate = text.match(/(?:create|make|banao|બનાવો)\s+(?:a\s+)?(?:new\s+)?playlist\s+(?:named\s+|called\s+)?["']?([^"'.!?]{2,48})["']?/i)
+        || text.match(/(?:mere liye|for me|મારા માટે)\s+["']?([^"'.!?]{2,48})["']?\s+(?:naam ki\s+)?playlist\s+(?:banao|create|બનાવો)/i)
+        || text.match(/^["']?([^"'.!?]{2,48})["']?\s+(?:naam ki\s+)?playlist\s+(?:banao|create|બનાવો)/i);
+      if (mCreate && mCreate[1]) {
+        const plName = Sec.cleanUserInputText(mCreate[1].replace(/\b(naam ki|named|called)\b/gi, ''), 48);
+        if (plName) {
+          const res = bridge.createPlaylist(plName, []);
+          this.lastVoicePlaylistName = plName;
+          if (res.ok) {
+            const msg = isGujarati
+              ? `જરૂર! "${plName}" નામની પ્લેલિસ્ટ બનાવી દીધી છે.`
+              : (res.existed ? `"${plName}" playlist pehle se bani hui hai. Ab aap ismein songs add kar sakte hain.` : `Zaroor! "${plName}" naam ki playlist bana di hai.`);
+            this.speakAiReplyAndLog(msg, replyLang);
+            return true;
+          }
+        }
+      }
+
+      const mRename = text.match(/rename\s+playlist\s+["']?([^"']+?)["']?\s+to\s+["']?([^"'.!?]{2,48})["']?/i);
+      if (mRename && mRename[1] && mRename[2]) {
+        const res = bridge.renamePlaylistByName(mRename[1].trim(), mRename[2].trim());
+        if (res.ok) {
+          this.lastVoicePlaylistName = res.playlist.name;
+          this.speakAiReplyAndLog(`Playlist ka naam badalkar "${res.playlist.name}" kar diya hai.`, replyLang);
+        } else {
+          this.speakAiReplyAndLog(res.error || 'Playlist rename nahi ho saki.', replyLang);
+        }
+        return true;
+      }
+
+      const mAddMulti = text.match(/(?:ismein|is playlist mein|add)\s+(.+?)\s+(?:ke\s+(?:available\s+)?songs|songs|track|song)\s+(?:add karo|jodo|to\s+(.+?)\s*playlist|to\s+playlist\s+(.+))$/i)
+        || text.match(/^add\s+(.+?)\s+to\s+(?:playlist\s+)?["']?([^"'.!?]{2,48})["']?$/i);
+      if (mAddMulti) {
+        const songQuery = Sec.cleanUserInputText(mAddMulti[1], 80);
+        const explicitPl = Sec.cleanUserInputText((mAddMulti[2] || mAddMulti[3] || this.lastVoicePlaylistName || '').replace(/\bplaylist\b/gi, ''), 48);
+        if (songQuery && explicitPl) {
+          this.setLiveCaption(`Searching available songs for "${songQuery}"...`);
+          try {
+            const isMulti = /\bsongs\b|ke\s+/i.test(text);
+            const limit = isMulti ? 8 : 1;
+            const r = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(songQuery)}&limit=${limit}`);
+            if (r.ok) {
+              const d = await r.json();
+              const found = (Array.isArray(d.tracks) ? d.tracks : []).slice(0, limit);
+              if (found.length) {
+                const addRes = bridge.addTracksToPlaylistByName(explicitPl, found);
+                if (addRes.ok) {
+                  this.lastVoicePlaylistName = addRes.playlist.name;
+                  const msg = addRes.added > 0
+                    ? `"${addRes.playlist.name}" playlist mein ${addRes.added} available song(s) add kar diye hain${addRes.skipped ? ` (${addRes.skipped} duplicate skip kiye)` : ''}.`
+                    : `Ye songs pehle se "${addRes.playlist.name}" playlist mein maujood hain.`;
+                  this.speakAiReplyAndLog(msg, replyLang, found.slice(0, 3));
+                  return true;
+                }
+              }
+            }
+          } catch { /* fall through */ }
+          this.speakAiReplyAndLog(`"${songQuery}" ke liye koi available song nahi mila.`, replyLang);
+          return true;
+        }
+      }
+
+      const mRemove = text.match(/remove\s+["']?([^"']+?)["']?\s+from\s+(?:playlist\s+)?["']?([^"'.!?]{2,48})["']?/i);
+      if (mRemove && mRemove[1] && mRemove[2]) {
+        const sQ = mRemove[1].trim();
+        const plN = mRemove[2].replace(/\bplaylist\b/gi, '').trim();
+        bridge.openConfirmDialog({
+          title: 'Remove Song from Playlist',
+          message: `Voice command: Remove "${sQ}" from "${plN}"?`,
+          confirmLabel: 'Remove Song',
+          onConfirm: () => {
+            const res = bridge.removeSongFromPlaylistByName(plN, sQ);
+            this.speakAiReplyAndLog(res.ok ? `"${res.removed.title}" ko "${res.playlist.name}" se hata diya hai.` : (res.error || 'Song nahi mila.'), replyLang);
+          }
+        });
+        this.setLiveCaption(`Confirm removal of "${sQ}" from "${plN}" on screen.`);
+        this.syncStateAfterSpeech();
+        return true;
+      }
+
+      const mPlayPl = text.match(/^(?:play|chalao|show|open|dikhao)\s+(?:my\s+|meri\s+)?(?:playlist\s+)?["']?([^"'.!?]{2,48})["']?\s*(?:playlist)?$/i);
+      if (mPlayPl && /\bplaylist\b/i.test(text)) {
+        const plName = Sec.cleanUserInputText(mPlayPl[1].replace(/\bplaylist\b/gi, ''), 48);
+        const foundPl = bridge.openPlaylistByName(plName);
+        if (foundPl) {
+          this.lastVoicePlaylistName = foundPl.name;
+          if (/^(play|chalao)/i.test(lower) && foundPl.tracks && foundPl.tracks.length) {
+            await this.playVerifiedQueueWithHonestConfirm(foundPl.tracks, foundPl.name, null, true, `"${foundPl.name}" playlist chala rahi hoon.`, replyLang);
+          } else {
+            this.speakAiReplyAndLog(`"${foundPl.name}" playlist (${(foundPl.tracks || []).length} songs) screen par khol di hai.`, replyLang);
+          }
+          return true;
+        }
+      }
+
+      return false;
+    },
+
     repeatLastAnswer() {
       if (!this.lastAiReply) return;
       if (this.speechIn) this.speechIn.stop();
@@ -1472,6 +1678,11 @@
         this.restoreMusicDuck();
         return;
       }
+
+      try {
+        const handledLocal = await this.tryHandleLocalPhase5VoiceIntent(text);
+        if (handledLocal) return;
+      } catch { /* fall back to AI API */ }
 
       // Monotonic request sequence guarantees stale responses NEVER overwrite newer turns!
       const mySeq = ++this.requestSeq;

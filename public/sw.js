@@ -11,6 +11,7 @@ const PUBLIC_SHELL_ASSETS = [
   '/player-controller.js',
   '/app.js',
   '/ai-assistant.js',
+  '/sandify-ecosystem.js',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

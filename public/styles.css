@@ -4553,3 +4553,84 @@ html, body {
   font-size: 0.8rem;
   line-height: 1.4;
 }
+
+/* ============================================================================
+ * Phase 3–6: Features Showcase, FAQ, Drag-and-Drop Queue, Multi-Select,
+ * Custom EQ, Audio Quality, Discovery, Smart DJ, Driving Mode & Ecosystem UI
+ * ============================================================================ */
+html, body { overflow-x: hidden; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sp-sec-subtitle { font-size: 0.84rem; color: var(--muted); margin: 4px 0 0; }
+.sp-features-section, .sp-faq-section { margin: 28px 0 22px; }
+.sp-features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.sp-feat-card { background: linear-gradient(155deg, #161b18 0%, #111413 100%); border: 1px solid #242c27; border-radius: 14px; padding: 16px; transition: transform 0.2s ease, border-color 0.2s ease; }
+.sp-feat-card:hover { transform: translateY(-2px); border-color: rgba(30, 215, 96, 0.45); }
+.sp-feat-ico { width: 36px; height: 36px; border-radius: 10px; background: rgba(30, 215, 96, 0.14); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.sp-feat-ico svg { width: 20px; height: 20px; fill: currentColor; }
+.sp-feat-card h3 { font-size: 0.96rem; margin: 0 0 6px; color: #fff; }
+.sp-feat-card p { font-size: 0.8rem; line-height: 1.45; color: var(--muted); margin: 0; }
+.sp-faq-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sp-faq-item { background: #131715; border: 1px solid #242b27; border-radius: 12px; overflow: hidden; }
+.sp-faq-q { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: transparent; border: 0; color: #fff; font-size: 0.9rem; font-weight: 700; text-align: left; cursor: pointer; }
+.sp-faq-q:hover { background: rgba(255, 255, 255, 0.03); }
+.sp-faq-chevron { font-size: 1.15rem; color: var(--accent); flex-shrink: 0; width: 22px; text-align: center; }
+.sp-faq-a { padding: 0 16px 14px; font-size: 0.84rem; line-height: 1.55; color: #c9d2cc; }
+.sp-q-draggable { transition: border-color 0.15s ease, opacity 0.15s ease; }
+.sp-q-draggable.is-dragging { opacity: 0.55; background: rgba(30, 215, 96, 0.12); }
+.sp-q-draggable.is-drag-over { border-top: 2px solid var(--accent); }
+.sp-drag-handle { background: transparent; border: 0; color: var(--muted); font-size: 1rem; padding: 6px 4px; min-width: 28px; min-height: 36px; cursor: grab; touch-action: none; flex-shrink: 0; }
+.sp-drag-handle:active { cursor: grabbing; color: var(--accent); }
+.sp-multi-toolbar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.sp-ms-check { width: 19px; height: 19px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.sp-track-row.is-selected { background: rgba(30, 215, 96, 0.12); border-color: rgba(30, 215, 96, 0.4); }
+.sp-multiselect-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 980; width: min(680px, calc(100vw - 24px)); background: #141b17; border: 1px solid rgba(30, 215, 96, 0.5); border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
+.sp-ms-left, .sp-ms-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sp-ms-preview { background: #0d1210; border: 1px solid #242e28; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.sp-ms-preview-head { font-size: 0.8rem; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.sp-ms-preview-list { margin: 0; padding-left: 16px; font-size: 0.78rem; color: #cdd5d0; max-height: 110px; overflow-y: auto; }
+.sp-ceq-form { display: flex; gap: 8px; margin-top: 8px; }
+.sp-ceq-form .sp-input { flex: 1; min-width: 0; }
+.sp-inline-select { max-width: 190px; }
+.sp-ceq-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 180px; overflow-y: auto; }
+.sp-ceq-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0d1210; border: 1px solid #222b26; border-radius: 10px; padding: 6px 10px; }
+.sp-ceq-row.active { border-color: var(--accent); background: rgba(30, 215, 96, 0.1); }
+.sp-ceq-load { flex: 1; text-align: left; background: transparent; border: 0; color: #fff; font-size: 0.84rem; font-weight: 700; padding: 6px 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-ceq-load.active { color: var(--accent); }
+.sp-ceq-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.sp-act-danger { color: #ff7b8d; border: 1px solid rgba(255, 92, 114, 0.35); }
+.sp-quality-pill { display: inline-flex; align-items: center; gap: 7px; margin: 4px auto 10px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 0.74rem; font-weight: 700; color: #e2ece6; }
+.sp-quality-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.sp-dj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 10px; }
+.sp-dj-tile { text-align: left; padding: 14px; border-radius: 12px; background: linear-gradient(145deg, #171e1a 0%, #101412 100%); border: 1px solid #25302a; color: #fff; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: border-color 0.2s ease, transform 0.2s ease; }
+.sp-dj-tile:hover, .sp-dj-tile.active { border-color: var(--accent); transform: translateY(-2px); background: rgba(30, 215, 96, 0.12); }
+.sp-dj-tile span { font-size: 0.76rem; color: var(--muted); }
+.sp-consent-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #131a16; border: 1px solid #28362e; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.84rem; }
+.sp-similar-card { background: rgba(0, 0, 0, 0.26); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px; padding: 14px; margin-top: 14px; }
+.sp-search-history { margin-bottom: 12px; background: #121614; border: 1px solid #222925; border-radius: 12px; padding: 10px 12px; }
+.sp-driving-overlay { position: fixed; inset: 0; z-index: 1250; background: #050706; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.sp-driving-card { width: min(520px, 100%); background: #101512; border: 1px solid #26332c; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 20px; text-align: center; }
+.sp-driving-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sp-driving-title { font-size: 1.35rem; font-weight: 800; color: #fff; }
+.sp-driving-artist { font-size: 0.96rem; color: var(--muted); margin-top: 4px; }
+.sp-driving-controls { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.sp-drv-btn { width: 72px; height: 72px; border-radius: 50%; border: 1px solid #2f3d35; background: #1a221d; color: #fff; font-size: 1.5rem; cursor: pointer; }
+.sp-drv-btn.main { width: 88px; height: 88px; background: var(--accent); color: #041510; font-size: 1.8rem; border: 0; }
+.sp-drv-voice-btn { min-height: 58px; font-size: 1.02rem; }
+.sp-driving-note { font-size: 0.8rem; color: var(--muted); margin: 0; }
+.sp-profile-head-card { display: flex; align-items: center; gap: 12px; }
+.sp-profile-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); flex-shrink: 0; }
+.sp-toggle-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.sp-stats-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sp-stat-bar-row { display: flex; flex-direction: column; gap: 4px; }
+.sp-stat-bar-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: #dce5df; }
+.sp-stat-bar-track { height: 7px; background: #1d2420; border-radius: 999px; overflow: hidden; }
+.sp-stat-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+@media (max-width: 720px) {
+  .sp-features-grid { grid-template-columns: 1fr; }
+  .sp-ceq-form { flex-direction: column; }
+  .sp-multiselect-bar { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); padding: 10px 12px; }
+  .sp-faq-q { min-height: 46px; font-size: 0.86rem; }
+}
