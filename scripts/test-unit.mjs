@@ -226,9 +226,9 @@ test('Custom EQ Presets enforce validation, protect defaults, and persist across
   assert.equal(eng.renameCustomPreset(saved.preset.id, 'Travel Audio').ok, true);
   const eng2 = makeSb().create({ audioElement: { volume: 1.0 }, apiBase: '' });
   assert.equal(eng2.getCustomPresets()[0].name, 'Travel Audio');
-  assert.deepEqual(eng2.state.eqGains, [8, 4, 0, 2, 3]);
+  assert.deepEqual(Array.from(eng2.state.eqGains), [8, 4, 0, 2, 3]);
   assert.equal(eng2.deleteCustomPreset(saved.preset.id).ok, true);
-  assert.deepEqual(eng2.EQ_PRESETS.flat.gains, [0, 0, 0, 0, 0]);
+  assert.deepEqual(Array.from(eng2.EQ_PRESETS.flat.gains), [0, 0, 0, 0, 0]);
 });
 
 // 10. Phase 3.5: Strict Source-Only Audio Quality Metadata (NEVER uses AudioContext sampleRate!)
