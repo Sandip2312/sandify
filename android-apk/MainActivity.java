@@ -827,7 +827,7 @@ public class MainActivity extends BridgeActivity {
         splashRetryBtn = retryBtn;
 
         Button offlineBtn = new Button(this);
-        offlineBtn.setText("Open Offline & Local Music");
+        offlineBtn.setText("Open Downloads");
         offlineBtn.setAllCaps(false);
         offlineBtn.setTextColor(Color.WHITE);
         offlineBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -2064,7 +2064,9 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setNativeAudioFx(int volumePct, boolean bassEnabled) {
             runOnUiThread(() -> {
-                int gainMb = volumePct > 100 ? Math.min(2800, (volumePct - 100) * 12) : 0;
+                // Phase 2 Audio Safety: safe modest gain cap (max 300 mB = +3 dB at 150%, zero gain at <=100%)
+                int clampedPct = Math.max(0, Math.min(150, volumePct));
+                int gainMb = clampedPct > 100 ? Math.min(300, (clampedPct - 100) * 6) : 0;
                 try {
                     getSharedPreferences("sandify_audio_fx_v693", Context.MODE_PRIVATE)
                         .edit()
@@ -2073,7 +2075,7 @@ public class MainActivity extends BridgeActivity {
                         .apply();
                 } catch (Exception ignored) {}
                 if (mediaController != null) {
-                    float linearVol = Math.max(0.0f, Math.min(1.0f, volumePct / 100.0f));
+                    float linearVol = Math.max(0.0f, Math.min(1.0f, clampedPct / 100.0f));
                     mediaController.setVolume(linearVol);
                 }
                 Intent fxIntent = new Intent(SandifyPlaybackService.ACTION_AUDIO_FX);

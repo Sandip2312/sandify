@@ -28,8 +28,8 @@ import androidx.media3.session.MediaSessionService;
  *  - Licensed direct HTTPS streams
  *  - User Local Device Audio (content:// URIs)
  *  - Permitted Offline Downloaded Tracks (file:// cache URIs)
- * Official YouTube videos are NEVER routed here; they play solely inside the visible
- * official YouTube Embedded Player per YouTube Developer Policies.
+ * Embedded YouTube videos are NEVER routed here; they play solely inside the visible
+ * YouTube Embedded Player per YouTube Developer Policies.
  */
 @UnstableApi
 public class SandifyPlaybackService extends MediaSessionService {
@@ -60,7 +60,7 @@ public class SandifyPlaybackService extends MediaSessionService {
     private void loadPersistedAudioFx() {
         try {
             SharedPreferences sp = getSharedPreferences(PREFS_AUDIO_FX, Context.MODE_PRIVATE);
-            pendingGainMb = Math.max(0, Math.min(2800, sp.getInt("gain_mb", 0)));
+            pendingGainMb = Math.max(0, Math.min(300, sp.getInt("gain_mb", 0)));
             pendingBassEnabled = sp.getBoolean("bass_enabled", false);
             for (int i = 0; i < 5; i++) {
                 pendingEqGainsDb[i] = Math.max(-12, Math.min(12, sp.getInt("eq_" + i, 0)));
@@ -85,7 +85,7 @@ public class SandifyPlaybackService extends MediaSessionService {
         public void onReceive(Context context, Intent intent) {
             if (ACTION_AUDIO_FX.equals(intent.getAction())) {
                 if (intent.hasExtra(EXTRA_GAIN_MB)) {
-                    pendingGainMb = Math.max(0, Math.min(2800, intent.getIntExtra(EXTRA_GAIN_MB, 0)));
+                    pendingGainMb = Math.max(0, Math.min(300, intent.getIntExtra(EXTRA_GAIN_MB, 0)));
                 }
                 if (intent.hasExtra(EXTRA_BASS_ENABLED)) {
                     pendingBassEnabled = intent.getBooleanExtra(EXTRA_BASS_ENABLED, false);
@@ -134,7 +134,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                 if (loudnessEnhancer == null) {
                     loudnessEnhancer = new LoudnessEnhancer(sessionId);
                 }
-                loudnessEnhancer.setTargetGain(Math.min(2800, pendingGainMb));
+                loudnessEnhancer.setTargetGain(Math.min(300, pendingGainMb));
                 loudnessEnhancer.setEnabled(true);
             } else if (loudnessEnhancer != null) {
                 loudnessEnhancer.setTargetGain(0);
@@ -149,7 +149,7 @@ public class SandifyPlaybackService extends MediaSessionService {
                     bassBoostEffect = new BassBoost(0, sessionId);
                 }
                 if (bassBoostEffect.getStrengthSupported()) {
-                    bassBoostEffect.setStrength((short) 850);
+                    bassBoostEffect.setStrength((short) 450);
                 }
                 bassBoostEffect.setEnabled(true);
             } else if (bassBoostEffect != null) {
@@ -164,8 +164,9 @@ public class SandifyPlaybackService extends MediaSessionService {
             for (int g : pendingEqGainsDb) {
                 if (g != 0) { hasNonZeroEq = true; break; }
             }
-            int btPreampMb = pendingGainMb > 0 ? Math.min(600, pendingGainMb / 4) : 0;
-            if (hasNonZeroEq || btPreampMb > 0) {
+            // Phase 2 Audio Safety: pure hardware Equalizer only (zero artificial preamp lift stacking)
+            int btPreampMb = 0;
+            if (hasNonZeroEq) {
                 if (equalizerEffect == null) {
                     equalizerEffect = new Equalizer(0, sessionId);
                 }
