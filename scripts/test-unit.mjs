@@ -130,6 +130,74 @@ test('AndroidManifest.amazon.xml contains zero prohibited store permissions', ()
   assert.ok(!amzXml.includes('FileProvider'));
 });
 
+
+// 6. Phase 2: GitHub Releases API Parser — Verified Digest, Release Notes & Missing Checksum Honesty
+test('parseGithubReleaseMeta extracts real GitHub digest, size & date without faking missing SHA-256', () => {
+  const realSha = 'a'.repeat(64);
+  const withDigest = Sec.parseGithubReleaseMeta({
+    tag_name: 'v7.2.9',
+    name: 'Sandify v7.2.9',
+    published_at: '2026-12-10T10:00:00Z',
+    html_url: 'https://github.com/Sandip2312/sandify/releases/tag/v7.2.9',
+    body: '- Fixed audio safety\n- Improved APK release info',
+    assets: [{
+      name: 'Sandify.apk',
+      size: 15 * 1024 * 1024,
+      digest: `sha256:${realSha}`,
+      browser_download_url: 'https://github.com/Sandip2312/sandify/releases/download/v7.2.9/Sandify.apk'
+    }]
+  });
+  assert.equal(withDigest.tag, 'v7.2.9');
+  assert.equal(withDigest.sizeLabel, '15.00 MB');
+  assert.equal(withDigest.releaseDate, '10 Dec 2026');
+  assert.equal(withDigest.sha256, realSha);
+  assert.equal(withDigest.shaSource, 'github_digest');
+
+  const withoutSha = Sec.parseGithubReleaseMeta({
+    tag_name: 'v7.2.8',
+    published_at: '2026-12-09T08:00:00Z',
+    body: 'Maintenance release',
+    assets: [{
+      name: 'Sandify.apk',
+      size: 14 * 1024 * 1024,
+      browser_download_url: 'https://github.com/Sandip2312/sandify/releases/download/v7.2.8/Sandify.apk'
+    }]
+  });
+  assert.equal(withoutSha.sha256, '');
+  assert.equal(withoutSha.shaSource, 'none');
+});
+
+// 7. Phase 2: Strict Four Song Source/Availability Labels Removal (Web + APK)
+test('Zero forbidden song source/availability labels or badges remain in Web & APK UI', () => {
+  const files = [
+    'public/index.html', 'public/app.js', 'public/ai-assistant.js',
+    'public/player-controller.js', 'public/styles.css', 'android-apk/MainActivity.java'
+  ];
+  const banned = [/Official\s+YouTube/i, /Licensed\s+Audio/i, /Local\s+Music/i, /Offline\s+Available/i, /Saved\s*&\s*Device\s+Audio/i];
+  for (const rel of files) {
+    const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    for (const rx of banned) {
+      assert.ok(!rx.test(content), `${rel} still matches forbidden label ${rx}`);
+    }
+  }
+  const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+  assert.ok(!appSrc.includes('sp-badge-local'));
+  assert.ok(!appSrc.includes('sp-badge-offline'));
+  assert.ok(appSrc.includes('sp-badge-sp'));
+});
+
+// 8. Phase 2: Audio Safety Ceiling Verification (Web + Native Android)
+test('Audio Safety enforces 150% Web cap & 300mB Native cap while keeping 5-Band EQ intact', () => {
+  const pcSrc = fs.readFileSync(path.join(ROOT, 'public/player-controller.js'), 'utf8');
+  const mjSrc = fs.readFileSync(path.join(ROOT, 'android-apk/MainActivity.java'), 'utf8');
+  const pbSrc = fs.readFileSync(path.join(ROOT, 'android-apk/SandifyPlaybackService.java'), 'utf8');
+  assert.ok(pcSrc.includes('SAFE_MAX_VOLUME_PCT = 150'));
+  assert.ok(pcSrc.includes('EQ_BANDS'));
+  assert.ok(!mjSrc.includes('2800'));
+  assert.ok(!pbSrc.includes('2800'));
+  assert.ok(pbSrc.includes('Math.min(300, pendingGainMb)'));
+});
+
 let failed = 0;
 console.log('=== SANDIFY AUTOMATED UNIT TEST SUITE ===');
 for (const t of tests) {
