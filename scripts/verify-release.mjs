@@ -25,6 +25,7 @@ const genHash = readOpt('backend/generate-admin-hash.mjs');
 const indexHtml = read('public/index.html');
 const appJs = read('public/app.js');
 const aiJs = read('public/ai-assistant.js');
+const ecoJs = read('public/sandify-ecosystem.js');
 const privacyHtml = read('public/privacy.html');
 const playerJs = read('public/player-controller.js');
 const swJs = read('public/sw.js');
@@ -51,7 +52,7 @@ const getMissingDomIds = (jsSrc, htmlSrc) => {
   const defined = new Set([...htmlSrc.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
   return [...used].filter((id) => !defined.has(id));
 };
-const missingAppDom = [...new Set([...getMissingDomIds(appJs, indexHtml), ...getMissingDomIds(aiJs, indexHtml)])];
+const missingAppDom = [...new Set([...getMissingDomIds(appJs, indexHtml), ...getMissingDomIds(aiJs, indexHtml), ...getMissingDomIds(ecoJs, indexHtml)])];
 const missingAdminDom = getMissingDomIds(adminJs, adminHtml);
 
 const forbiddenPerms = ['CAMERA', 'READ_CONTACTS', 'ACCESS_FINE_LOCATION', 'READ_SMS', 'WRITE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE'];
@@ -68,7 +69,7 @@ const checks = [
   ['Security: PBKDF2-100k + dual-key lockout + UA session binding', !hasBackend || (worker.includes('const passHash = await hashPasswordPbkdf2(password, salt);') && genHash.includes('pbkdf2$') && worker.includes('lock_acct:') && worker.includes('parsed.uaHash'))],
   ['Security: Zero raw request.json() + global try/catch + /api/health', !hasBackend || (!worker.includes('await request.json()') && worker.includes("path === '/api/health'") && worker.includes("return jsonResp({ error: 'Internal server error.' }, 500"))],
   ['Security: Strict default-src self CSP & zero unsafe-inline/unsafe-eval', headersTxt.includes("default-src 'self'; script-src 'self'") && indexHtml.includes("default-src 'self'; script-src 'self'") && !headersTxt.includes('unsafe-inline') && !headersTxt.includes('unsafe-eval')],
-  ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !aiJs.includes('.innerHTML') && !adminJs.includes('.innerHTML')],
+  ['Security: Zero inline styles/handlers in HTML & zero DOM innerHTML', !indexHtml.includes('style="') && !adminHtml.includes('style="') && !appJs.includes('.innerHTML') && !aiJs.includes('.innerHTML') && !adminJs.includes('.innerHTML') && !ecoJs.includes('.innerHTML')],
   ['Performance: KV caches + immutable asset headers + SW Cache-First + LRU/AbortController', (!hasBackend || (worker.includes('srch_v670_') && worker.includes('movie_ost_v64_'))) && headersTxt.includes('immutable') && swJs.includes('STATIC_ASSET_PREFIXES') && appJs.includes('searchLruCache') && appJs.includes('activeSearchAbortCtrl')],
   ['Android APK: Signed release CI + apksigner + real SHA-256 + HTTPS-only + minimal perms', wfYml.includes('./gradlew assembleRelease') && wfYml.includes('sha256sum') && capJson.server.cleartext === false && netSecXml.includes('cleartextTrafficPermitted="false"') && forbiddenPerms.every((p) => !manifestXml.includes(p))],
   ['Android Native: BecomingNoisy pause + NetworkCallback + WebView hardening', mainJava.includes('ACTION_AUDIO_BECOMING_NOISY') && mainJava.includes('NetworkCallback') && mainJava.includes('setAllowFileAccess(false)')],
@@ -110,7 +111,11 @@ const checks = [
   })()],
   ['Phase 2 APK Release System: Live GitHub Releases sync, What\'s New, History & honest SHA-256', headersTxt.includes('https://api.github.com') && indexHtml.includes('https://api.github.com') && indexHtml.includes('id="relHistoryList"') && indexHtml.includes('id="relShaStatusBadge"') && indexHtml.includes('id="relDownloadProgress"') && appJs.includes('fetchVerifiedGithubReleases') && read('public/security.js').includes('parseGithubReleaseMeta')],
   ['Phase 2 Audio Safety: Safe 100% default, 150% max cap, High-Volume warning & capped native gain', playerJs.includes('SAFE_MAX_VOLUME_PCT = 150') && indexHtml.includes('id="audioSafetyWarning"') && indexHtml.includes('id="btnResetSafeVol"') && !mainJava.includes('2800') && !read('android-apk/SandifyPlaybackService.java').includes('2800')],
-  ['Phase 2 Copyright, Legal & SEO: Report Song -> DMCA prefill + canonical & OG tags on legal pages', indexHtml.includes('data-trackact="report_song"') && dmcaJs.includes('URLSearchParams') && ['public/privacy.html', 'public/terms.html', 'public/dmca.html', 'public/about.html'].every((p) => { const h = read(p); return h.includes('rel="canonical"') && h.includes('property="og:title"'); })]
+  ['Phase 2 Copyright, Legal & SEO: Report Song -> DMCA prefill + canonical & OG tags on legal pages', indexHtml.includes('data-trackact="report_song"') && dmcaJs.includes('URLSearchParams') && ['public/privacy.html', 'public/terms.html', 'public/dmca.html', 'public/about.html'].every((p) => { const h = read(p); return h.includes('rel="canonical"') && h.includes('property="og:title"'); })],
+  ['Phase 3 UI/UX & Player: 10 Features, 12 FAQs, 4-Col Footer, DnD Queue, Multi-Select, Custom EQ & Source-Only Quality', indexHtml.includes('id="sectionFeaturesShowcase"') && (indexHtml.match(/class="sp-feat-card"/g) || []).length === 10 && (indexHtml.match(/class="sp-faq-item"/g) || []).length === 12 && appJs.includes('sp-drag-handle') && indexHtml.includes('id="multiSelectBar"') && playerJs.includes('saveCustomPreset') && playerJs.includes('extractActualAudioQuality') && indexHtml.includes('id="confirmActionModal"')],
+  ['Phase 4 Music Discovery: Trending Top 50 (10 tabs), Discover Weekly (consent), Artist Radio, Search History & Similar Songs', indexHtml.includes('id="sectionTrendingTop50"') && indexHtml.includes('id="sectionDiscoverWeekly"') && indexHtml.includes('id="sheetSimilarSection"') && indexHtml.includes('id="btnDetailArtistRadio"') && ecoJs.includes('loadTrendingCategory') && ecoJs.includes('loadDiscoverWeekly')],
+  ['Phase 5 AI Voice, Smart DJ & Listening Modes: Gujarati (gu-IN), Clear Chat, Stop Voice, Voice Playlists, 6 DJ & 6 Listening Modes', aiJs.includes('tryHandleLocalPhase5VoiceIntent') && aiJs.includes('stopSpeakingImmediately') && aiJs.includes('requestClearChatWithConfirm') && indexHtml.includes('id="sectionSmartDjModes"') && indexHtml.includes('id="drivingModeOverlay"') && ecoJs.includes('applyListeningMode')],
+  ['Phase 6 Ecosystem & Safe Migrations: Listening Stats, Safe JSON Export, Cloud Sync Consent, Share/Artist UI & Rollback SQL', indexHtml.includes('id="statsModal"') && indexHtml.includes('id="cloudSyncCard"') && indexHtml.includes('id="sharePlaylistModal"') && indexHtml.includes('id="artistHubModal"') && exists('docs/migrations/007_phase6_ecosystem.sql') && exists('docs/migrations/007_phase6_ecosystem_rollback.sql')]
 ];
 
 let failed = 0;

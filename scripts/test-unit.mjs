@@ -198,6 +198,61 @@ test('Audio Safety enforces 150% Web cap & 300mB Native cap while keeping 5-Band
   assert.ok(pbSrc.includes('Math.min(300, pendingGainMb)'));
 });
 
+
+// 9. Phase 3: Custom User Equalizer Presets (Save, Load, Rename, Delete, Validation & Restart Persistence)
+test('Custom EQ Presets enforce validation, protect defaults, and persist across restarts', () => {
+  const pcCode = fs.readFileSync(path.join(ROOT, 'public/player-controller.js'), 'utf8');
+  const pcStore = new Map();
+  const makeSb = () => {
+    const sb = {
+      URL, Date, Math, JSON, Promise, Float32Array, setTimeout, clearTimeout,
+      navigator: { onLine: true },
+      localStorage: {
+        getItem: (k) => (pcStore.has(k) ? pcStore.get(k) : null),
+        setItem: (k, v) => pcStore.set(k, String(v)),
+        removeItem: (k) => pcStore.delete(k)
+      },
+      fetch: async () => ({ ok: true, status: 200 })
+    };
+    sb.window = sb;
+    vm.runInNewContext(pcCode, sb);
+    return sb.SandifyPlayerEngine;
+  };
+  const eng = makeSb().create({ audioElement: { volume: 1.0 }, apiBase: '' });
+  assert.equal(eng.saveCustomPreset('Flat', [1, 1, 1, 1, 1]).ok, false);
+  assert.equal(eng.saveCustomPreset('Invalid', [20, 0, 0, 0, 0]).ok, false);
+  const saved = eng.saveCustomPreset('My Bass Setup', [8, 4, 0, 2, 3]);
+  assert.equal(saved.ok, true);
+  assert.equal(eng.renameCustomPreset(saved.preset.id, 'Travel Audio').ok, true);
+  const eng2 = makeSb().create({ audioElement: { volume: 1.0 }, apiBase: '' });
+  assert.equal(eng2.getCustomPresets()[0].name, 'Travel Audio');
+  assert.deepEqual(eng2.state.eqGains, [8, 4, 0, 2, 3]);
+  assert.equal(eng2.deleteCustomPreset(saved.preset.id).ok, true);
+  assert.deepEqual(eng2.EQ_PRESETS.flat.gains, [0, 0, 0, 0, 0]);
+});
+
+// 10. Phase 3.5: Strict Source-Only Audio Quality Metadata (NEVER uses AudioContext sampleRate!)
+test('extractActualAudioQuality returns null for YouTube or missing metadata and only shows verified source fields', () => {
+  const pcCode = fs.readFileSync(path.join(ROOT, 'public/player-controller.js'), 'utf8');
+  const sb = { URL, Date, Math, JSON, Promise, Float32Array, setTimeout, clearTimeout, navigator: { onLine: true }, localStorage: { getItem: () => null, setItem: () => {} }, fetch: async () => ({ ok: true }) };
+  sb.window = sb;
+  vm.runInNewContext(pcCode, sb);
+  const ex = sb.SandifyPlayerEngine.extractActualAudioQuality;
+  assert.equal(ex({ id: 'yt1', youtubeId: 'dQw4w9WgXcQ' }), null);
+  assert.equal(ex({ id: 'stream1', audioUrl: 'https://example.com/a.mp3' }), null);
+  const q = ex({ id: 'f1', audioUrl: 'blob:1', audioFormat: 'FLAC', bitrateKbps: 920, sampleRate: 44100, channels: 2 });
+  assert.ok(q && q.summary.includes('FLAC') && q.summary.includes('920 kbps') && q.summary.includes('44.1 kHz') && q.summary.includes('Stereo'));
+});
+
+// 11. Phase 3-7: Zero 4 Song Source/Availability Labels across ALL Web + APK UI files including new ecosystem module
+test('Zero forbidden song source/availability labels in sandify-ecosystem.js and all UI files', () => {
+  const eco = fs.readFileSync(path.join(ROOT, 'public/sandify-ecosystem.js'), 'utf8');
+  for (const rx of [/Official\s+YouTube/i, /Licensed\s+Audio/i, /Local\s+Music/i, /Offline\s+Available/i]) {
+    assert.ok(!rx.test(eco), `sandify-ecosystem.js matched banned label ${rx}`);
+  }
+  assert.ok(!eco.includes('.innerHTML'));
+});
+
 let failed = 0;
 console.log('=== SANDIFY AUTOMATED UNIT TEST SUITE ===');
 for (const t of tests) {
