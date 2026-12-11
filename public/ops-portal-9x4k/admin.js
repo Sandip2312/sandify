@@ -48,6 +48,65 @@
   let adminUsersState = [];
   let activityLogsState = [];
   let sectionOrderState = [];
+
+  const RECOMMENDED_HOME_SECTIONS = [
+    { id: 'hero_banner', label: 'Hero Greeting ("Good afternoon, Name")', visible: true },
+    { id: 'quick_grid', label: 'Quick Access Grid', visible: true },
+    { id: 'category_chips', label: 'Top Language Filter Chips', visible: true },
+    { id: 'categories_grid', label: 'Browse by Language & Mood', visible: true },
+    { id: 'listening_modes', label: 'Smart Listening Modes', visible: true },
+    { id: 'smart_dj', label: 'Sandify Smart DJ (6 Mood Modes)', visible: true },
+    { id: 'trending_top50', label: 'Trending Top 50', visible: true },
+    { id: 'promo_banner', label: 'Custom Promo Banner', visible: true },
+    { id: 'apk_strip', label: 'Android APK Download Strip', visible: true },
+    { id: 'pinned_songs', label: 'Featured Picks (Admin Pinned)', visible: true },
+    { id: 'popular_albums', label: 'Popular Albums & Singles', visible: true },
+    { id: 'community_songs', label: 'Newly Added by Community', visible: true },
+    { id: 'recommended', label: 'Recommended For You', visible: true },
+    { id: 'popular_artists', label: 'Popular Artists', visible: true },
+    { id: 'popular_radio', label: 'Popular Radio', visible: true },
+    { id: 'new_releases', label: 'New Releases For You', visible: true },
+    { id: 'charts', label: 'Featured Charts & Best of 2026', visible: true },
+    { id: 'focus', label: 'Music for Concentration', visible: true },
+    { id: 'regional_shelves', label: 'Regional Music Collections', visible: true },
+    { id: 'recents', label: 'Recents', visible: true }
+  ];
+
+  function mergeAdminSectionOrder(rawOrder) {
+    const cleaned = (Array.isArray(rawOrder) ? rawOrder : [])
+      .filter((s) => s && s.id && s.id !== 'discover_weekly')
+      .map((s) => ({ id: s.id, label: s.label || s.id, visible: s.visible !== false }));
+    if (!cleaned.length) return RECOMMENDED_HOME_SECTIONS.map((s) => ({ ...s }));
+    const have = new Set(cleaned.map((s) => s.id));
+
+    // Ensure Hero -> Browse blocks are present at top if missing
+    const missingTop = RECOMMENDED_HOME_SECTIONS
+      .slice(0, 4)
+      .filter((s) => !have.has(s.id))
+      .map((s) => ({ ...s }));
+    if (missingTop.length) {
+      cleaned.unshift(...missingTop);
+      missingTop.forEach((s) => have.add(s.id));
+    }
+
+    // Ensure Smart Listening Modes -> Sandify Smart DJ -> Trending Top 50 sit right after Browse by Language & Mood
+    const missingNew = RECOMMENDED_HOME_SECTIONS
+      .filter((s) => ['listening_modes', 'smart_dj', 'trending_top50'].includes(s.id) && !have.has(s.id))
+      .map((s) => ({ ...s }));
+    if (missingNew.length) {
+      const bIdx = cleaned.findIndex((s) => s.id === 'categories_grid');
+      const insertAt = bIdx >= 0 ? bIdx + 1 : Math.min(4, cleaned.length);
+      cleaned.splice(insertAt, 0, ...missingNew);
+      missingNew.forEach((s) => have.add(s.id));
+    }
+
+    // Append any remaining known sections if missing
+    RECOMMENDED_HOME_SECTIONS.forEach((s) => {
+      if (!have.has(s.id)) cleaned.push({ ...s });
+    });
+    return cleaned;
+  }
+
   let visibleHomeCategoriesState = ['hindi', 'punjabi', 'bhojpuri', 'gujarati', 'english', 'devotional'];
   const HOME_CAT_OPTIONS = [
     ['hindi', 'Hindi'], ['punjabi', 'Punjabi'], ['bhojpuri', 'Bhojpuri'], ['gujarati', 'Gujarati'],
@@ -1966,7 +2025,7 @@
       $('cfgPromoBtnText').value = Sec.cleanUserInputText(promo.buttonText || 'Open', 30);
       $('cfgPromoLink').value = Sec.safeUrl(promo.linkUrl || '');
       $('cfgPromoImg').value = Sec.safeUrl(promo.imageUrl || '');
-      sectionOrderState = Array.isArray(cfg.sectionOrder) ? cfg.sectionOrder.map((s) => ({ ...s })) : [];
+      sectionOrderState = mergeAdminSectionOrder(cfg.sectionOrder);
       visibleHomeCategoriesState = Array.isArray(cfg.visibleHomeCategories) && cfg.visibleHomeCategories.length
         ? cfg.visibleHomeCategories.slice()
         : MAIN_6_CATS.slice();
@@ -2910,6 +2969,13 @@
     }));
     $('btnSaveHomepageContent').addEventListener('click', saveHomepageContent);
     $('btnSaveSectionOrderLive').addEventListener('click', saveHomepageContent);
+    if ($('btnResetSectionOrder')) {
+      $('btnResetSectionOrder').addEventListener('click', () => {
+        sectionOrderState = RECOMMENDED_HOME_SECTIONS.map((s) => ({ ...s }));
+        renderSectionOrderList();
+        showToast('Recommended layout applied! Click "Save Layout Live" to publish.');
+      });
+    }
     $('btnSaveHomeCatsLive').addEventListener('click', saveHomepageContent);
     $('btnPresetMainCats').addEventListener('click', () => {
       visibleHomeCategoriesState = MAIN_6_CATS.slice();
