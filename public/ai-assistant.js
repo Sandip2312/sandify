@@ -1465,7 +1465,7 @@
       this.setLiveCaption('Searching & thinking...');
 
       if (!navigator.onLine) {
-        const offMsg = 'Aap abhi offline hain. Internet connect karke Sandify AI se baat karein, ya Offline & Local Music play karein.';
+        const offMsg = 'Aap abhi offline hain. Internet connect karke Sandify AI se baat karein, ya apne Downloads play karein.';
         this.appendMessageBubble('assistant', offMsg);
         this.setLiveCaption(offMsg);
         this.setVisualState(this.hasActiveTrack() ? 'playing' : 'idle');

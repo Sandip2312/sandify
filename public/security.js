@@ -276,6 +276,70 @@
     }
   }
 
+
+  // Verified GitHub Releases API Parser (Phase 2: Real Version, Size, Date & SHA-256 — Zero Fake Data)
+  function formatBytesToMb(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function formatIsoReleaseDate(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${String(d.getUTCDate()).padStart(2, '0')} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  }
+
+  function extractSha256FromDigestOrBody(assetDigest, releaseBody) {
+    if (typeof assetDigest === 'string') {
+      const m = assetDigest.trim().match(/^sha256:([a-f0-9]{64})$/i);
+      if (m) return { sha256: m[1].toLowerCase(), source: 'github_digest' };
+    }
+    if (typeof releaseBody === 'string') {
+      const m = releaseBody.match(/SHA-?256[^\n`]*?`?([a-f0-9]{64})`?/i);
+      if (m) return { sha256: m[1].toLowerCase(), source: 'release_notes' };
+    }
+    return { sha256: '', source: 'none' };
+  }
+
+  function parseGithubReleaseMeta(rel) {
+    if (!rel || typeof rel !== 'object' || rel.draft) return null;
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const apkAssets = assets.filter((a) => a && typeof a.name === 'string' && /\.apk$/i.test(a.name));
+    const preferred =
+      apkAssets.find((a) => /^sandify\.apk$/i.test(a.name)) ||
+      apkAssets.find((a) => !/debug/i.test(a.name) && !/amazon/i.test(a.name)) ||
+      apkAssets.find((a) => !/debug/i.test(a.name)) ||
+      apkAssets[0] ||
+      null;
+
+    const rawUrl = preferred && typeof preferred.browser_download_url === 'string' ? preferred.browser_download_url : '';
+    const downloadUrl = safeUrl(rawUrl, ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+    const shaInfo = extractSha256FromDigestOrBody(preferred && preferred.digest, rel.body || '');
+
+    const rawLines = String(rel.body || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*[-*•]\s*/, '').replace(/[`*_#]/g, '').trim())
+      .filter((l) => l && !/^SHA-?256/i.test(l) && !/^File Size/i.test(l) && !/^Minimum Android/i.test(l));
+
+    return {
+      tag: cleanUserInputText(rel.tag_name || '', 32),
+      title: cleanUserInputText(rel.name || rel.tag_name || '', 120),
+      releaseDate: formatIsoReleaseDate(rel.published_at || rel.created_at || ''),
+      assetName: preferred ? cleanUserInputText(preferred.name || '', 80) : '',
+      sizeBytes: preferred && Number.isFinite(Number(preferred.size)) ? Number(preferred.size) : 0,
+      sizeLabel: preferred ? formatBytesToMb(preferred.size) : '',
+      downloadUrl,
+      htmlUrl: safeUrl(rel.html_url || '', ['github.com']),
+      sha256: shaInfo.sha256,
+      shaSource: shaInfo.source,
+      whatsNew: rawLines.slice(0, 6).map((l) => cleanUserInputText(l, 160)),
+      prerelease: Boolean(rel.prerelease)
+    };
+  }
+
   global.SandifySecurity = Object.freeze({
     escHtml,
     safeUrl,
@@ -286,6 +350,8 @@
     isValidEmail,
     validateUploadedFile,
     resilientFetch,
+    parseGithubReleaseMeta,
+    formatBytesToMb,
     offlineQueue: new OfflineBackgroundQueue(),
     locks: new InFlightLockManager()
   });

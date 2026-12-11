@@ -660,15 +660,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .sp-track-row.playing .sp-track-title { color: var(--accent); }
 .sp-track-artist { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.sp-badge-offline {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--accent);
-  background: rgba(30, 215, 96, 0.14);
-  padding: 2px 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
+/* Song availability badges removed per Phase 2 clean UI policy */
 
 .sp-track-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
@@ -2096,16 +2088,7 @@ body {
   margin-top: 10px;
 }
 
-.sp-badge-yt {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: #ffffff;
-  background: #e52d27;
-  padding: 2px 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  letter-spacing: 0.03em;
-}
+/* Custom YouTube badge removed (native YouTube iframe branding preserved) */
 
 .sp-remove-pill {
   padding: 6px 11px;
@@ -2236,15 +2219,7 @@ body {
   text-decoration: none;
 }
 .sp-badge-sp:hover { opacity: 0.9; text-decoration: none; }
-.sp-badge-local {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: #041510;
-  background: #1ec8ff;
-  padding: 2px 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
+/* Local song badge removed per Phase 2 clean UI policy */
 .adm-status-pending { color: #ffb84d; font-weight: 800; }
 .adm-status-approved { color: #1ed760; font-weight: 800; }
 .adm-status-rejected { color: #ff5c72; font-weight: 800; }
@@ -4415,8 +4390,6 @@ html, body {
   .sp-track-btns {
     gap: 4px;
   }
-  .sp-badge-offline,
-  .sp-badge-local,
   .sp-badge-sp {
     font-size: 0.62rem;
     padding: 2px 6px;
@@ -4512,4 +4485,71 @@ html, body {
   .ai-voice-pill-select {
     max-width: 62px;
   }
+}
+
+/* ============================================================================
+ * Phase 2: APK Release History, Download Progress & High-Volume Audio Safety
+ * ============================================================================ */
+.sp-release-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.sp-rel-hist-row {
+  background: #0d1210;
+  border: 1px solid #222b26;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.sp-rel-hist-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+.sp-rel-hist-meta {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.sp-rel-hist-note {
+  font-size: 0.78rem;
+  color: #cdd5d0;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.sp-rel-dl-progress {
+  margin-top: 10px;
+}
+.sp-rel-dl-bar {
+  width: 100%;
+  height: 6px;
+  background: #1e2421;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.sp-rel-dl-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+.sp-audio-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(255, 184, 77, 0.14);
+  border: 1px solid rgba(255, 184, 77, 0.45);
+  color: #ffd699;
+  font-size: 0.8rem;
+  line-height: 1.4;
 }

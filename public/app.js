@@ -12,7 +12,7 @@
  *      5. New releases for you -> Newest songs FIRST in customer's taste language
  *      6. Featured Charts & Best of 2026 -> 100% real HD thumbnails + taste boosted
  *  - Preserves: Server-Side Device Lock (30-min trial), Native APK Signup/Login,
- *    Login-Gated Dual-Engine Spotify Importer, 300%+ Bluetooth Booster, Offline Mode,
+ *    Login-Gated Dual-Engine Spotify Importer, Safe Audio Engine, Offline Mode,
  *    Weekly "Sandify" Auto-Playlist, Pure DOM (ZERO innerHTML), DPDP controls.
  * ============================================================================ */
 'use strict';
@@ -482,7 +482,7 @@
       col,
       page: pagePath,
       device: deviceSummary,
-      appVersion: 'v7.3.0',
+      appVersion: 'v7.3.1',
       stack: sanitizeCrashStack(meta.stack || '')
     };
     const errUrl = `${API_BASE}/api/telemetry/error`;
@@ -534,7 +534,7 @@
   let serverDeviceLocked = false;
   let inAndroidApk = false;
 
-  // Phase 3: Unified Single PlayerController (5-Band EQ + Crossfade + 300% Booster + Telemetry)
+  // Phase 3: Unified Single PlayerController (5-Band EQ + Crossfade + Audio Safety + Telemetry)
   let playerEngine = null;
   let boostVolumePct = 100;
   let bassBoostEnabled = false;
@@ -772,7 +772,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 0B. UNIFIED SINGLE PLAYER CONTROLLER BRIDGE (EQ, Crossfade, 300% Boost, Error UI)
+  // 0B. UNIFIED SINGLE PLAYER CONTROLLER BRIDGE (EQ, Crossfade, Audio Safety, Error UI)
   // --------------------------------------------------------------------------
   function getEngine() {
     if (!playerEngine && window.SandifyPlayerEngine && $('audioEngine')) {
@@ -790,9 +790,11 @@
     return eng ? eng.ensureGraph() : false;
   }
 
+  let highVolumeWarnShownThisSession = false;
+
   function setBoostVolume(pct, savePref = true) {
     const eng = getEngine();
-    const clamped = eng ? eng.setVolumePct(pct) : Math.max(0, Math.min(350, Math.round(Number(pct) || 100)));
+    const clamped = eng ? eng.setVolumePct(pct) : Math.max(0, Math.min(150, Math.round(Number(pct) || 100)));
     boostVolumePct = clamped;
     if (activeNativeMedia3 && window.SandifyAndroid) {
       try {
@@ -804,8 +806,8 @@
       } catch { /* ignore */ }
     }
 
-    if ($('volumeBar')) $('volumeBar').value = Math.min(300, clamped);
-    if ($('sheetVolBar')) $('sheetVolBar').value = Math.min(300, clamped);
+    if ($('volumeBar')) $('volumeBar').value = Math.min(150, clamped);
+    if ($('sheetVolBar')) $('sheetVolBar').value = Math.min(150, clamped);
     if ($('modalVolBar')) $('modalVolBar').value = clamped;
 
     const labelText = `${clamped}%`;
@@ -813,22 +815,29 @@
       const el = $(id);
       if (el) { el.textContent = labelText; el.classList.toggle('boosted', clamped > 100); }
     });
+    if ($('audioSafetyWarning')) {
+      $('audioSafetyWarning').classList.toggle('hidden', clamped <= 100);
+    }
+    if (clamped > 100 && savePref && !highVolumeWarnShownThisSession) {
+      highVolumeWarnShownThisSession = true;
+      showToast('High volume notice: listening above 100% may affect hearing or speaker clarity.');
+    }
     if ($('btnOpenBoostModal')) {
       $('btnOpenBoostModal').classList.toggle('active', clamped > 100 || bassBoostEnabled || (eng && eng.state.eqPreset !== 'flat'));
-      $('btnOpenBoostModal').textContent = clamped > 100 ? `EQ • ${clamped}%` : 'EQ / Boost';
+      $('btnOpenBoostModal').textContent = clamped > 100 ? `EQ • ${clamped}%` : 'EQ / Audio';
     }
     if ($('btnPlayerBoostMob')) {
       $('btnPlayerBoostMob').classList.toggle('active', clamped > 100 || bassBoostEnabled);
-      $('btnPlayerBoostMob').textContent = clamped > 100 ? `${clamped}%` : '300%';
+      $('btnPlayerBoostMob').textContent = clamped > 100 ? `${clamped}%` : 'EQ';
     }
     if ($('btnSheetDeviceBoost')) {
       $('btnSheetDeviceBoost').classList.toggle('boosted', clamped > 100 || bassBoostEnabled);
     }
     if ($('sheetBoostLabel')) {
-      $('sheetBoostLabel').textContent = clamped > 100 ? `BT ${clamped}%` : 'BT 100%';
+      $('sheetBoostLabel').textContent = clamped > 100 ? `Vol ${clamped}%` : 'Audio 100%';
     }
     document.querySelectorAll('[data-volpreset]').forEach((b) => b.classList.toggle('active', Number(b.dataset.volpreset) === clamped));
-    if (savePref) writeLocalJson(LS_BOOST_PREF, { pct: clamped, bass: bassBoostEnabled });
+    if (savePref) writeLocalJson(LS_BOOST_PREF, { pct: Math.min(100, clamped), bass: bassBoostEnabled });
   }
 
   function toggleBassBoost() {
@@ -839,7 +848,7 @@
       $('btnSheetBassToggle').classList.toggle('active', bassBoostEnabled);
     }
     if ($('btnModalBassToggle')) {
-      $('btnModalBassToggle').textContent = bassBoostEnabled ? 'Bluetooth Bass Boost: ON' : 'Bluetooth Bass Boost: OFF';
+      $('btnModalBassToggle').textContent = bassBoostEnabled ? 'Bass Boost: ON' : 'Bass Boost: OFF';
       $('btnModalBassToggle').classList.toggle('btn-primary', bassBoostEnabled);
       $('btnModalBassToggle').classList.toggle('btn-secondary', !bassBoostEnabled);
     }
@@ -1707,20 +1716,145 @@
     }
   }
 
-  function openApkReleaseModal() {
-    if ($('relVersionVal')) $('relVersionVal').textContent = publicConfig.appVersion || 'v6.0.0';
-    if ($('relDateVal')) $('relDateVal').textContent = publicConfig.apkReleaseDate || 'Not published yet';
-    if ($('relSizeVal')) $('relSizeVal').textContent = publicConfig.apkSize || '12 MB';
-    if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
-    if ($('relChangelogVal')) {
-      $('relChangelogVal').textContent = publicConfig.apkChangelog || 'Unified PlayerController, 5-Band Equalizer, 3-state Repeat, Queue reorder, 10 categories, official YouTube & Spotify compliance.';
+  const GITHUB_RELEASES_API = 'https://api.github.com/repos/Sandip2312/sandify/releases?per_page=8';
+  let githubReleasesState = { loaded: false, loading: false, error: '', latest: null, history: [] };
+
+  async function fetchVerifiedGithubReleases(force = false) {
+    if (githubReleasesState.loading) return githubReleasesState;
+    if (githubReleasesState.loaded && !force) return githubReleasesState;
+    if (!navigator.onLine) {
+      githubReleasesState.error = 'You are offline. Connect to the internet to verify the latest GitHub release.';
+      return githubReleasesState;
     }
+    githubReleasesState.loading = true;
+    githubReleasesState.error = '';
+    try {
+      const fetcher = (Sec && typeof Sec.resilientFetch === 'function') ? Sec.resilientFetch : fetch;
+      const res = await fetcher(GITHUB_RELEASES_API, {
+        headers: { Accept: 'application/vnd.github+json' }
+      }, { retries: 1, timeoutMs: 10000 });
+      if (!res.ok) throw new Error(`GitHub Releases API returned HTTP ${res.status}`);
+      const rawList = await res.json();
+      const parsed = (Array.isArray(rawList) ? rawList : [])
+        .map((r) => (Sec && typeof Sec.parseGithubReleaseMeta === 'function' ? Sec.parseGithubReleaseMeta(r) : null))
+        .filter((r) => r && r.tag);
+
+      const withApk = parsed.filter((r) => r.downloadUrl);
+      githubReleasesState.latest = withApk[0] || parsed[0] || null;
+      githubReleasesState.history = parsed.slice(0, 6);
+      githubReleasesState.loaded = true;
+
+      if (githubReleasesState.latest) {
+        const lat = githubReleasesState.latest;
+        if ($('apkVersionBadge') && lat.tag) $('apkVersionBadge').textContent = lat.tag;
+        if ($('apkSizeValue') && lat.sizeLabel) $('apkSizeValue').textContent = lat.sizeLabel;
+      }
+    } catch (err) {
+      githubReleasesState.error = Sec.cleanUserInputText(err && err.message ? err.message : 'Unable to fetch GitHub release data right now.', 140);
+    } finally {
+      githubReleasesState.loading = false;
+    }
+    return githubReleasesState;
+  }
+
+  function renderApkReleaseModalData() {
+    const lat = githubReleasesState.latest;
+    const noticeEl = $('relSourceNotice');
+    if (noticeEl) {
+      if (lat) {
+        noticeEl.textContent = `Verified directly from GitHub Releases (${lat.assetName || 'APK'} • ${lat.tag}).`;
+      } else if (githubReleasesState.error) {
+        noticeEl.textContent = `Could not reach GitHub Releases (${githubReleasesState.error}). Showing verified server metadata where available.`;
+      } else {
+        noticeEl.textContent = 'Checking verified release details from GitHub Releases...';
+      }
+    }
+
+    const ver = (lat && lat.tag) || (publicConfig.appVersion && publicConfig.appVersion !== 'v6.0.0' ? publicConfig.appVersion : 'Not available');
+    const rDate = (lat && lat.releaseDate) || publicConfig.apkReleaseDate || 'Not published';
+    const rSize = (lat && lat.sizeLabel) || (publicConfig.apkSize && publicConfig.apkSize !== '12 MB' ? publicConfig.apkSize : 'Unavailable');
+    const rMin = publicConfig.apkMinAndroid || 'Android 7.0 (API 24)+';
+
+    if ($('relVersionVal')) $('relVersionVal').textContent = ver;
+    if ($('relDateVal')) $('relDateVal').textContent = rDate;
+    if ($('relSizeVal')) $('relSizeVal').textContent = rSize;
+    if ($('relMinAndroidVal')) $('relMinAndroidVal').textContent = rMin;
+    if ($('btnApkRelGithubLink') && lat && lat.htmlUrl) $('btnApkRelGithubLink').href = lat.htmlUrl;
+
+    const chEl = $('relChangelogVal');
+    if (chEl) {
+      chEl.textContent = '';
+      if (lat && lat.whatsNew && lat.whatsNew.length) {
+        const ul = document.createElement('ul');
+        ul.className = 'sp-upd-list';
+        lat.whatsNew.forEach((line) => {
+          const li = document.createElement('li');
+          li.textContent = line;
+          ul.appendChild(li);
+        });
+        chEl.appendChild(ul);
+      } else if (publicConfig.apkChangelog) {
+        chEl.textContent = publicConfig.apkChangelog;
+      } else {
+        chEl.textContent = 'Release notes not published for this build yet.';
+      }
+    }
+
+    let verifiedSha = '';
+    let shaBadgeText = 'Not Published';
+    if (lat && lat.sha256) {
+      verifiedSha = lat.sha256;
+      shaBadgeText = lat.shaSource === 'github_digest' ? 'Verified GitHub Digest' : 'Published in Release';
+    } else if (publicConfig.apkSha256 && (!lat || !lat.tag || publicConfig.appVersion === lat.tag)) {
+      verifiedSha = publicConfig.apkSha256;
+      shaBadgeText = 'Admin Published';
+    }
+    if ($('relShaStatusBadge')) $('relShaStatusBadge').textContent = shaBadgeText;
     if ($('relSha256Val')) {
-      $('relSha256Val').textContent = publicConfig.apkSha256
-        ? publicConfig.apkSha256
-        : 'Pending signed release checksum (not yet published by administrator).';
+      $('relSha256Val').textContent = verifiedSha || 'SHA-256 checksum not published for this release.';
     }
-    if ($('apkReleaseModal')) { $('apkReleaseModal').classList.remove('hidden'); pushBrowserNavEntry('modal-apkrel'); syncNativeBackAvailability(); }
+
+    const histEl = $('relHistoryList');
+    if (histEl) {
+      histEl.textContent = '';
+      if (githubReleasesState.history.length) {
+        githubReleasesState.history.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'sp-rel-hist-row';
+          const top = document.createElement('div');
+          top.className = 'sp-rel-hist-top';
+          const tagSpan = document.createElement('strong');
+          tagSpan.textContent = item.tag || item.title;
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'sp-rel-hist-meta';
+          metaSpan.textContent = [item.releaseDate || 'Date N/A', item.sizeLabel || 'Size N/A', item.sha256 ? 'SHA-256 Verified' : 'No SHA-256'].join(' • ');
+          top.append(tagSpan, metaSpan);
+          row.appendChild(top);
+          if (item.whatsNew && item.whatsNew[0]) {
+            const note = document.createElement('div');
+            note.className = 'sp-rel-hist-note';
+            note.textContent = item.whatsNew[0];
+            row.appendChild(note);
+          }
+          histEl.appendChild(row);
+        });
+      } else {
+        histEl.textContent = githubReleasesState.error
+          ? 'Release history unavailable while offline or GitHub API is unreachable.'
+          : 'No published releases found yet.';
+      }
+    }
+  }
+
+  function openApkReleaseModal() {
+    if ($('relDownloadProgress')) $('relDownloadProgress').classList.add('hidden');
+    if ($('apkReleaseModal')) {
+      $('apkReleaseModal').classList.remove('hidden');
+      pushBrowserNavEntry('modal-apkrel');
+      syncNativeBackAvailability();
+    }
+    renderApkReleaseModalData();
+    fetchVerifiedGithubReleases(false).then(() => renderApkReleaseModalData());
   }
 
   function renderTrackCarousel(container, tracks) {
@@ -1735,7 +1869,7 @@
         container.appendChild(createEmptyStateCard(
           'You are offline',
           'Connect to the internet to load fresh songs, or listen to your saved offline & local tracks.',
-          'Open Offline & Local Music',
+          'Open Downloads',
           () => switchView('offline')
         ));
         return;
@@ -2313,7 +2447,7 @@
   }
 
 
-  // Compliant official YouTube IFrame command helper (foreground user controls only)
+  // Compliant YouTube IFrame command helper (foreground user controls only)
   function sendYtIframeCommand(funcName) {
     const frame = $('ytEmbedFrame');
     if (!frame || !frame.contentWindow) return;
@@ -2464,7 +2598,7 @@
         playableSrc = track.audioUrl;
         $('playerArtist').textContent = `${track.artist} • Local File`;
       } else {
-        showToast('Local file needs to be re-selected from Offline & Local Music after restart.');
+        showToast('Please re-select this device file from Downloads after restart.');
         switchView('offline');
         return;
       }
@@ -2509,7 +2643,7 @@
           stopNativeMedia3IfActive();
           if (!audio.paused) audio.pause();
           audio.removeAttribute('src');
-          if ($('sheetArtist')) $('sheetArtist').textContent = `${track.artist} • Official YouTube Player`;
+          if ($('sheetArtist')) $('sheetArtist').textContent = track.artist;
           openYouTubeAudioDock(track);
           saveToHistory(track);
           recordPlayForTasteAndAutoPlaylist(track);
@@ -3398,12 +3532,6 @@
 
     const btns = document.createElement('div');
     btns.className = 'sp-track-btns';
-    if (track.source === 'local') {
-      const locBadge = document.createElement('span');
-      locBadge.className = 'sp-badge-local';
-      locBadge.textContent = 'Local';
-      btns.appendChild(locBadge);
-    }
     if (track.spotifyUrl) {
       const spLink = document.createElement('a');
       spLink.className = 'sp-badge-sp';
@@ -3414,12 +3542,6 @@
       spLink.title = 'Open in Spotify';
       spLink.addEventListener('click', (ev) => ev.stopPropagation());
       btns.appendChild(spLink);
-    }
-    if (isSavedOff) {
-      const badge = document.createElement('span');
-      badge.className = 'sp-badge-offline';
-      badge.textContent = 'Offline';
-      btns.appendChild(badge);
     }
     if (isPlaylistMode && playlistRemoveMode && currentDetailState && isEditablePlaylistId(currentDetailState.id)) {
       const rmBtn = document.createElement('button');
@@ -4007,8 +4129,8 @@
     } else if (!hasOstSection) {
       host.appendChild(createEmptyStateCard(
         `No songs found for "${lastSearchQuery}"`,
-        (payload && payload.notice) || 'Try another spelling, artist name, or regional language — or submit an official YouTube link.',
-        '+ Add Official YouTube Link',
+        (payload && payload.notice) || 'Try another spelling, artist name, or regional language — or add a missing song.',
+        '+ Add Missing Song',
         () => openAddSongModal()
       ));
     }
@@ -4542,11 +4664,11 @@
       publicConfig = {
         totalDownloads: Math.max(0, Math.floor(Number(data.totalDownloads) || 0)),
         totalUsers: Math.max(0, Math.floor(Number(data.totalUsers) || 0)),
-        appVersion: Sec.cleanUserInputText(data.appVersion || 'v6.0.0', 20),
+        appVersion: Sec.cleanUserInputText(data.appVersion || '', 20),
         apkVersionCode: Math.max(600, Math.floor(Number(data.apkVersionCode) || 600)),
         apkUpdatePromptEnabled: data.apkUpdatePromptEnabled !== false,
         apkForceUpdate: Boolean(data.apkForceUpdate),
-        apkSize: Sec.cleanUserInputText(data.apkSize || '12 MB', 20),
+        apkSize: Sec.cleanUserInputText(data.apkSize || '', 20),
         apkDownloadUrl: Sec.safeUrl(data.apkDownloadUrl || ''),
         apkReleaseDate: Sec.cleanUserInputText(data.apkReleaseDate || '', 32),
         apkMinAndroid: Sec.cleanUserInputText(data.apkMinAndroid || 'Android 7.0 (API 24)+', 40),
@@ -4574,10 +4696,13 @@
       if ($('apkStatsRow')) $('apkStatsRow').classList.remove('hidden');
       $('liveDownloadsCount').textContent = publicConfig.totalDownloads.toLocaleString('en-IN');
       $('liveUsersCount').textContent = publicConfig.totalUsers.toLocaleString('en-IN');
-      $('apkVersionBadge').textContent = publicConfig.appVersion;
-      $('apkSizeValue').textContent = publicConfig.apkSize;
+      if (!githubReleasesState.latest) {
+        if ($('apkVersionBadge')) $('apkVersionBadge').textContent = publicConfig.appVersion || 'Checking...';
+        if ($('apkSizeValue')) $('apkSizeValue').textContent = publicConfig.apkSize || 'Checking...';
+      }
       $('appNoticePill').textContent = publicConfig.noticeText;
       applyAdminLayoutAndBanners();
+      fetchVerifiedGithubReleases(false);
       checkAndPromptApkUpdateIfNeeded();
       refreshDailyNotificationSchedule(false);
     } catch { /* offline */ }
@@ -4730,22 +4855,52 @@
 
   async function handleApkDownload() {
     const statusEl = $('downloadStatusMsg');
+    const relProgWrap = $('relDownloadProgress');
+    const relProgFill = $('relDownloadProgressFill');
+    const relProgMsg = $('relDownloadStatusMsg');
+    const setDlProgress = (pct, msg) => {
+      if (statusEl) statusEl.textContent = msg;
+      if (relProgWrap) relProgWrap.classList.remove('hidden');
+      if (relProgFill) relProgFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      if (relProgMsg) relProgMsg.textContent = msg;
+    };
+
     await Sec.locks.run('apk-download', async () => {
-      statusEl.textContent = 'Preparing verified Sandify APK download...';
+      if (!navigator.onLine) {
+        const offMsg = 'You are offline. Connect to the internet and retry downloading Sandify APK.';
+        setDlProgress(0, offMsg);
+        showToast(offMsg);
+        return;
+      }
+      setDlProgress(25, 'Checking latest verified GitHub release...');
       try {
-        const res = await fetch(`${API_BASE}/api/download-apk`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ client: 'web' })
-        });
-        const data = await res.json();
-        const dlUrl = Sec.safeUrl(data.downloadUrl || publicConfig.apkDownloadUrl);
-        if (!res.ok || !dlUrl) throw new Error(data.error || 'APK URL not published yet.');
-        if (Number.isFinite(Number(data.totalDownloads))) $('liveDownloadsCount').textContent = Math.floor(Number(data.totalDownloads)).toLocaleString('en-IN');
-        statusEl.textContent = 'Download started! Install Sandify.apk on your Android phone.';
+        const gh = await fetchVerifiedGithubReleases(false);
+        let dlUrl = (gh && gh.latest && gh.latest.downloadUrl) ? gh.latest.downloadUrl : '';
+        const verLabel = (gh && gh.latest && gh.latest.tag) ? `${gh.latest.tag}${gh.latest.sizeLabel ? ' (' + gh.latest.sizeLabel + ')' : ''}` : 'latest release';
+        setDlProgress(65, `Verified ${verLabel}. Preparing download...`);
+
+        try {
+          const res = await fetch(`${API_BASE}/api/download-apk`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ client: 'web' })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (Number.isFinite(Number(data.totalDownloads)) && $('liveDownloadsCount')) {
+              $('liveDownloadsCount').textContent = Math.floor(Number(data.totalDownloads)).toLocaleString('en-IN');
+            }
+            if (!dlUrl) dlUrl = Sec.safeUrl(data.downloadUrl || publicConfig.apkDownloadUrl);
+          }
+        } catch { /* keep verified GitHub URL */ }
+
+        if (!dlUrl) dlUrl = Sec.safeUrl(publicConfig.apkDownloadUrl || '');
+        if (!dlUrl) throw new Error('No verified APK release is available to download right now. Please try again shortly.');
+
+        setDlProgress(100, `Download started (${verLabel})! Open the downloaded APK on Android to install.`);
         window.location.assign(dlUrl);
       } catch (err) {
-        const msg = Sec.cleanUserInputText(err.message || 'APK build pending on GitHub Actions.', 120);
-        statusEl.textContent = msg;
+        const msg = Sec.cleanUserInputText(err && err.message ? err.message : 'Download failed. Please check your connection and retry.', 140);
+        setDlProgress(0, msg);
         showToast(msg);
       }
     });
@@ -4801,7 +4956,7 @@
       commSec.classList.toggle('hidden', !showComm);
     }
     if ($('searchSourceChips')) {
-      $('searchSourceChips').classList.toggle('hidden', !publicConfig.showSearchChips);
+      $('searchSourceChips').classList.add('hidden');
     }
     if ($('searchAddSongCta')) {
       $('searchAddSongCta').classList.toggle('hidden', !publicConfig.showAddSongInSearch);
@@ -4893,7 +5048,7 @@
       } catch { /* ignore */ }
     };
     dock.classList.remove('hidden');
-    $('playerArtist').textContent = `${track.artist} • Official YouTube`;
+    $('playerArtist').textContent = track.artist;
   }
 
   function closeYouTubeAudioDock() {
@@ -4927,7 +5082,7 @@
     const ownershipConfirmed = Boolean($('addSongOwnershipCheck') && $('addSongOwnershipCheck').checked);
     if (!rawUrl.startsWith('https://')) {
       statusEl.className = 'status-msg error';
-      statusEl.textContent = 'Please paste a valid https:// official YouTube or licensed audio URL.';
+      statusEl.textContent = 'Please paste a valid https:// music link.';
       return;
     }
 
@@ -5425,10 +5580,11 @@
     const rows = [
       ['Track Title', track.title],
       ['Performed by', track.artist],
-      ['Release Year', track.year ? String(track.year) : 'Latest Release'],
-      ['Source', track.sourcePlatform || (track.source === 'spotify' ? 'Spotify Match' : 'Sandify Live HD Stream')],
-      ['Audio Quality', track.youtubeId && !track.audioUrl ? 'YouTube Adaptive Audio' : '320kbps / 160kbps AAC + 300% WebAudio Booster']
+      ['Release Year', track.year ? String(track.year) : 'Not listed']
     ];
+    if (track.quality || track.bitrate) {
+      rows.push(['Audio Quality', String(track.quality || track.bitrate)]);
+    }
     rows.forEach(([k, v]) => {
       const box = document.createElement('div');
       box.className = 'stat-box';
@@ -5511,6 +5667,13 @@
       openSongCreditsModal(track);
     } else if (action === 'sandify_code') {
       openSandifyCodeModal(track);
+    } else if (action === 'report_song') {
+      const reportTitle = `${track.title || ''} - ${track.artist || ''}`.trim();
+      const reportUrl = track.youtubeId
+        ? `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeId)}`
+        : (track.spotifyUrl || `${window.location.origin}/?play=${encodeURIComponent(track.title || '')}`);
+      const dest = `/dmca.html?title=${encodeURIComponent(reportTitle)}&url=${encodeURIComponent(reportUrl)}`;
+      window.open(dest, '_blank', 'noopener,noreferrer');
     }
   }
 
@@ -5787,7 +5950,7 @@
     };
     document.addEventListener('pointerdown', armOnceOnGesture, { passive: true, once: true, capture: true });
 
-    // Official YouTube IFrame postMessage state listener for automatic next song when YT video ends (state === 0)
+    // YouTube IFrame postMessage state listener for automatic next song when YT video ends (state === 0)
     window.addEventListener('message', (ev) => {
       if (!activeYtEmbedPlaying) return;
       if (ev.origin !== 'https://www.youtube.com' && ev.origin !== 'https://www.youtube-nocookie.com') return;
@@ -6851,7 +7014,7 @@
       if (audio && audio.src && !userPausedAudio && audio.paused && !audio.ended) {
         audio.play().catch(() => {});
       }
-      // Per YouTube Terms, explicitly pause official YouTube embed when backgrounded / screen locked
+      // Per YouTube Terms, explicitly pause embedded YouTube player when backgrounded / screen locked
       if (activeYtEmbedPlaying && !userPausedAudio) {
         userPausedAudio = true;
         sendYtIframeCommand('pauseVideo');
@@ -6878,13 +7041,15 @@
 
     const savedBoost = readLocalJson(LS_BOOST_PREF, { pct: 100, bass: false });
     bassBoostEnabled = Boolean(savedBoost && savedBoost.bass);
-    setBoostVolume(savedBoost ? savedBoost.pct : 100, false);
+    const safeStartPct = Math.max(0, Math.min(100, Number(savedBoost && savedBoost.pct) || 100));
+    setBoostVolume(safeStartPct, false);
+    if ($('btnResetSafeVol')) $('btnResetSafeVol').addEventListener('click', () => { setBoostVolume(100, true); showToast('Volume reset to safe 100% default.'); });
 
     $('volumeBar').addEventListener('input', (e) => setBoostVolume(e.target.value));
     $('sheetVolBar').addEventListener('input', (e) => setBoostVolume(e.target.value));
     $('modalVolBar').addEventListener('input', (e) => setBoostVolume(e.target.value));
     document.querySelectorAll('[data-volpreset]').forEach((btn) => {
-      btn.addEventListener('click', () => { setBoostVolume(btn.dataset.volpreset); showToast(`Bluetooth Volume: ${btn.dataset.volpreset}%`); });
+      btn.addEventListener('click', () => { setBoostVolume(btn.dataset.volpreset); showToast(`Volume: ${btn.dataset.volpreset}%`); });
     });
     $('btnSheetBassToggle').addEventListener('click', toggleBassBoost);
     $('btnModalBassToggle').addEventListener('click', toggleBassBoost);
@@ -7430,7 +7595,7 @@
     if ($('btnHeroLocalMusic')) $('btnHeroLocalMusic').addEventListener('click', () => switchView('offline'));
     if ($('btnOpenApkInfoStrip')) $('btnOpenApkInfoStrip').addEventListener('click', openApkReleaseModal);
     if ($('btnCloseApkRelease')) $('btnCloseApkRelease').addEventListener('click', () => $('apkReleaseModal').classList.add('hidden'));
-    if ($('btnApkRelDownload')) $('btnApkRelDownload').addEventListener('click', () => { $('apkReleaseModal').classList.add('hidden'); handleApkDownload(); });
+    if ($('btnApkRelDownload')) $('btnApkRelDownload').addEventListener('click', () => { handleApkDownload(); });
     if ($('btnApkUpdNow')) $('btnApkUpdNow').addEventListener('click', triggerInAppApkUpdate);
     if ($('btnApkUpdLater')) $('btnApkUpdLater').addEventListener('click', () => {
       writeLocalJson(LS_APK_UPD_DISMISSED, Date.now() + 12 * 60 * 60 * 1000);

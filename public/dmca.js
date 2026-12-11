@@ -8,6 +8,17 @@
 
   if (!form) return;
 
+  // Phase 2: Prefill song details when opened from Sandify Track Menu -> Report Song
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    const qTitle = (qp.get('title') || '').trim().slice(0, 140);
+    const qUrl = (qp.get('url') || '').trim().slice(0, 500);
+    const titleEl = document.getElementById('dmcaSongTitle');
+    const urlEl = document.getElementById('dmcaTargetUrl');
+    if (qTitle && titleEl && !titleEl.value) titleEl.value = qTitle;
+    if (qUrl && /^https:\/\//i.test(qUrl) && urlEl && !urlEl.value) urlEl.value = qUrl;
+  } catch { /* ignore */ }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const payload = {

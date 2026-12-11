@@ -2,7 +2,7 @@
  * Sandify v5.1 Unified Single PlayerController (player-controller.js)
  *  - Strictly ONE <audio id="audioEngine"> instance & ONE Web Audio DSP graph
  *  - 5-Band Graphic Equalizer (60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz) + 7 Presets
- *  - 300%+ Bluetooth Volume Booster + Anti-Distortion DynamicsCompressor
+ *  - Safe Audio Output Limiter (100% default, capped 150% max) + Smooth Volume Ramp
  *  - 3-State Repeat Mode: off -> all -> one
  *  - Smooth Crossfade Envelope (direct/local/offline audio only)
  *  - Queue Management helpers (move up/down, remove, clear upcoming)
@@ -85,7 +85,7 @@
     }
 
     // Single Web Audio DSP Graph (lazy initialized on user gesture)
-    // v6.9.3 Pro Loudness Booster: Perceptual Loudness Contour + Soft-Clip Saturator + Brickwall Ceiling
+    // Phase 2 Audio Safety: Safe default 100%, gentle 150% cap, smooth ramp & -1.0 dB Brickwall Limiter
     let ctx = null;
     let sourceNode = null;
     let eqNodes = [];
@@ -110,12 +110,14 @@
       return curve;
     }
 
+    const SAFE_MAX_VOLUME_PCT = 150;
+
     function computeBoostGain(pct) {
       if (pct <= 0) return 0;
       if (pct <= 100) return pct / 100;
-      // Nonlinear pro-loudness drive curve so 175% / 250% / 300% / 350% sound unmistakably louder!
-      const over = (pct - 100) / 100; // 0..2.5
-      return 1.0 + Math.pow(over, 1.15) * 2.25;
+      // Modest, ear-safe headroom up to 150% (+3.5 dB max) protected by brickwall limiter
+      const over = Math.min(0.5, (pct - 100) / 100);
+      return 1.0 + over * 0.7;
     }
 
     function applyBoostContour(pct) {
@@ -123,17 +125,20 @@
       const now = ctx.currentTime;
       const gainVal = state.muted ? 0 : computeBoostGain(pct);
       if (masterGainNode) {
-        masterGainNode.gain.setTargetAtTime(gainVal, now, 0.02);
+        // Anti-startle protection: ramp up gently (80ms), lower quickly (30ms)
+        const currentGain = Number(masterGainNode.gain.value) || 0;
+        const rampConst = gainVal > currentGain ? 0.08 : 0.03;
+        masterGainNode.gain.setTargetAtTime(gainVal, now, rampConst);
       }
-      const boostRatio = pct > 100 ? Math.min(1, (pct - 100) / 200) : 0;
+      const boostRatio = pct > 100 ? Math.min(1, (pct - 100) / 50) : 0;
       if (loudnessLowNode) {
-        loudnessLowNode.gain.setTargetAtTime(boostRatio * 4.5, now, 0.03);
+        loudnessLowNode.gain.setTargetAtTime(boostRatio * 2.0, now, 0.05);
       }
       if (loudnessPresenceNode) {
-        loudnessPresenceNode.gain.setTargetAtTime(boostRatio * 3.8, now, 0.03);
+        loudnessPresenceNode.gain.setTargetAtTime(boostRatio * 1.5, now, 0.05);
       }
       if (softClipNode) {
-        const satDrive = pct > 100 ? (1.0 + boostRatio * 2.4) : 1.0;
+        const satDrive = pct > 100 ? (1.0 + boostRatio * 0.45) : 1.0;
         softClipNode.curve = buildSoftClipCurve(satDrive);
       }
       if (audioEl) audioEl.volume = 1.0;
@@ -162,7 +167,7 @@
         bassNode = ctx.createBiquadFilter();
         bassNode.type = 'lowshelf';
         bassNode.frequency.value = 85;
-        bassNode.gain.value = state.bassBoost ? 8 : 0;
+        bassNode.gain.value = state.bassBoost ? 5 : 0;
 
         // Perceptual Loudness Contour (active ONLY above 100% for real Bluetooth speaker loudness!)
         loudnessLowNode = ctx.createBiquadFilter();
@@ -187,13 +192,13 @@
         softClipNode.oversample = '2x';
         softClipNode.curve = buildSoftClipCurve(1.0);
 
-        // True Brickwall Safety Ceiling (-0.6 dB) — NEVER crushes boosted volume back down to -6 dB!
+        // True Brickwall Output Safety Limiter (-1.0 dB ceiling prevents digital clipping & spikes)
         limiterNode = ctx.createDynamicsCompressor();
-        limiterNode.threshold.value = -0.6;
-        limiterNode.knee.value = 2;
+        limiterNode.threshold.value = -1.0;
+        limiterNode.knee.value = 3;
         limiterNode.ratio.value = 20;
-        limiterNode.attack.value = 0.001;
-        limiterNode.release.value = 0.06;
+        limiterNode.attack.value = 0.002;
+        limiterNode.release.value = 0.08;
 
         // Wire single linear DSP chain
         let prev = sourceNode;
@@ -228,7 +233,7 @@
     }
 
     function setVolumePct(pct) {
-      const clamped = Math.max(0, Math.min(350, Math.round(Number(pct) || 0)));
+      const clamped = Math.max(0, Math.min(SAFE_MAX_VOLUME_PCT, Math.round(Number(pct) || 0)));
       state.boostPct = clamped;
       state.muted = clamped === 0;
       if (clamped > 0) state.preMutePct = clamped;
@@ -256,7 +261,7 @@
       state.bassBoost = Boolean(enabled);
       ensureGraph();
       if (bassNode && ctx) {
-        bassNode.gain.setTargetAtTime(state.bassBoost ? 8 : 0, ctx.currentTime, 0.03);
+        bassNode.gain.setTargetAtTime(state.bassBoost ? 5 : 0, ctx.currentTime, 0.04);
       }
       return state.bassBoost;
     }

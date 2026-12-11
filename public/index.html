@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sandify — Music Web Player, Indian Regional Music &amp; Android App</title>
-  <meta name="description" content="Stream music on Sandify Web &amp; Android App with official YouTube integration, Spotify playlist import, local audio playback, and permitted offline downloads." />
+  <meta name="description" content="Stream music on Sandify Web &amp; Android App with YouTube integration, Spotify playlist import, device audio playback, and offline downloads." />
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href="https://sandify.in/" />
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://www.youtube.com; style-src 'self' https://accounts.google.com; font-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://creatornode.audius.co https://*.audius.co https://usercontent.jamendo.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com https://discoveryprovider.audius.co https://*.audius.co https://prod-1.storage.jamendo.com blob:; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://www.youtube.com; style-src 'self' https://accounts.google.com; font-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' https://c.saavncdn.com https://static.saavncdn.com https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://lh3.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://creatornode.audius.co https://*.audius.co https://usercontent.jamendo.com data: blob:; connect-src 'self' https://sandify-api.sandip2312.workers.dev https://accounts.google.com https://api.github.com; media-src 'self' https://sandify-api.sandip2312.workers.dev https://aac.saavncdn.com https://h.saavncdn.com https://sklktecdnems01.cdnsrv.jio.com https://discoveryprovider.audius.co https://*.audius.co https://prod-1.storage.jamendo.com blob:; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Sandify — Your Music, Your Wave (Official Android APK &amp; Web App)" />
-  <meta property="og:description" content="Free music platform with official YouTube integration, Spotify playlist import, local device audio, and permitted offline downloads." />
+  <meta property="og:description" content="Free music platform with YouTube integration, Spotify playlist import, device audio playback, and offline downloads." />
   <meta property="og:url" content="https://sandify.in/" />
   <meta property="og:image" content="https://sandify.in/assets/sandify-og-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -39,7 +39,7 @@
     "url": "https://sandify.in/",
     "downloadUrl": "https://sandify-api.sandip2312.workers.dev/api/download-apk",
     "image": "https://sandify.in/icons/icon-512.png",
-    "description": "Free music streaming web platform and Android app with official YouTube integration, Spotify playlist import, local audio playback, and permitted offline downloads.",
+    "description": "Free music streaming web platform and Android app with YouTube integration, Spotify playlist import, device audio playback, and offline downloads.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
   }
   </script>
@@ -63,7 +63,7 @@
       </div>
       <div class="sp-splash-loader" id="webSplashLoader"><div class="sp-splash-loader-fill"></div></div>
       <div class="sp-splash-offline hidden" id="webSplashOfflineBox">
-        <p class="sp-splash-off-txt">You are currently offline. Connect to the internet or listen to your saved Offline &amp; Local Music.</p>
+        <p class="sp-splash-off-txt">You are currently offline. Connect to the internet or open your Downloads.</p>
         <div class="sp-splash-off-btns">
           <button type="button" class="btn btn-primary" id="btnSplashRetry">Retry</button>
           <button type="button" class="btn btn-secondary" id="btnSplashOpenOffline">Open Offline Music</button>
@@ -142,7 +142,7 @@
                 <button type="button" class="btn btn-primary" id="btnHeroPlayTrending">&#9654; Play Trending</button>
                 <button type="button" class="btn btn-ai-dj" id="btnHeroAiMood">&#10024; Talk to Sandify AI</button>
                 <button type="button" class="btn btn-secondary" id="btnHeroOpenSearch">Explore Search</button>
-                <button type="button" class="btn btn-secondary" id="btnHeroLocalMusic">Local &amp; Offline</button>
+                <button type="button" class="btn btn-secondary" id="btnHeroLocalMusic">Downloads</button>
               </div>
             </div>
           </div>
@@ -224,7 +224,7 @@
               <div class="sp-apk-stats hidden" id="apkStatsRow">
                 <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
                 <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
-                <span>Size: <strong id="apkSizeValue">12 MB</strong> (<span id="apkVersionBadge">v6.0.0</span>)</span>
+                <span>Latest: <strong id="apkVersionBadge">Checking...</strong> (<span id="apkSizeValue">Calculating...</span>)</span>
               </div>
               <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
@@ -375,7 +375,7 @@
                 <li><button type="button" data-footeraction="apkinfo">APK Release Info &amp; Checksum</button></li>
                 <li><button type="button" data-footeraction="import">Import Your Music</button></li>
                 <li><button type="button" data-footeraction="offline">Offline Downloads</button></li>
-                <li><button type="button" data-footeraction="boost">300% Bluetooth Boost</button></li>
+                <li><button type="button" data-footeraction="boost">Equalizer &amp; Audio Safety</button></li>
                 <li><button type="button" data-footeraction="addsong">Add Missing Song</button></li>
                 <li><button type="button" data-footeraction="notifs">Daily Music Notifications</button></li>
               </ul>
@@ -431,11 +431,7 @@
             <button type="submit" class="btn btn-primary" id="btnSearchGo">Search</button>
           </form>
           <div class="sp-suggest-box sp-suggest-mob hidden" id="mobileSearchSuggest" role="listbox" aria-label="Search suggestions"></div>
-          <div class="sp-search-chips hidden" id="searchSourceChips" role="tablist" aria-label="Search Source">
-            <button type="button" class="sp-chip active" data-searchsrc="all">All Songs (HD + YouTube)</button>
-            <button type="button" class="sp-chip" data-searchsrc="licensed">Licensed Direct (Offline)</button>
-            <button type="button" class="sp-chip" data-searchsrc="youtube">Official YouTube</button>
-          </div>
+          <div class="sp-search-chips hidden" id="searchSourceChips" aria-hidden="true"></div>
           <div class="status-msg hidden" id="searchStatusMsg"></div>
         </div>
         <div class="sp-addsong-cta hidden" id="searchAddSongCta">
@@ -505,9 +501,9 @@
         <div class="sp-detail-hero">
           <div class="sp-detail-cover thumb-offline">&#8595;</div>
           <div class="sp-detail-meta">
-            <div class="sp-detail-type">PERMITTED OFFLINE AUDIO &amp; YOUR LOCAL FILES</div>
-            <h1 class="sp-detail-title">Offline &amp; Local Music</h1>
-            <p class="sp-detail-desc" id="offlineSummaryDesc">Play permitted offline tracks or select audio files stored on your device with full background playback.</p>
+            <div class="sp-detail-type">DOWNLOADS</div>
+            <h1 class="sp-detail-title">Downloads</h1>
+            <p class="sp-detail-desc" id="offlineSummaryDesc">Play your downloaded tracks or open audio files stored on your device.</p>
           </div>
         </div>
         <div class="sp-detail-actions">
@@ -598,7 +594,7 @@
       </div>
       <button type="button" class="sp-act-btn" id="btnPlayerLike" title="Favourite">&#9825;</button>
       <button type="button" class="sp-act-btn hidden" id="btnPlayerOffline" title="Save Offline">&#8595;</button>
-      <button type="button" class="sp-bt-btn hidden" id="btnPlayerBoostMob" title="Bluetooth 300% Volume Booster">300%</button>
+      <button type="button" class="sp-bt-btn hidden" id="btnPlayerBoostMob" title="Equalizer &amp; Audio Safety">EQ</button>
     </div>
 
     <div class="sp-player-center">
@@ -619,8 +615,8 @@
     <div class="sp-player-right">
       <button type="button" class="sp-act-btn" id="btnOpenQueue" title="Taste Queue">Up Next</button>
       <div class="sp-boost-box">
-        <button type="button" class="sp-bt-btn" id="btnOpenBoostModal" title="5-Band Equalizer, Crossfade &amp; 300% Boost">EQ / Boost</button>
-        <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="300" value="100" aria-label="Volume up to 300%" />
+        <button type="button" class="sp-bt-btn" id="btnOpenBoostModal" title="5-Band Equalizer, Crossfade &amp; Audio Safety">EQ / Audio</button>
+        <input type="range" id="volumeBar" class="sp-vol-range" min="0" max="150" value="100" aria-label="Volume (100% default, max 150%)" />
         <span class="sp-vol-pct" id="volPctLabel">100%</span>
       </div>
       <button type="button" class="sp-act-btn" id="btnExpandSheet" title="Full Screen">&#9974;</button>
@@ -699,11 +695,11 @@
         </button>
       </div>
 
-      <!-- Bottom Utility Bar: Bluetooth/Speaker 300% Boost (Left) | Share & Queue (Right) -->
+      <!-- Bottom Utility Bar: Equalizer & Audio Safety (Left) | Share & Queue (Right) -->
       <div class="sp-np-bottom-row">
-        <button type="button" class="sp-np-device-pill" id="btnSheetDeviceBoost" title="Bluetooth 300% Volume Booster">
+        <button type="button" class="sp-np-device-pill" id="btnSheetDeviceBoost" title="Equalizer &amp; Audio Safety">
           <svg viewBox="0 0 24 24"><path d="M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-          <span id="sheetBoostLabel">BT 100%</span>
+          <span id="sheetBoostLabel">Audio 100%</span>
         </button>
         <div class="sp-np-bottom-right">
           <button type="button" class="sp-np-iconbtn" id="btnSheetShare" aria-label="Share song" title="Share">
@@ -750,19 +746,19 @@
       <!-- Hidden compatibility slider for Bluetooth Booster sync -->
       <div class="sp-sheet-boost-card">
         <div class="sp-sheet-boost-head">
-          <span>Bluetooth &amp; Speaker Volume Booster</span>
+          <span>Volume Control (100% Safe Default)</span>
           <span class="sp-vol-pct" id="sheetVolPct">100%</span>
         </div>
         <div class="sp-seek-row">
           <span>0%</span>
-          <input type="range" id="sheetVolBar" class="sp-range" min="0" max="300" value="100" aria-label="Mobile Volume Booster up to 300%" />
-          <span>300%</span>
+          <input type="range" id="sheetVolBar" class="sp-range" min="0" max="150" value="100" aria-label="Mobile Volume Control up to 150%" />
+          <span>150%</span>
         </div>
         <div class="sp-boost-presets">
-          <button type="button" class="sp-preset-btn" data-volpreset="100">100%</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="150">150%</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="200">200%</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="300">300% BT Max</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="80">80%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="100">100% Safe</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="125">125%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="150">150% Max</button>
         </div>
       </div>
     </div>
@@ -852,6 +848,11 @@
         <button type="button" class="sp-menu-item" data-trackact="sandify_code">
           <svg viewBox="0 0 24 24"><path d="M3 9h2v6H3zm4-4h2v14H7zm4 2h2v10h-2zm4-4h2v18h-2zm4 6h2v6h-2z"/></svg>
           <span>Show Sandify Code</span>
+        </button>
+
+        <button type="button" class="sp-menu-item" data-trackact="report_song">
+          <svg viewBox="0 0 24 24"><path d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
+          <span>Report song / Copyright issue</span>
         </button>
       </div>
     </div>
@@ -1099,7 +1100,7 @@
   </div>
 
 
-  <!-- MODAL: SUBMIT OFFICIAL YOUTUBE LINK OR VERIFIED ARTIST UPLOAD (Moderated!) -->
+  <!-- MODAL: SUBMIT MUSIC LINK OR VERIFIED ARTIST UPLOAD (Moderated) -->
   <div class="modal-backdrop hidden" id="addSongModal" role="dialog" aria-modal="true" aria-label="Submit Music">
     <div class="modal-card">
       <div class="modal-head">
@@ -1107,10 +1108,10 @@
         <button type="button" class="sp-act-btn" id="btnCloseAddSong">Close</button>
       </div>
       <p class="modal-sub">
-        Paste an <strong>official YouTube link</strong> or a <strong>direct HTTPS audio file (.mp3/.m4a) you legally own</strong>. All submissions go to our Admin Moderation Queue before appearing publicly.
+        Paste a <strong>YouTube link</strong> or a <strong>direct HTTPS audio file (.mp3/.m4a) you legally own</strong>. All submissions go to our Admin Moderation Queue before appearing publicly.
       </p>
       <form id="addSongForm" class="stack" autocomplete="off">
-        <input type="url" id="addSongUrlInput" class="sp-input" maxlength="500" placeholder="Paste official YouTube URL or licensed audio URL (https://...)" required />
+        <input type="url" id="addSongUrlInput" class="sp-input" maxlength="500" placeholder="Paste YouTube URL or direct audio URL (https://...)" required />
         <input type="text" id="addSongTitleInput" class="sp-input" maxlength="120" placeholder="Song Title (auto-detected for YouTube)" />
         <input type="text" id="addSongArtistInput" class="sp-input" maxlength="100" placeholder="Artist Name (optional)" />
         <label class="checkbox-row">
@@ -1123,18 +1124,17 @@
     </div>
   </div>
 
-  <!-- OFFICIAL VISIBLE YOUTUBE PLAYER (Compliant with YouTube Terms: Visible Viewport, Branding & Attribution Preserved) -->
-  <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="Official YouTube Player">
+  <!-- VISIBLE YOUTUBE EMBEDDED PLAYER (Compliant with YouTube Terms: Native Branding & Controls Preserved) -->
+  <div class="sp-yt-dock hidden" id="ytPlayerDock" role="region" aria-label="Video Player">
     <div class="sp-yt-dock-head">
-      <span class="sp-badge-yt">YouTube</span>
-      <span class="sp-yt-dock-title" id="ytDockTitle">Official YouTube Player</span>
+      <span class="sp-yt-dock-title" id="ytDockTitle">Now Playing</span>
       <div class="sp-yt-dock-actions">
         <a class="sp-act-btn" id="ytWatchLink" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">Watch on YouTube &#8599;</a>
         <button type="button" class="sp-act-btn" id="btnCloseYtDock">Close</button>
       </div>
     </div>
-    <iframe id="ytEmbedFrame" title="Official YouTube Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-    <div class="sp-yt-policy-note">Official YouTube Player &bull; Pauses on screen lock per YouTube Terms (Licensed &amp; Local songs play in background)</div>
+    <iframe id="ytEmbedFrame" title="Embedded YouTube Video Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div class="sp-yt-policy-note">Embedded playback pauses on screen lock per YouTube Terms.</div>
   </div>
 
   <!-- MODAL: EXIT APP CONFIRMATION (Yes / No Guard for Android APK & Mobile Back Button) -->
@@ -1204,26 +1204,26 @@
     </div>
   </div>
 
-  <!-- MODAL: OFFICIAL ANDROID APK RELEASE INFORMATION (Honest Version, Permissions & Checksum) -->
+  <!-- MODAL: OFFICIAL ANDROID APK RELEASE INFORMATION (Live GitHub Releases Sync + Verified Checksum) -->
   <div class="modal-backdrop hidden" id="apkReleaseModal" role="dialog" aria-modal="true" aria-labelledby="apkRelModalTitle">
     <div class="modal-card modal-card-wide">
       <div class="modal-head">
         <h2 id="apkRelModalTitle">Android APK Release Information</h2>
         <button type="button" class="sp-act-btn" id="btnCloseApkRelease">Close</button>
       </div>
-      <p class="modal-sub">Transparent build specifications for the Sandify Android application. We only display checksums and signing status that have been published by the administrator.</p>
+      <p class="modal-sub" id="relSourceNotice">Fetching live verified release details from GitHub Releases...</p>
       <div class="sp-release-grid">
         <div class="stat-box">
           <div class="stat-label">Current Version</div>
-          <div class="sp-track-title" id="relVersionVal">v6.0.0</div>
+          <div class="sp-track-title" id="relVersionVal">Loading...</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Release Date</div>
-          <div class="sp-track-title" id="relDateVal">Not published</div>
+          <div class="sp-track-title" id="relDateVal">Loading...</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">APK File Size</div>
-          <div class="sp-track-title" id="relSizeVal">12 MB</div>
+          <div class="stat-label">Actual APK File Size</div>
+          <div class="sp-track-title" id="relSizeVal">Loading...</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Minimum Android Version</div>
@@ -1231,19 +1231,31 @@
         </div>
       </div>
       <div class="sp-audio-block mt-10">
+        <div class="stat-label">What's New &amp; Bug Fixes</div>
+        <div class="sp-release-text" id="relChangelogVal">Loading latest release notes...</div>
+      </div>
+      <div class="sp-audio-block">
+        <div class="sp-sheet-boost-head">
+          <span class="stat-label">SHA-256 Checksum</span>
+          <span class="sp-shelf-tag" id="relShaStatusBadge">Checking...</span>
+        </div>
+        <div class="sp-checksum-box" id="relSha256Val">Checking verified release checksum...</div>
+      </div>
+      <div class="sp-audio-block">
         <div class="stat-label">Required Permissions (Minimal Only)</div>
-        <div class="sp-release-text" id="relPermsVal">INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS, REQUEST_INSTALL_PACKAGES (for 1-tap Sandify APK updates only). Zero access to Camera, Microphone, Contacts, Location, or Contacts Storage.</div>
+        <div class="sp-release-text" id="relPermsVal">INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS, RECORD_AUDIO (optional, only when you tap Sandify AI Voice). Zero access to Camera, Contacts, Location, SMS, or Advertising ID.</div>
       </div>
       <div class="sp-audio-block">
-        <div class="stat-label">Changelog</div>
-        <div class="sp-release-text" id="relChangelogVal">Loading release notes...</div>
+        <div class="stat-label">Previous Releases &amp; Update History</div>
+        <div class="sp-release-history" id="relHistoryList">Loading version history...</div>
       </div>
-      <div class="sp-audio-block">
-        <div class="stat-label">SHA-256 Checksum</div>
-        <div class="sp-checksum-box" id="relSha256Val">Pending signed release checksum (not yet published in Admin Panel).</div>
+      <div class="sp-rel-dl-progress hidden" id="relDownloadProgress" role="status" aria-live="polite">
+        <div class="sp-rel-dl-bar"><div class="sp-rel-dl-fill" id="relDownloadProgressFill"></div></div>
+        <div class="status-msg" id="relDownloadStatusMsg"></div>
       </div>
       <div class="sp-apk-btns mt-10">
-        <button type="button" class="btn btn-primary" id="btnApkRelDownload">Download APK</button>
+        <button type="button" class="btn btn-primary" id="btnApkRelDownload">Download Latest APK</button>
+        <a class="btn btn-secondary" id="btnApkRelGithubLink" href="https://github.com/Sandip2312/sandify/releases" target="_blank" rel="noopener noreferrer">GitHub Releases &#8599;</a>
         <a class="btn btn-secondary" href="/privacy.html">Privacy &amp; Permissions</a>
       </div>
     </div>
@@ -1254,7 +1266,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2 id="apkUpdTitle">Sandify App Update Available</h2>
-        <span class="sp-shelf-tag" id="apkUpdVersionTag">v6.0.0</span>
+        <span class="sp-shelf-tag" id="apkUpdVersionTag">Latest</span>
       </div>
       <p class="modal-sub" id="apkUpdSubtitle">A new version of the Sandify Android app is ready with major improvements:</p>
       <div class="sp-audio-block">
@@ -1330,7 +1342,7 @@
   <div class="sp-toast hidden" id="toastBar" role="status" aria-live="polite"></div>
 
   
-  <!-- MODAL: AUDIO ENGINE — 5-BAND EQUALIZER, CROSSFADE & 300% BOOSTER -->
+  <!-- MODAL: AUDIO ENGINE — 5-BAND EQUALIZER, CROSSFADE & AUDIO SAFETY -->
   <div class="modal-backdrop hidden" id="boostModal" role="dialog" aria-modal="true" aria-label="Equalizer and Audio Settings">
     <div class="modal-card modal-card-wide">
       <div class="modal-head">
@@ -1395,32 +1407,35 @@
           <button type="button" class="sp-preset-btn" data-xfade="6">6s</button>
           <button type="button" class="sp-preset-btn" data-xfade="8">8s</button>
         </div>
-        <div class="status-msg">Smooth fade-out/fade-in on direct, offline &amp; local audio tracks (bypassed on YouTube embeds).</div>
+        <div class="status-msg">Smooth fade-out/fade-in between supported audio tracks.</div>
       </div>
 
-      <!-- Volume Booster & Bass Limiter -->
+      <!-- Audio Safety & Modest Volume Control -->
       <div class="sp-audio-block">
         <div class="sp-sheet-boost-head">
-          <span>Bluetooth Volume Booster (Anti-Distortion Limiter)</span>
-          <span class="sp-vol-pct boosted" id="modalVolPct">100%</span>
+          <span>Volume &amp; Audio Safety (Brickwall Output Limiter)</span>
+          <span class="sp-vol-pct" id="modalVolPct">100%</span>
         </div>
         <div class="sp-seek-row">
           <span>0%</span>
-          <input type="range" id="modalVolBar" class="sp-range" min="0" max="350" value="100" aria-label="Bluetooth Volume Booster up to 350%" />
-          <span>350%</span>
+          <input type="range" id="modalVolBar" class="sp-range" min="0" max="150" value="100" aria-label="Volume control (100% default, max 150%)" />
+          <span>150%</span>
         </div>
         <div class="sp-boost-presets">
-          <button type="button" class="sp-preset-btn" data-volpreset="100">Normal (100%)</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="175">Loud (175%)</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="250">Party (250%)</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="300">BT 300%</button>
-          <button type="button" class="sp-preset-btn" data-volpreset="350">Max 350%</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="80">Soft (80%)</button>
+          <button type="button" class="sp-preset-btn active" data-volpreset="100">Safe Default (100%)</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="125">Gentle +25% (125%)</button>
+          <button type="button" class="sp-preset-btn" data-volpreset="150">Max Safe (150%)</button>
+        </div>
+        <div class="sp-audio-warning hidden" id="audioSafetyWarning" role="alert">
+          <span><strong>High Volume Notice:</strong> Volume above 100% may cause ear fatigue or speaker distortion. Safe default is 100%.</span>
+          <button type="button" class="sp-act-btn" id="btnResetSafeVol">Reset 100%</button>
         </div>
         <div class="sp-boost-presets">
-          <button type="button" class="btn btn-secondary" id="btnModalBassToggle">Bluetooth Bass Boost: OFF</button>
+          <button type="button" class="btn btn-secondary" id="btnModalBassToggle">Bass Boost: OFF</button>
         </div>
       </div>
-      <div class="status-msg" id="boostStatusMsg">Single Web Audio DSP Engine Active: 5-Band EQ + Crossfade + Smart Limiter.</div>
+      <div class="status-msg" id="boostStatusMsg">5-Band Equalizer + Crossfade + Brickwall Safety Limiter (-1.0 dB) Active.</div>
     </div>
   </div>
 
