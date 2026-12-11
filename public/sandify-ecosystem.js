@@ -22,26 +22,28 @@
   const LS_SHARE_META = 'sandify_playlist_shares_v1';
 
   const TRENDING_QUERIES = {
-    top50: { label: 'Trending Top 50', q: 'top trending indian songs 2026' },
-    weekly: { label: 'Weekly Trending', q: 'weekly top bollywood punjabi hits' },
-    regional: { label: 'Regional Trending', q: 'trending gujarati bhojpuri rajasthani punjabi songs' },
-    hindi: { label: 'Hindi Trending', q: 'trending hindi songs 2026' },
-    punjabi: { label: 'Punjabi Trending', q: 'trending punjabi songs 2026' },
-    bhojpuri: { label: 'Bhojpuri Trending', q: 'trending bhojpuri songs 2026' },
-    gujarati: { label: 'Gujarati Trending', q: 'trending gujarati garba folk songs' },
-    english: { label: 'English Trending', q: 'trending english pop hits 2026' },
-    devotional: { label: 'Devotional Trending', q: 'popular hindi bhajan aarti hanuman chalisa' },
-    recent: { label: 'Recently Popular', q: 'latest new release songs 2026' }
+    top50:      { label: 'Trending Top 50',   q: 'arijit singh',      q2: 'diljit dosanjh',   useHomeSeed: true },
+    weekly:     { label: 'Weekly Trending',   q: 'pritam hits',       q2: 'shreya ghoshal',   useHomeSeed: true },
+    regional:   { label: 'Regional Trending', q: 'pawan singh',       q2: 'kinjal dave',      useHomeSeed: false },
+    hindi:      { label: 'Hindi Trending',    q: 'arijit singh',      q2: 'jubin nautiyal',   useHomeSeed: true },
+    punjabi:    { label: 'Punjabi Trending',  q: 'diljit dosanjh',    q2: 'karan aujla',      useHomeSeed: false },
+    bhojpuri:   { label: 'Bhojpuri Trending', q: 'pawan singh',       q2: 'khesari lal',      useHomeSeed: false },
+    gujarati:   { label: 'Gujarati Trending', q: 'kinjal dave',       q2: 'aditya gadhvi',    useHomeSeed: false },
+    english:    { label: 'English Trending',  q: 'the weeknd',        q2: 'ed sheeran',       useHomeSeed: false },
+    devotional: { label: 'Devotional Trending', q: 'hanuman chalisa', q2: 'jubin bhajan',     useHomeSeed: false },
+    recent:     { label: 'Recently Popular',  q: 'bollywood hits',    q2: 'vishal mishra',    useHomeSeed: true }
   };
 
   const SMART_DJ_MODES = {
-    relax:    { title: 'Relax Mode',      q: 'calm acoustic hindi lofi relaxing songs', eq: 'latenight' },
-    study:    { title: 'Study Mode',      q: 'soft instrumental piano lofi study beats', eq: 'flat' },
-    workout:  { title: 'Workout Mode',    q: 'high energy punjabi bollywood workout gym songs', eq: 'workout' },
-    romantic: { title: 'Romantic Mode',   q: 'best romantic hindi love songs arijit shreya', eq: 'bollywood' },
-    sad:      { title: 'Sad Music Mode',  q: 'emotional sad hindi soulful songs', eq: 'vocal' },
-    party:    { title: 'Party Mode',      q: 'bollywood punjabi party dance hits', eq: 'bass' }
+    relax:    { title: 'Relax Mode',      q: 'arijit singh acoustic', eq: 'latenight' },
+    study:    { title: 'Study Mode',      q: 'lofi hindi chill',      eq: 'flat' },
+    workout:  { title: 'Workout Mode',    q: 'sidhu moose wala',      eq: 'workout' },
+    romantic: { title: 'Romantic Mode',   q: 'arijit singh romantic', eq: 'bollywood' },
+    sad:      { title: 'Sad Music Mode',  q: 'arijit singh sad',      eq: 'vocal' },
+    party:    { title: 'Party Mode',      q: 'badshah honey singh',   eq: 'bass' }
   };
+
+  const JUNK_VIDEO_RE = /(#shorts|#youtubeshorts|top\s*\d+|jukebox|mashup|nonstop|playlist\s+in\s+20\d\d)/i;
 
   function readJson(key, fallback) {
     try {
@@ -54,29 +56,50 @@
   }
   function getBridge() { return global.SandifyEcosystemBridge || null; }
 
-  // Helper: Deduplicated catalog fetch via existing /api/search with resilientFetch + LRU cache
+  // Helper: Direct-Audio-First catalog fetch (plays in background & screen-lock, filters out YouTube #shorts/jukeboxes)
   const ecoCache = new Map();
   async function fetchCatalogTracks(query, limit = 25, page = 1) {
     const bridge = getBridge();
     if (!bridge || !navigator.onLine) return [];
-    const ck = `${query}|${limit}|${page}`;
+    const ck = `dir|${query}|${limit}|${page}`;
     const hit = ecoCache.get(ck);
     if (hit && (Date.now() - hit.ts) < 5 * 60 * 1000) return hit.tracks.slice();
     const fetcher = (Sec && typeof Sec.resilientFetch === 'function') ? Sec.resilientFetch : fetch;
-    try {
-      const res = await fetcher(`${bridge.apiBase}/api/search?q=${encodeURIComponent(query)}&limit=${limit}&page=${page}`, {
-        headers: { Accept: 'application/json' }
-      }, { retries: 1, timeoutMs: 10000 });
+
+    const pull = async (srcMode) => {
+      const res = await fetcher(
+        `${bridge.apiBase}/api/search?q=${encodeURIComponent(query)}&limit=${limit}&page=${page}&source=${encodeURIComponent(srcMode)}`,
+        { headers: { Accept: 'application/json' } },
+        { retries: 1, timeoutMs: 10000 }
+      );
       if (!res.ok) return [];
       const data = await res.json();
-      const raw = Array.isArray(data.tracks) ? data.tracks : [];
+      return (Array.isArray(data.tracks) ? data.tracks : []).map((t) => bridge.sanitizeTrack(t));
+    };
+
+    try {
+      // 1. Request direct background-playable audio tracks first (no YouTube video dock!)
+      let raw = await pull('licensed');
+      if (raw.length < 4) {
+        const extra = await pull('all');
+        raw = raw.concat(extra);
+      }
+
       const seen = new Set();
-      const clean = [];
+      const directAudio = [];
+      const fallbackOther = [];
       for (const item of raw) {
         if (!item || !item.id || seen.has(item.id)) continue;
         seen.add(item.id);
-        clean.push(bridge.sanitizeTrack(item));
+        const isJunk = JUNK_VIDEO_RE.test(item.title || '');
+        if (item.audioUrl) {
+          if (!isJunk) directAudio.push(item);
+        } else if (!isJunk) {
+          fallbackOther.push(item);
+        }
       }
+      // Prefer pure direct-audio tracks; only mix fallback if direct catalog is empty
+      const clean = directAudio.length >= 3 ? directAudio : directAudio.concat(fallbackOther);
       ecoCache.set(ck, { ts: Date.now(), tracks: clean });
       if (ecoCache.size > 30) ecoCache.delete(ecoCache.keys().next().value);
       return clean;
@@ -141,13 +164,22 @@
       b.classList.toggle('active', b.dataset.trendcat === activeTrendCat);
     });
     const cfg = TRENDING_QUERIES[activeTrendCat];
-    if ($('trendingTop50Sub')) $('trendingTop50Sub').textContent = `${cfg.label} • Loading verified tracks...`;
-    const list1 = await fetchCatalogTracks(cfg.q, 25, 1);
-    const list2 = list1.length >= 20 ? await fetchCatalogTracks(cfg.q, 25, 2) : [];
+    if ($('trendingTop50Sub')) $('trendingTop50Sub').textContent = `${cfg.label} • Loading tracks...`;
+    const bridge = getBridge();
+    const hf = bridge && typeof bridge.getHomeFeed === 'function' ? bridge.getHomeFeed() : null;
+    const homeDirect = (cfg.useHomeSeed && hf)
+      ? [...(hf.pinnedSongs || []), ...(hf.popularAlbums || []), ...(hf.newReleases || [])].filter((t) => t && t.audioUrl)
+      : [];
+    const [list1, list2] = await Promise.all([
+      fetchCatalogTracks(cfg.q, 25, 1),
+      cfg.q2 ? fetchCatalogTracks(cfg.q2, 25, 1) : Promise.resolve([])
+    ]);
     const seen = new Set();
     const merged = [];
-    for (const tr of [...list1, ...list2]) {
-      if (!seen.has(tr.id)) { seen.add(tr.id); merged.push(tr); }
+    for (const tr of [...homeDirect, ...list1, ...list2]) {
+      if (!tr || !tr.id || seen.has(tr.id)) continue;
+      seen.add(tr.id);
+      merged.push(tr);
       if (merged.length >= 50) break;
     }
     trendTracks = rankTracksWithRealSignals(merged);
@@ -309,23 +341,23 @@
       if (eng) eng.applyEqPreset('flat');
       bridge.setSafeVolume(80);
       if ($('listeningModeStatus')) $('listeningModeStatus').textContent = 'Study Mode Active: Flat EQ & calm 80% volume.';
-      bridge.showToast('Study Mode active (playback uninterrupted).');
+      bridge.showToast('Study Mode ON • Flat EQ & 80% Volume');
     } else if (modeKey === 'relax') {
       if (eng) eng.applyEqPreset('latenight');
       bridge.setSafeVolume(85);
       if ($('listeningModeStatus')) $('listeningModeStatus').textContent = 'Relax Mode Active: Warm Late-Night EQ & 85% volume.';
-      bridge.showToast('Relax Mode active (playback uninterrupted).');
+      bridge.showToast('Relax Mode ON • Warm EQ & 85% Volume');
     } else if (modeKey === 'workout') {
       if (eng) eng.applyEqPreset('workout');
       bridge.setSafeVolume(100);
       if ($('listeningModeStatus')) $('listeningModeStatus').textContent = 'Workout Mode Active: Energetic Workout EQ & 100% volume.';
-      bridge.showToast('Workout Mode active (playback uninterrupted).');
+      bridge.showToast('Workout Mode ON • Workout EQ & 100% Volume');
     } else if (modeKey === 'sleep') {
       if (eng) eng.applyEqPreset('latenight');
       bridge.setSafeVolume(65);
       bridge.setSleepTimer(30);
       if ($('listeningModeStatus')) $('listeningModeStatus').textContent = 'Sleep Mode Active: 30-min Sleep Timer & gentle 65% volume.';
-      bridge.showToast('Sleep Mode active: 30-min Sleep Timer enabled.');
+      bridge.showToast('Sleep Mode ON • 30-min Timer & 65% Volume');
     } else if (modeKey === 'travel') {
       if ($('listeningModeStatus')) $('listeningModeStatus').textContent = 'Travel Mode Active: Quick access to your downloaded & device audio.';
       bridge.switchView('offline');

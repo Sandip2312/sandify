@@ -617,12 +617,19 @@
     return Sec.safeUrl(raw || '', ALLOWED_IMAGE_HOSTS);
   }
 
+  function decodeBasicEntities(str) {
+    return String(str || '')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&');
+  }
+
   function sanitizeTrack(raw) {
     return {
       id: Sec.cleanUserInputText(raw.id || `${raw.title}-${raw.artist}`, 80),
-      title: Sec.cleanUserInputText(raw.title || 'Unknown Track', 120),
-      artist: Sec.cleanUserInputText(raw.artist || 'Unknown Artist', 120),
-      album: Sec.cleanUserInputText(raw.album || '', 120),
+      title: Sec.cleanUserInputText(decodeBasicEntities(raw.title || 'Unknown Track'), 120),
+      artist: Sec.cleanUserInputText(decodeBasicEntities(raw.artist || 'Unknown Artist'), 120),
+      album: Sec.cleanUserInputText(decodeBasicEntities(raw.album || ''), 120),
       movie: Sec.cleanUserInputText(raw.movie || '', 120),
       label: Sec.cleanUserInputText(raw.label || '', 100),
       trackNumber: Number(raw.trackNumber) || 0,
@@ -1037,6 +1044,10 @@
         ...currentQueue.slice(-30).map((t) => t && t.id).filter(Boolean)
       ])).slice(0, 60);
 
+      const existingIds = new Set(currentQueue.map((t) => t && t.id).filter(Boolean));
+      const playedSet = new Set(sessionPlayedIds);
+      const sortDirectFirst = (arr) => arr.slice().sort((a, b) => (b.audioUrl ? 1 : 0) - (a.audioUrl ? 1 : 0));
+
       try {
         const qs = new URLSearchParams({
           artist: lockedMood ? '' : primaryArtist,
@@ -1047,31 +1058,34 @@
           exclude: excludeList.join(',')
         });
         const res = await fetch(`${API_BASE}/api/recommend?${qs.toString()}`);
-        if (!res.ok) return 0;
-        const data = await res.json();
-        const recs = Array.isArray(data.tracks) ? data.tracks.map(sanitizeTrack) : [];
-        const existingIds = new Set(currentQueue.map((t) => t && t.id).filter(Boolean));
-        const playedSet = new Set(sessionPlayedIds);
-        let fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !playedSet.has(t.id) && !isTrackExcludedFromTaste(t.id));
-        if (!fresh.length) {
-          fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !isTrackExcludedFromTaste(t.id));
+        if (res.ok) {
+          const data = await res.json();
+          const recs = sortDirectFirst(Array.isArray(data.tracks) ? data.tracks.map(sanitizeTrack) : []);
+          let fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && !playedSet.has(t.id) && !isTrackExcludedFromTaste(t.id));
+          if (!fresh.length) {
+            fresh = recs.filter((t) => t.id && !existingIds.has(t.id) && t.id !== seedTrack.id && !isTrackExcludedFromTaste(t.id));
+          }
+          if (fresh.length) {
+            const addedBatch = fresh.slice(0, 15);
+            currentQueue = currentQueue.concat(addedBatch);
+            appendTracksToLiveNativeQueue(addedBatch);
+            renderQueueModal();
+            return addedBatch.length;
+          }
         }
-        if (fresh.length) {
-          const addedBatch = fresh.slice(0, 15);
-          currentQueue = currentQueue.concat(addedBatch);
-          appendTracksToLiveNativeQueue(addedBatch);
-          renderQueueModal();
-          return addedBatch.length;
-        }
-        // Fallback: if /api/recommend returned nothing fresh, query /api/search in the exact same language/artist!
+      } catch { /* continue to fallback search */ }
+
+      // Fallback 2: Direct-audio search in the same artist/language (plays seamlessly in background!)
+      try {
+        const cleanArtist = primaryArtist && primaryArtist !== 'Device Audio' && primaryArtist !== 'Unknown Artist' ? primaryArtist : '';
         const fbQ = seedLang !== 'hindi'
-          ? (primaryArtist ? `${primaryArtist} ${seedLang}` : `${seedLang} songs`)
-          : (primaryArtist || seedTitle || 'trending hindi songs');
-        const fbPage = ((Math.floor(sessionPlayedIds.length / 10)) % 10) + 1;
-        const fbRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(fbQ)}&limit=20&page=${fbPage}`);
+          ? (cleanArtist ? `${cleanArtist} ${seedLang}` : `${seedLang} hits`)
+          : (cleanArtist || 'arijit singh hits');
+        const fbPage = ((Math.floor(sessionPlayedIds.length / 10)) % 8) + 1;
+        const fbRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(fbQ)}&limit=20&page=${fbPage}&source=licensed`);
         if (fbRes.ok) {
           const fbData = await fbRes.json();
-          const fbTracks = (fbData.tracks || []).map(sanitizeTrack);
+          const fbTracks = sortDirectFirst((fbData.tracks || []).map(sanitizeTrack));
           const fbFresh = fbTracks.filter((t) => t.id && !existingIds.has(t.id) && t.id !== seedTrack.id && !isTrackExcludedFromTaste(t.id));
           if (fbFresh.length) {
             const addedFb = fbFresh.slice(0, 15);
@@ -1081,7 +1095,28 @@
             return addedFb.length;
           }
         }
-      } catch { /* ignore */ }
+      } catch { /* continue to guaranteed local homeFeed fallback */ }
+
+      // Fallback 3: Guaranteed continuous playback from loaded Home Feed / Recents (prevents stopping after last Recent song!)
+      const localPool = sortDirectFirst([
+        ...(homeFeed.popularAlbums || []),
+        ...(homeFeed.newReleases || []),
+        ...(homeFeed.focus || []),
+        ...readLocalJson(LS_HISTORY, []).map(sanitizeTrack)
+      ]);
+      const seenLocal = new Set();
+      const localFresh = localPool.filter((t) => {
+        if (!t || !t.id || t.id === seedTrack.id || existingIds.has(t.id) || seenLocal.has(t.id)) return false;
+        seenLocal.add(t.id);
+        return true;
+      });
+      if (localFresh.length) {
+        const addedLocal = localFresh.slice(0, 12);
+        currentQueue = currentQueue.concat(addedLocal);
+        appendTracksToLiveNativeQueue(addedLocal);
+        renderQueueModal();
+        return addedLocal.length;
+      }
       return 0;
     })();
 
@@ -1452,7 +1487,7 @@
     });
   }
 
-  function createTrackCarouselCard(track, idx = 0) {
+  function createTrackCarouselCard(track, idx = 0, shelfTracks = null, shelfLabel = 'Sandify Home') {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'sp-card';
@@ -1470,7 +1505,14 @@
     sub.className = 'sp-card-sub';
     sub.textContent = track.artist;
     card.append(artWrap, title, sub);
-    card.addEventListener('click', () => playFromQueue([track], 0, false, 'Sandify Home', true));
+    card.addEventListener('click', () => {
+      if (Array.isArray(shelfTracks) && shelfTracks.length > 1) {
+        const startPos = Math.max(0, Math.min(shelfTracks.length - 1, idx));
+        playFromQueue(shelfTracks, startPos, false, shelfLabel, true);
+      } else {
+        playFromQueue([track], 0, false, shelfLabel, true);
+      }
+    });
     return card;
   }
 
@@ -1882,7 +1924,7 @@
       ));
       return;
     }
-    tracks.forEach((t, idx) => container.appendChild(createTrackCarouselCard(t, idx)));
+    tracks.forEach((t, idx) => container.appendChild(createTrackCarouselCard(t, idx, tracks, 'Sandify Home')));
   }
 
   function renderRecentsShelf() {
@@ -1892,7 +1934,8 @@
     if (!hist.length) { sec.classList.add('hidden'); return; }
     sec.classList.remove('hidden');
     shelf.textContent = '';
-    hist.slice(0, 12).forEach((t, idx) => shelf.appendChild(createTrackCarouselCard(t, idx)));
+    const recentBatch = hist.slice(0, 12).map(sanitizeTrack);
+    recentBatch.forEach((t, idx) => shelf.appendChild(createTrackCarouselCard(t, idx, recentBatch, 'Recents')));
   }
 
   // --------------------------------------------------------------------------
@@ -2921,6 +2964,8 @@
           playFromQueue(currentQueue, targetIdx, false, 'Related Songs', false, '', fromAutoEnd);
         } else if (repeatMode === 'all' && currentQueue.length > 1) {
           playFromQueue(currentQueue, 0, isQueuePlaylistMode, '', false, '', fromAutoEnd);
+        } else if (fromAutoEnd && currentQueue.length > 1) {
+          playFromQueue(currentQueue, 0, isQueuePlaylistMode, '', false, '', true);
         } else if (fromAutoEnd) {
           showToast('End of queue reached.');
           updatePlayerButtons();
@@ -3584,8 +3629,13 @@
       const liveList = (isPlaylistMode && currentDetailState && Array.isArray(currentDetailState.tracks) && currentDetailState.tracks.length >= tracksRef.length)
         ? currentDetailState.tracks
         : tracksRef;
-      if (isPlaylistMode) playFromQueue(liveList, idx, true, ctxName, true, currentDetailState ? currentDetailState.id : '');
-      else playFromQueue([track], 0, false, ctxName, true);
+      if (isPlaylistMode) {
+        playFromQueue(liveList, idx, true, ctxName, true, currentDetailState ? currentDetailState.id : '');
+      } else if (Array.isArray(tracksRef) && tracksRef.length > 1) {
+        playFromQueue(tracksRef, idx, false, ctxName, true);
+      } else {
+        playFromQueue([track], 0, false, ctxName, true);
+      }
     });
 
     const btns = document.createElement('div');
