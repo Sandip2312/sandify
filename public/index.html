@@ -204,6 +204,71 @@
             <div class="sp-cat-grid" id="browseCategoriesGrid"></div>
           </div>
 
+          <!-- Phase 5: Smart Listening Modes (6 Independent Context Modes — Zero Playback Interruption) -->
+          <section class="sp-section" id="sectionListeningModes" data-secid="listening_modes" aria-labelledby="listeningModesTitle">
+            <div class="sp-section-head">
+              <div>
+                <h2 id="listeningModesTitle">Smart Listening Modes</h2>
+                <p class="sp-sec-subtitle" id="listeningModeStatus">Tailor playback &amp; controls for your activity without interrupting your song.</p>
+              </div>
+              <button type="button" class="sp-act-btn hidden" id="btnExitListeningMode">Reset Mode</button>
+            </div>
+            <div class="sp-boost-presets" id="listeningModeChips">
+              <button type="button" class="sp-preset-btn" data-lmode="driving">Driving (Voice-First)</button>
+              <button type="button" class="sp-preset-btn" data-lmode="study">Study</button>
+              <button type="button" class="sp-preset-btn" data-lmode="relax">Relax</button>
+              <button type="button" class="sp-preset-btn" data-lmode="workout">Workout</button>
+              <button type="button" class="sp-preset-btn" data-lmode="sleep">Sleep</button>
+              <button type="button" class="sp-preset-btn" data-lmode="travel">Travel</button>
+            </div>
+          </section>
+
+          <!-- Phase 5: Sandify Smart DJ (6 Dedicated Mood Modes) -->
+          <section class="sp-section" id="sectionSmartDjModes" data-secid="smart_dj" aria-labelledby="smartDjTitle">
+            <div class="sp-section-head">
+              <div>
+                <h2 id="smartDjTitle">Sandify Smart DJ</h2>
+                <p class="sp-sec-subtitle" id="smartDjActiveStatus">Pick a mood — Smart DJ builds a continuous queue from available songs.</p>
+              </div>
+              <button type="button" class="sp-act-btn hidden" id="btnSaveSmartDjPlaylist">Save DJ Playlist</button>
+            </div>
+            <div class="sp-dj-grid" id="smartDjGrid">
+              <button type="button" class="sp-dj-tile" data-djmode="relax"><strong>Relax Mode</strong><span>Calm acoustic &amp; lo-fi</span></button>
+              <button type="button" class="sp-dj-tile" data-djmode="study"><strong>Study Mode</strong><span>Instrumental &amp; focus</span></button>
+              <button type="button" class="sp-dj-tile" data-djmode="workout"><strong>Workout Mode</strong><span>High-energy beats</span></button>
+              <button type="button" class="sp-dj-tile" data-djmode="romantic"><strong>Romantic Mode</strong><span>Love &amp; soulful melodies</span></button>
+              <button type="button" class="sp-dj-tile" data-djmode="sad"><strong>Sad Music Mode</strong><span>Heartfelt emotional tracks</span></button>
+              <button type="button" class="sp-dj-tile" data-djmode="party"><strong>Party Mode</strong><span>Dance &amp; upbeat hits</span></button>
+            </div>
+          </section>
+
+          <!-- Phase 4: Dedicated Trending Top 50 with Language & Regional Filters -->
+          <section class="sp-section" id="sectionTrendingTop50" data-secid="trending_top50" aria-labelledby="trendingTop50Title">
+            <div class="sp-section-head">
+              <div>
+                <h2 id="trendingTop50Title">Trending Top 50</h2>
+                <p class="sp-sec-subtitle" id="trendingTop50Sub">Ranked from live catalog signals &amp; listening activity.</p>
+              </div>
+              <button type="button" class="sp-act-btn" id="btnPlayTrendingTop50">&#9654; Play Top 50</button>
+            </div>
+            <div class="sp-boost-presets" id="trendingFilterChips" role="tablist" aria-label="Trending Regions and Languages">
+              <button type="button" class="sp-preset-btn active" data-trendcat="top50" role="tab">Top 50</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="weekly" role="tab">Weekly</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="regional" role="tab">Regional</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="hindi" role="tab">Hindi</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="punjabi" role="tab">Punjabi</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="bhojpuri" role="tab">Bhojpuri</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="gujarati" role="tab">Gujarati</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="english" role="tab">English</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="devotional" role="tab">Devotional</button>
+              <button type="button" class="sp-preset-btn" data-trendcat="recent" role="tab">Recently Popular</button>
+            </div>
+            <div class="sp-track-table mt-10" id="trendingTop50List"></div>
+            <div class="sp-load-more-wrap hidden" id="trendingLoadMoreWrap">
+              <button type="button" class="btn btn-secondary" id="btnTrendingLoadMore">Load More Trending Songs</button>
+            </div>
+          </section>
+
           <!-- Section: Admin Custom Promo Banner -->
           <div class="sp-promo-banner hidden" id="homePromoBanner" data-secid="promo_banner">
             <div class="sp-promo-left">
@@ -300,93 +365,9 @@
           </div>
 
 
-          <!-- Phase 4: Dedicated Trending Top 50 with Language & Regional Filters -->
-          <section class="sp-section" id="sectionTrendingTop50" data-secid="trending_top50" aria-labelledby="trendingTop50Title">
-            <div class="sp-section-head">
-              <div>
-                <h2 id="trendingTop50Title">Trending Top 50</h2>
-                <p class="sp-sec-subtitle" id="trendingTop50Sub">Ranked from live catalog signals &amp; listening activity.</p>
-              </div>
-              <button type="button" class="sp-act-btn" id="btnPlayTrendingTop50">&#9654; Play Top 50</button>
-            </div>
-            <div class="sp-boost-presets" id="trendingFilterChips" role="tablist" aria-label="Trending Regions and Languages">
-              <button type="button" class="sp-preset-btn active" data-trendcat="top50" role="tab">Top 50</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="weekly" role="tab">Weekly</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="regional" role="tab">Regional</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="hindi" role="tab">Hindi</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="punjabi" role="tab">Punjabi</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="bhojpuri" role="tab">Bhojpuri</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="gujarati" role="tab">Gujarati</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="english" role="tab">English</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="devotional" role="tab">Devotional</button>
-              <button type="button" class="sp-preset-btn" data-trendcat="recent" role="tab">Recently Popular</button>
-            </div>
-            <div class="sp-track-table mt-10" id="trendingTop50List"></div>
-            <div class="sp-load-more-wrap hidden" id="trendingLoadMoreWrap">
-              <button type="button" class="btn btn-secondary" id="btnTrendingLoadMore">Load More Trending Songs</button>
-            </div>
-          </section>
 
-          <!-- Phase 4: Discover Weekly (Consent-Based Personalized Playlist) -->
-          <section class="sp-section" id="sectionDiscoverWeekly" data-secid="discover_weekly" aria-labelledby="discoverWeeklyTitle">
-            <div class="sp-section-head">
-              <div>
-                <h2 id="discoverWeeklyTitle">Discover Weekly</h2>
-                <p class="sp-sec-subtitle" id="discoverWeeklySub">Personalized from your favourite artists, languages &amp; history (consent-based).</p>
-              </div>
-              <div class="sp-apk-btns">
-                <button type="button" class="sp-act-btn" id="btnRefreshDiscoverWeekly">Refresh</button>
-                <button type="button" class="sp-act-btn" id="btnSaveDiscoverWeekly">Save Playlist</button>
-                <button type="button" class="sp-act-btn" id="btnResetDiscoverWeekly">Reset</button>
-              </div>
-            </div>
-            <div class="sp-consent-banner hidden" id="discoverWeeklyConsentBox">
-              <span>Allow Sandify to use your on-device listening history to personalize Discover Weekly?</span>
-              <div class="sp-apk-btns">
-                <button type="button" class="btn btn-primary" id="btnEnableHistoryConsent">Enable History</button>
-                <button type="button" class="btn btn-secondary" id="btnKeepBasicDiscovery">Use Basic Discovery</button>
-              </div>
-            </div>
-            <div class="sp-carousel" id="discoverWeeklyList"></div>
-          </section>
 
-          <!-- Phase 5: Sandify Smart DJ (6 Dedicated Mood Modes) -->
-          <section class="sp-section" id="sectionSmartDjModes" data-secid="smart_dj" aria-labelledby="smartDjTitle">
-            <div class="sp-section-head">
-              <div>
-                <h2 id="smartDjTitle">Sandify Smart DJ</h2>
-                <p class="sp-sec-subtitle" id="smartDjActiveStatus">Pick a mood — Smart DJ builds a continuous queue from available songs.</p>
-              </div>
-              <button type="button" class="sp-act-btn hidden" id="btnSaveSmartDjPlaylist">Save DJ Playlist</button>
-            </div>
-            <div class="sp-dj-grid" id="smartDjGrid">
-              <button type="button" class="sp-dj-tile" data-djmode="relax"><strong>Relax Mode</strong><span>Calm acoustic &amp; lo-fi</span></button>
-              <button type="button" class="sp-dj-tile" data-djmode="study"><strong>Study Mode</strong><span>Instrumental &amp; focus</span></button>
-              <button type="button" class="sp-dj-tile" data-djmode="workout"><strong>Workout Mode</strong><span>High-energy beats</span></button>
-              <button type="button" class="sp-dj-tile" data-djmode="romantic"><strong>Romantic Mode</strong><span>Love &amp; soulful melodies</span></button>
-              <button type="button" class="sp-dj-tile" data-djmode="sad"><strong>Sad Music Mode</strong><span>Heartfelt emotional tracks</span></button>
-              <button type="button" class="sp-dj-tile" data-djmode="party"><strong>Party Mode</strong><span>Dance &amp; upbeat hits</span></button>
-            </div>
-          </section>
 
-          <!-- Phase 5: Smart Listening Modes (6 Independent Context Modes — Zero Playback Interruption) -->
-          <section class="sp-section" id="sectionListeningModes" data-secid="listening_modes" aria-labelledby="listeningModesTitle">
-            <div class="sp-section-head">
-              <div>
-                <h2 id="listeningModesTitle">Smart Listening Modes</h2>
-                <p class="sp-sec-subtitle" id="listeningModeStatus">Tailor playback &amp; controls for your activity without interrupting your song.</p>
-              </div>
-              <button type="button" class="sp-act-btn hidden" id="btnExitListeningMode">Reset Mode</button>
-            </div>
-            <div class="sp-boost-presets" id="listeningModeChips">
-              <button type="button" class="sp-preset-btn" data-lmode="driving">Driving (Voice-First)</button>
-              <button type="button" class="sp-preset-btn" data-lmode="study">Study</button>
-              <button type="button" class="sp-preset-btn" data-lmode="relax">Relax</button>
-              <button type="button" class="sp-preset-btn" data-lmode="workout">Workout</button>
-              <button type="button" class="sp-preset-btn" data-lmode="sleep">Sleep</button>
-              <button type="button" class="sp-preset-btn" data-lmode="travel">Travel</button>
-            </div>
-          </section>
 
           <!-- Section: Featured Charts & Best of 2026 -->
           <div class="sp-section" data-section="charts" data-secid="charts">
@@ -418,95 +399,10 @@
         </div>
 
 
-        <!-- Phase 3: Dedicated Sandify Features Showcase (10 Actual Working Features) -->
-        <section class="sp-features-section" id="sectionFeaturesShowcase" aria-labelledby="featuresShowcaseTitle">
-          <div class="sp-section-head">
-            <div>
-              <h2 id="featuresShowcaseTitle">Why Listeners Choose Sandify</h2>
-              <p class="sp-sec-subtitle">Built for fast, clean, distraction-free listening on Web and Android.</p>
-            </div>
-            <span class="sp-shelf-tag">10 Core Features</span>
-          </div>
-          <div class="sp-features-grid">
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 1 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg></div>
-              <h3>AI Voice Assistant</h3>
-              <p>Control playback, create playlists, and search songs hands-free in Hindi, Hinglish, and Gujarati.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm2.2 12.2-6.4 2.6 2.6-6.4 6.4-2.6z"/></svg></div>
-              <h3>Music Discovery</h3>
-              <p>Explore Trending Top 50, Discover Weekly, Artist Radio, Movie Search, and Similar Songs.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z"/></svg></div>
-              <h3>5-Band Equalizer</h3>
-              <p>Fine-tune 60Hz to 14kHz bands with built-in presets or save up to 20 custom EQ profiles.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
-              <h3>Smart Music Player</h3>
-              <p>Smooth mini and full-screen player with drag-and-drop queue sorting and output limiter.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></div>
-              <h3>Spotify Playlist Import</h3>
-              <p>Bring your existing Spotify playlist titles and tracks via OAuth or CSV in seconds.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
-              <h3>Device Audio Player</h3>
-              <p>Play MP3, M4A, WAV, and FLAC audio files stored on your phone or computer.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14a6 6 0 0 0 6 6h13a5 5 0 0 0 .35-9.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg></div>
-              <h3>Permitted Offline Playback</h3>
-              <p>Save supported tracks directly on your device to listen without an internet connection.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42A8.96 8.96 0 0 0 12 4a9 9 0 1 0 9 9 8.96 8.96 0 0 0-1.97-5.61z"/></svg></div>
-              <h3>Sleep Timer</h3>
-              <p>Set playback to stop automatically after 5 to 60 minutes or at the end of the current track.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></div>
-              <h3>Smooth Crossfade</h3>
-              <p>Blend tracks seamlessly with customizable 2s to 8s fade transitions between songs.</p>
-            </article>
-            <article class="sp-feat-card">
-              <div class="sp-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></div>
-              <h3>Indian Music Categories</h3>
-              <p>Curated Hindi, Punjabi, Bhojpuri, Gujarati, Rajasthani, Marwadi, Garba, English &amp; Devotional shelves.</p>
-            </article>
-          </div>
-        </section>
 
-        <!-- Phase 3: Professional Accordion FAQ Section (12 Essential Topics) -->
-        <section class="sp-faq-section" id="sectionHomeFaq" aria-labelledby="homeFaqTitle">
-          <div class="sp-section-head">
-            <div>
-              <h2 id="homeFaqTitle">Frequently Asked Questions</h2>
-              <p class="sp-sec-subtitle">Quick answers about Sandify Web Player, Android APK, Equalizer, and Privacy.</p>
-            </div>
-          </div>
-          <div class="sp-faq-list" id="homeFaqAccordion">
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns1"><span>1. What is Sandify?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns1">Sandify ("Your Music, Your Wave") is an Indian music web platform and Android app offering multi-language discovery, playlists, a 5-band equalizer, AI voice control, and device audio playback.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns2"><span>2. How to use Sandify?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns2">Open sandify.in in any browser or install the Android APK. Browse categories, search by song, artist, or movie, tap any track to play, and sign in for free unlimited access.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns3"><span>3. How to download the Android APK?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns3">Tap "Download APK" in the top bar or open "Release Info" to verify the latest GitHub release version, actual file size, release notes, and published SHA-256 checksum before downloading.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns4"><span>4. How to install Sandify on Android?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns4">After downloading the verified APK file on Android 7.0+, tap it in your Downloads folder, allow installation from your browser if prompted, and tap Install. You can also use Sandify directly in Chrome without installing.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns5"><span>5. How to use the AI Voice Assistant?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns5">Tap the Sandify AI icon, allow microphone permission when asked, and speak in Hindi, Hinglish, or Gujarati (gu-IN). You can search songs, play moods, create playlists, or type commands anytime.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns6"><span>6. How to import Spotify playlists?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns6">Open the "Spotify" / "Import" tab, sign in to your free Sandify account, and connect your Spotify account via official OAuth, paste a public playlist URL, or upload a CSV export.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns7"><span>7. How to play audio files stored on my device?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns7">Go to the Downloads section and tap "+ Play Local Files" to pick MP3, M4A, WAV, OGG, or FLAC tracks from your phone or PC with full equalizer and lock-screen controls.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns8"><span>8. How to use the 5-Band Equalizer and Custom Presets?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns8">Tap "EQ / Audio" on the player bar or "5-Band EQ" inside the full-screen player. Pick a built-in preset or adjust the 5 frequency sliders, enter a custom name, and tap Save Preset to reuse it across restarts.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns9"><span>9. How to create playlists and add multiple songs at once?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns9">Tap "+ Playlist" in Your Library to create a playlist. Inside any song list or search results, tap "Select Songs", pick multiple tracks (or Select All), and tap "+ Add to Playlist" with automatic duplicate handling.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns10"><span>10. Is Sandify free?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns10">Yes. Guest listening includes 30 minutes per day, and creating a free Sandify account unlocks unlimited access with zero third-party ad trackers.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns11"><span>11. How to report a copyright issue?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns11">Tap the 3-dot menu on any song and choose "Report song / Copyright issue", or visit the Copyright &amp; DMCA page (/dmca) directly to submit a verified takedown notice.</div></div>
-            <div class="sp-faq-item"><button type="button" class="sp-faq-q" aria-expanded="false" aria-controls="faqAns12"><span>12. How to contact Sandify support?</span><span class="sp-faq-chevron" aria-hidden="true">+</span></button><div class="sp-faq-a hidden" id="faqAns12">Email our administrator directly at ecomsandip@gmail.com for technical help, feedback, privacy/DPDP requests, or copyright notices.</div></div>
-          </div>
-        </section>
 
         <!-- DPDP Privacy Bar & Legal Footer -->
-        <section class="dpdp-bar" aria-label="Privacy and DPDP Controls">
+        <section class="dpdp-bar hidden" id="dpdpPrivacyBar" aria-label="Privacy and DPDP Controls">
           <div>
             <strong>Privacy &amp; DPDP Act (India):</strong> Playlists, offline songs, and listening history stay privately on your own device. Zero third-party ad trackers.
           </div>
@@ -522,7 +418,6 @@
               <h4>Sandify</h4>
               <ul>
                 <li><a href="/about">About Sandify</a></li>
-                <li><button type="button" data-footeraction="features">Features</button></li>
                 <li><button type="button" data-footeraction="apk">Download APK</button></li>
                 <li><button type="button" data-footeraction="apkinfo">Release Info &amp; Checksum</button></li>
                 <li><button type="button" data-footeraction="stats">Listening Statistics</button></li>
@@ -534,7 +429,6 @@
             <div class="sp-footer-col">
               <h4>Support</h4>
               <ul>
-                <li><button type="button" data-footeraction="faq">FAQ</button></li>
                 <li><a href="/free-music-app-india">Help &amp; Player Guide</a></li>
                 <li><a href="/spotify-playlist-importer">Spotify Import Guide</a></li>
                 <li><a href="/ai-voice-music-player-apk">AI Voice Guide</a></li>

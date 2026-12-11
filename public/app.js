@@ -2002,6 +2002,7 @@
       if (loginMobLib) loginMobLib.textContent = `${first} (Free)`;
       heroBtn.classList.add('hidden');
       delBtn.classList.remove('hidden');
+      if ($('dpdpPrivacyBar')) $('dpdpPrivacyBar').classList.add('hidden');
       if (importGate) importGate.classList.add('hidden');
       updateDeviceBadgeUi();
       updateHeroGreeting();
@@ -2016,6 +2017,7 @@
     if (loginMobLib) loginMobLib.textContent = 'Login / Sign Up';
     heroBtn.classList.remove('hidden');
     delBtn.classList.add('hidden');
+    if ($('dpdpPrivacyBar')) $('dpdpPrivacyBar').classList.remove('hidden');
     if (importGate) importGate.classList.remove('hidden');
     updateDeviceBadgeUi();
     updateHeroGreeting();
@@ -5129,14 +5131,38 @@
       }
     }
 
-    // 3. Apply Dynamic Home Section Order (Admin Up/Down + Show/Hide)
+    // 3. Apply Dynamic Home Section Order (Admin Up/Down + Show/Hide — Safe Merge for New Sections)
     const host = $('homeDynamicSections');
     if (host && Array.isArray(publicConfig.sectionOrder) && publicConfig.sectionOrder.length) {
-      publicConfig.sectionOrder.forEach((item) => {
+      const effectiveOrder = publicConfig.sectionOrder
+        .filter((s) => s && s.id && s.id !== 'discover_weekly')
+        .map((s) => ({ id: s.id, visible: s.visible !== false }));
+
+      // Guarantee top core blocks stay above if absent from an older Worker config
+      const existingIds = new Set(effectiveOrder.map((s) => s.id));
+      const topDefaults = ['hero_banner', 'quick_grid', 'category_chips', 'categories_grid'];
+      const missingTop = topDefaults.filter((id) => !existingIds.has(id)).map((id) => ({ id, visible: true }));
+      if (missingTop.length) {
+        effectiveOrder.unshift(...missingTop);
+        missingTop.forEach((s) => existingIds.add(s.id));
+      }
+
+      // Auto-place Smart Listening Modes -> Sandify Smart DJ -> Trending Top 50 right after Browse by Language & Mood
+      // if they have not yet been saved into Admin sectionOrder
+      const newSections = ['listening_modes', 'smart_dj', 'trending_top50'].filter((id) => !existingIds.has(id));
+      if (newSections.length) {
+        const browseIdx = effectiveOrder.findIndex((s) => s.id === 'categories_grid');
+        const insertAt = browseIdx >= 0 ? browseIdx + 1 : Math.min(4, effectiveOrder.length);
+        effectiveOrder.splice(insertAt, 0, ...newSections.map((id) => ({ id, visible: true })));
+      }
+
+      effectiveOrder.forEach((item) => {
         const node = host.querySelector(`[data-secid="${item.id}"]`);
         if (!node) return;
         host.appendChild(node);
-        // Respect visibility toggle (dynamic shelves like pinned/community/recents/promo also check data)
+        if (item.id === 'hero_banner' && $('dailyPickBanner')) {
+          host.appendChild($('dailyPickBanner'));
+        }
         if (item.visible === false) {
           node.classList.add('hidden');
         } else if (!['promo_banner', 'apk_strip', 'pinned_songs', 'community_songs', 'recents'].includes(item.id)) {
@@ -7762,13 +7788,7 @@
         else if (act === 'home') switchView('home');
         else if (act === 'addsong') openAddSongModal();
         else if (act === 'notifs') openDailyNotifModal();
-        else if (act === 'features') {
-          switchView('home');
-          setTimeout(() => { if ($('sectionFeaturesShowcase')) $('sectionFeaturesShowcase').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
-        } else if (act === 'faq') {
-          switchView('home');
-          setTimeout(() => { if ($('sectionHomeFaq')) $('sectionHomeFaq').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
-        } else if (act === 'stats') {
+        else if (act === 'stats') {
           if (window.SandifyEcosystem && typeof window.SandifyEcosystem.openStatsModal === 'function') window.SandifyEcosystem.openStatsModal();
         } else if (act === 'artisthub') {
           if (window.SandifyEcosystem && typeof window.SandifyEcosystem.openArtistHubModal === 'function') window.SandifyEcosystem.openArtistHubModal();
@@ -7901,27 +7921,7 @@
       });
     });
 
-    // Phase 3 Bindings: FAQ Accordion, Multi-Select, Custom EQ, Confirm & Rename Modals
-    document.querySelectorAll('#homeFaqAccordion .sp-faq-q').forEach((qBtn) => {
-      qBtn.addEventListener('click', () => {
-        const targetId = qBtn.getAttribute('aria-controls');
-        const ans = targetId ? $(targetId) : null;
-        const expanded = qBtn.getAttribute('aria-expanded') === 'true';
-        document.querySelectorAll('#homeFaqAccordion .sp-faq-q').forEach((other) => {
-          if (other !== qBtn) {
-            other.setAttribute('aria-expanded', 'false');
-            const oid = other.getAttribute('aria-controls');
-            if (oid && $(oid)) $(oid).classList.add('hidden');
-            const ch = other.querySelector('.sp-faq-chevron');
-            if (ch) ch.textContent = '+';
-          }
-        });
-        qBtn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-        if (ans) ans.classList.toggle('hidden', expanded);
-        const chev = qBtn.querySelector('.sp-faq-chevron');
-        if (chev) chev.textContent = expanded ? '+' : '−';
-      });
-    });
+    // Phase 3 Bindings: Multi-Select, Custom EQ, Confirm & Rename Modals
 
     if ($('btnDetailSelectMode')) {
       $('btnDetailSelectMode').addEventListener('click', () => {

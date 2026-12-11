@@ -1,7 +1,7 @@
 /* ============================================================================
  * Sandify Ecosystem Module (sandify-ecosystem.js) — Phases 4, 5 & 6
  *  - Phase 4: Trending Top 50 (10 Filters + Pagination), Regional Discovery,
- *             Artist Radio, Search History, Similar Songs, Discover Weekly
+ *             Artist Radio, Search History, Similar Songs
  *  - Phase 5: Sandify Smart DJ (6 Mood Modes) & 6 Smart Listening Modes
  *             (Driving Voice-First Overlay, Study, Relax, Workout, Sleep, Travel)
  *  - Phase 6: Consent-Based Listening Statistics, User Data JSON Export (No Secrets),
@@ -17,7 +17,6 @@
   const LS_HISTORY_CONSENT = 'sandify_hist_consent_v1'; // 'yes' | 'no' | ''
   const LS_PLAY_EVENTS = 'sandify_local_play_events_v1';
   const LS_SEARCH_HISTORY = 'sandify_search_history_v1';
-  const LS_DISCOVER_CACHE = 'sandify_discover_weekly_v1';
   const LS_PROFILE_PREFS = 'sandify_profile_prefs_v1';
   const LS_CLOUD_SYNC = 'sandify_cloud_sync_pref_v1';
   const LS_SHARE_META = 'sandify_playlist_shares_v1';
@@ -161,96 +160,16 @@
   }
 
   // ============================================================================
-  // PHASE 4.6: DISCOVER WEEKLY (Consent-Based + Refresh + Reset + Save)
+  // CONSENT HELPERS (Listening History Tracking for Statistics)
   // ============================================================================
-  let discoverWeeklyTracks = [];
-
   function isHistoryConsentEnabled() {
     return global.localStorage.getItem(LS_HISTORY_CONSENT) === 'yes';
   }
   function setHistoryConsent(allowed) {
     try { global.localStorage.setItem(LS_HISTORY_CONSENT, allowed ? 'yes' : 'no'); } catch { /* ignore */ }
-    if ($('discoverWeeklyConsentBox')) $('discoverWeeklyConsentBox').classList.add('hidden');
     syncStatsConsentUi();
   }
 
-  function renderDiscoverWeeklyCards(tracks) {
-    const host = $('discoverWeeklyList');
-    const bridge = getBridge();
-    if (!host || !bridge) return;
-    host.textContent = '';
-    if (!tracks.length) {
-      const p = document.createElement('p');
-      p.className = 'status-msg';
-      p.textContent = navigator.onLine
-        ? 'Listen to a few tracks or tap Refresh to generate recommendations.'
-        : 'Connect to the internet to load Discover Weekly.';
-      host.appendChild(p);
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    tracks.slice(0, 15).forEach((tr, idx) => {
-      const card = document.createElement('div');
-      card.className = 'sp-card';
-      card.tabIndex = 0;
-      const img = document.createElement('img');
-      img.className = 'sp-card-img';
-      img.src = bridge.getSafeVisualUrl(tr.cover) || '/icons/icon-192.png';
-      img.alt = tr.title;
-      img.loading = 'lazy';
-      const title = document.createElement('div');
-      title.className = 'sp-card-title';
-      title.textContent = tr.title;
-      const sub = document.createElement('div');
-      sub.className = 'sp-card-sub';
-      sub.textContent = tr.artist;
-      card.append(img, title, sub);
-      card.addEventListener('click', () => bridge.playQueue(tracks, idx, true, 'Discover Weekly', false));
-      frag.appendChild(card);
-    });
-    host.appendChild(frag);
-  }
-
-  async function loadDiscoverWeekly(forceRefresh = false) {
-    const consentRaw = global.localStorage.getItem(LS_HISTORY_CONSENT) || '';
-    if ($('discoverWeeklyConsentBox')) {
-      $('discoverWeeklyConsentBox').classList.toggle('hidden', Boolean(consentRaw));
-    }
-    const weekKey = `${new Date().getUTCFullYear()}-W${Math.ceil(new Date().getUTCDate() / 7)}`;
-    if (!forceRefresh) {
-      const cached = readJson(LS_DISCOVER_CACHE, null);
-      if (cached && cached.weekKey === weekKey && Array.isArray(cached.tracks) && cached.tracks.length) {
-        discoverWeeklyTracks = cached.tracks;
-        renderDiscoverWeeklyCards(discoverWeeklyTracks);
-        return;
-      }
-    }
-
-    let seedQuery = 'popular indian melodies trending songs';
-    let subText = 'Basic catalog discovery (listening history personalization is off).';
-    if (isHistoryConsentEnabled()) {
-      const events = readJson(LS_PLAY_EVENTS, []);
-      if (events.length >= 3) {
-        const artistCounts = new Map();
-        events.slice(-60).forEach((ev) => {
-          const a = String(ev.artist || '').split(',')[0].trim();
-          if (a && a !== 'Device Audio') artistCounts.set(a, (artistCounts.get(a) || 0) + 1);
-        });
-        const topArtists = [...artistCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]);
-        if (topArtists.length) {
-          seedQuery = `${topArtists.join(' ')} popular songs`;
-          subText = `Personalized for your listening history (${topArtists.join(', ')}) • Updated weekly.`;
-        }
-      } else {
-        subText = 'Listening history enabled — play 3+ tracks for deeper personalization (showing starter picks).';
-      }
-    }
-    if ($('discoverWeeklySub')) $('discoverWeeklySub').textContent = subText;
-    const tracks = await fetchCatalogTracks(seedQuery, 15, 1);
-    discoverWeeklyTracks = tracks;
-    writeJson(LS_DISCOVER_CACHE, { weekKey, tracks });
-    renderDiscoverWeeklyCards(tracks);
-  }
 
   // ============================================================================
   // PHASE 4.3 (ARTIST RADIO), 4.4 (SEARCH HISTORY) & 4.5 (SIMILAR SONGS)
@@ -635,24 +554,6 @@
       });
     }
 
-    // 2. Discover Weekly bindings
-    if ($('btnEnableHistoryConsent')) $('btnEnableHistoryConsent').addEventListener('click', () => { setHistoryConsent(true); loadDiscoverWeekly(true); });
-    if ($('btnKeepBasicDiscovery')) $('btnKeepBasicDiscovery').addEventListener('click', () => { setHistoryConsent(false); loadDiscoverWeekly(true); });
-    if ($('btnRefreshDiscoverWeekly')) $('btnRefreshDiscoverWeekly').addEventListener('click', () => loadDiscoverWeekly(true));
-    if ($('btnResetDiscoverWeekly')) {
-      $('btnResetDiscoverWeekly').addEventListener('click', () => {
-        global.localStorage.removeItem(LS_DISCOVER_CACHE);
-        loadDiscoverWeekly(true);
-        bridge.showToast('Discover Weekly recommendations reset.');
-      });
-    }
-    if ($('btnSaveDiscoverWeekly')) {
-      $('btnSaveDiscoverWeekly').addEventListener('click', () => {
-        if (!discoverWeeklyTracks.length) { bridge.showToast('No Discover Weekly tracks to save yet.'); return; }
-        const res = bridge.createPlaylist('Discover Weekly Mix', discoverWeeklyTracks);
-        if (res.ok) bridge.showToast('Saved Discover Weekly to your playlists!');
-      });
-    }
 
     // 3. Artist Radio & Similar Songs & Search History
     if ($('btnDetailArtistRadio')) $('btnDetailArtistRadio').addEventListener('click', startArtistRadioFromDetail);
@@ -974,7 +875,6 @@
       openStatsModal,
       openArtistHubModal,
       loadTrendingCategory,
-      loadDiscoverWeekly,
       activateSmartDjMode,
       applyListeningMode,
       buildSafeUserDataExport
@@ -984,7 +884,6 @@
     setTimeout(() => {
       if (navigator.onLine) {
         loadTrendingCategory('top50');
-        loadDiscoverWeekly(false);
       }
     }, 900);
   }
