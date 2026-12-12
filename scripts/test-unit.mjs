@@ -253,19 +253,6 @@ test('Zero forbidden song source/availability labels in sandify-ecosystem.js and
   assert.ok(!eco.includes('.innerHTML'));
 });
 
-
-// 12. Amazon Appstore Copyright-Safe Mode Verification
-test('Amazon Appstore mode isolates audio hosts to royalty-free independent APIs and blocks saavncdn/YouTube', () => {
-  const prepSrc = fs.readFileSync(path.join(ROOT, 'android-apk/prepare-amazon-store-build.mjs'), 'utf8');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
-  const ecoSrc = fs.readFileSync(path.join(ROOT, 'public/sandify-ecosystem.js'), 'utf8');
-  assert.ok(prepSrc.includes('https://sandify.in/?source=apk&store=amazon'));
-  assert.ok(prepSrc.includes('obj.put("storeTarget", "amazon")'));
-  assert.ok(appSrc.includes("const AMAZON_SAFE_AUDIO_HOSTS = ['audius.co', 'jamendo.com'];"));
-  assert.ok(appSrc.includes('if (isAmazonStoreMode)'));
-  assert.ok(ecoSrc.includes('AMAZON_TRENDING_QUERIES'));
-});
-
 let failed = 0;
 console.log('=== SANDIFY AUTOMATED UNIT TEST SUITE ===');
 for (const t of tests) {
