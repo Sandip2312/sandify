@@ -62,6 +62,72 @@
     'jamendo.com',
     new URL(API_BASE).hostname
   ];
+  const AMAZON_SAFE_AUDIO_HOSTS = ['audius.co', 'jamendo.com'];
+  const LS_STORE_TARGET = 'sandify_store_target_v1';
+  let isAmazonStoreMode = false;
+
+  function getActiveAllowedAudioHosts() {
+    return isAmazonStoreMode ? AMAZON_SAFE_AUDIO_HOSTS : ALLOWED_AUDIO_HOSTS;
+  }
+
+  // 100% Royalty-Free / Creative Commons Independent Music (Audius Open Discovery API — Zero Commercial Labels!)
+  const AUDIUS_DISCOVERY_NODES = [
+    'https://discoveryprovider.audius.co',
+    'https://discoveryprovider2.audius.co'
+  ];
+  const audiusCache = new Map();
+
+  async function fetchAudiusIndependentTracks(query = '', limit = 24) {
+    if (!navigator.onLine) return [];
+    const cleanQ = Sec.cleanUserInputText(String(query || ''), 80).trim();
+    const safeLim = Math.max(5, Math.min(40, Number(limit) || 24));
+    const ck = `${cleanQ.toLowerCase()}|${safeLim}`;
+    const hit = audiusCache.get(ck);
+    if (hit && (Date.now() - hit.ts) < 5 * 60 * 1000) return hit.tracks.slice();
+
+    const pathPart = cleanQ
+      ? `/v1/tracks/search?query=${encodeURIComponent(cleanQ)}&app_name=Sandify&limit=${safeLim}`
+      : `/v1/tracks/trending?app_name=Sandify&limit=${safeLim}`;
+
+    for (const node of AUDIUS_DISCOVERY_NODES) {
+      try {
+        const res = await fetch(`${node}${pathPart}`, { headers: { Accept: 'application/json' } });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const items = Array.isArray(json && json.data) ? json.data : [];
+        const seen = new Set();
+        const tracks = [];
+        for (const t of items) {
+          if (!t || !t.id || t.is_streamable === false) continue;
+          const id = `aud_${String(t.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)}`;
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          const artObj = t.artwork || {};
+          const rawCover = artObj['480x480'] || artObj['150x150'] || artObj['1000x1000'] || '';
+          const artistName = (t.user && (t.user.name || t.user.handle)) || 'Independent Artist';
+          tracks.push(sanitizeTrack({
+            id,
+            title: t.title || 'Independent Track',
+            artist: artistName,
+            album: t.genre || 'Independent',
+            cover: rawCover,
+            audioUrl: `${node}/v1/tracks/${encodeURIComponent(String(t.id))}/stream?app_name=Sandify`,
+            youtubeId: '',
+            externalUrl: t.permalink ? `https://audius.co${t.permalink}` : 'https://audius.co',
+            sourcePlatform: 'audius',
+            language: 'english',
+            source: 'licensed_direct'
+          }));
+        }
+        if (tracks.length) {
+          audiusCache.set(ck, { ts: Date.now(), tracks });
+          if (audiusCache.size > 25) audiusCache.delete(audiusCache.keys().next().value);
+          return tracks;
+        }
+      } catch { /* try next Audius discovery node */ }
+    }
+    return [];
+  }
 
   const LS_LIKED = 'sandify_liked_v1';
   const LS_HISTORY = 'sandify_history_v1';
@@ -482,7 +548,7 @@
       col,
       page: pagePath,
       device: deviceSummary,
-      appVersion: 'v7.5.0',
+      appVersion: 'v7.5.3',
       stack: sanitizeCrashStack(meta.stack || '')
     };
     const errUrl = `${API_BASE}/api/telemetry/error`;
@@ -637,7 +703,7 @@
       isMovieSoundtrackMatch: Boolean(raw.isMovieSoundtrackMatch),
       cover: (raw.source === 'local' && typeof raw.cover === 'string' && raw.cover.startsWith('data:image/jpeg;base64,')) ? raw.cover : (getSafeVisualUrl(raw.cover || '') || '/icons/icon-192.png'),
       artworkUri: (raw.source === 'local' && typeof raw.artworkUri === 'string' && raw.artworkUri.startsWith('file://')) ? raw.artworkUri : '',
-      audioUrl: raw.source === 'local' ? String(raw.audioUrl || '') : Sec.safeUrl(raw.audioUrl || '', ALLOWED_AUDIO_HOSTS),
+      audioUrl: raw.source === 'local' ? String(raw.audioUrl || '') : Sec.safeUrl(raw.audioUrl || '', getActiveAllowedAudioHosts()),
       youtubeId: Sec.cleanUserInputText(raw.youtubeId || '', 20),
       youtubeUrl: Sec.safeUrl(raw.youtubeUrl || '', ['www.youtube.com', 'youtube.com', 'youtu.be']),
       spotifyUrl: Sec.safeUrl(raw.spotifyUrl || '', ['open.spotify.com']),
@@ -658,6 +724,21 @@
     if (params.get('source') === 'apk') {
       try { localStorage.setItem(LS_IS_APK, '1'); } catch { /* ignore */ }
     }
+    const storeParam = (params.get('store') || '').toLowerCase();
+    if (storeParam === 'amazon') {
+      try { localStorage.setItem(LS_STORE_TARGET, 'amazon'); } catch { /* ignore */ }
+    } else if (storeParam === 'direct') {
+      try { localStorage.removeItem(LS_STORE_TARGET); } catch { /* ignore */ }
+    }
+    let nativeStoreTarget = '';
+    if (window.SandifyAndroid && typeof window.SandifyAndroid.getAppInfo === 'function') {
+      try {
+        const info = JSON.parse(window.SandifyAndroid.getAppInfo() || '{}');
+        if (info && typeof info.storeTarget === 'string') nativeStoreTarget = info.storeTarget.toLowerCase();
+      } catch { /* ignore */ }
+    }
+    const storedStoreTarget = (() => { try { return localStorage.getItem(LS_STORE_TARGET) || ''; } catch { return ''; } })();
+    isAmazonStoreMode = Boolean(storeParam === 'amazon' || nativeStoreTarget === 'amazon' || storedStoreTarget === 'amazon');
     const storedApkFlag = (() => { try { return localStorage.getItem(LS_IS_APK) === '1'; } catch { return false; } })();
 
     inAndroidApk = Boolean(
@@ -690,6 +771,33 @@
     } else if (window.innerWidth <= 520 && $('btnDownloadApkTop')) {
       $('btnDownloadApkTop').textContent = 'APK';
     }
+    if (isAmazonStoreMode) {
+      applyAmazonStoreModeUi();
+    }
+  }
+
+  function applyAmazonStoreModeUi() {
+    [
+      'btnDownloadApkTop', 'apkBannerStrip', 'homePromoBanner', 'sectionCommunitySongs',
+      'sectionPinnedSongs', 'sectionBrowseCategories', 'homeCategoryBar', 'regionalHomeShelves',
+      'btnOpenImportTop', 'btnImportPlMob', 'btnOpenAddSongSidebar', 'btnOpenAddSongHome',
+      'btnOpenAddSongSearch', 'btnAddSongMobLib', 'searchAddSongCta', 'googleStepBox',
+      'btnInstallPwaTop', 'btnInstallPwa'
+    ].forEach((id) => { if ($(id)) $(id).classList.add('hidden'); });
+
+    document.querySelectorAll('[data-nav="import"]').forEach((el) => el.classList.add('hidden'));
+    ['recommended', 'popular_artists', 'popular_radio', 'charts'].forEach((secId) => {
+      const node = document.querySelector(`[data-secid="${secId}"]`);
+      if (node) node.classList.add('hidden');
+    });
+
+    if ($('heroGreetingSub')) {
+      $('heroGreetingSub').textContent = 'Play audio files stored on your device (MP3, M4A, WAV, FLAC) and royalty-free independent music with 5-Band Equalizer, Custom Presets & Sleep Timer.';
+    }
+    if ($('btnHeroPlayTrending')) $('btnHeroPlayTrending').textContent = '▶ Play Independent Hits';
+    if ($('btnHeroLocalMusic')) $('btnHeroLocalMusic').textContent = '+ Play Device Files';
+    if ($('desktopSearchInput')) $('desktopSearchInput').placeholder = 'Search device audio or independent music...';
+    if ($('mobileSearchInput')) $('mobileSearchInput').placeholder = 'Search device audio or independent music...';
   }
 
   function getWebGlRenderer() {
@@ -1048,6 +1156,28 @@
       const playedSet = new Set(sessionPlayedIds);
       const sortDirectFirst = (arr) => arr.slice().sort((a, b) => (b.audioUrl ? 1 : 0) - (a.audioUrl ? 1 : 0));
 
+      if (isAmazonStoreMode) {
+        const indiePool = [
+          ...localSessionTracks,
+          ...(homeFeed.popularAlbums || []),
+          ...(homeFeed.newReleases || []),
+          ...(homeFeed.focus || [])
+        ];
+        let fresh = indiePool.filter((t) => t && t.id && !existingIds.has(t.id) && t.id !== seedTrack.id);
+        if (fresh.length < 4) {
+          const extra = await fetchAudiusIndependentTracks('', 18);
+          fresh = fresh.concat(extra.filter((t) => t && t.id && !existingIds.has(t.id) && t.id !== seedTrack.id));
+        }
+        if (fresh.length) {
+          const batch = fresh.slice(0, 12);
+          currentQueue = currentQueue.concat(batch);
+          appendTracksToLiveNativeQueue(batch);
+          renderQueueModal();
+          return batch.length;
+        }
+        return 0;
+      }
+
       try {
         const qs = new URLSearchParams({
           artist: lockedMood ? '' : primaryArtist,
@@ -1198,6 +1328,11 @@
   }
 
   async function loadRegionalHomeShelves() {
+    if (isAmazonStoreMode) {
+      regionalHomeShelvesData = [];
+      if ($('regionalHomeShelves')) { $('regionalHomeShelves').textContent = ''; $('regionalHomeShelves').classList.add('hidden'); }
+      return;
+    }
     const cached = readLocalJson(LS_REGIONAL_HOME_CACHE, null);
     if (cached && Array.isArray(cached.shelves) && cached.shelves.length && !regionalHomeShelvesData.length) {
       regionalHomeShelvesData = cached.shelves;
@@ -1253,6 +1388,39 @@
   }
 
   async function loadDynamicHomeFeed(explicitCategory = '') {
+    if (isAmazonStoreMode) {
+      homeFeedState = 'loading';
+      renderCarouselSkeletons($('shelfPopularAlbums'), 6);
+      renderCarouselSkeletons($('shelfNewReleases'), 6);
+      try {
+        const [indieTop, indieChill, indieFocus] = await Promise.all([
+          fetchAudiusIndependentTracks('', 18),
+          fetchAudiusIndependentTracks('acoustic chill', 14),
+          fetchAudiusIndependentTracks('lofi ambient instrumental', 14)
+        ]);
+        homeFeed = {
+          lang: 'independent',
+          langLabel: 'Independent',
+          popularAlbums: indieTop,
+          recommended: [],
+          popularArtists: [],
+          popularRadios: [],
+          newReleases: indieChill,
+          charts: [],
+          focus: indieFocus,
+          pinnedSongs: [],
+          communitySongs: [],
+          managedCategories: []
+        };
+        homeFeedState = 'ready';
+      } catch {
+        homeFeedState = 'error';
+      }
+      rebuildLiveCoverPool();
+      renderAllHomeShelves();
+      applyAmazonStoreModeUi();
+      return;
+    }
     const lang = explicitCategory || getTopTasteLanguage();
     const topArtists = getTopTasteArtistsList(3);
     lastTasteSignature = `${lang}|${topArtists.slice(0, 2).join(',')}`;
@@ -1435,7 +1603,14 @@
     const rec1 = (homeFeed.recommended || [])[0];
     const rec2 = (homeFeed.recommended || [])[1];
 
-    const items = [
+    const items = isAmazonStoreMode ? [
+      { title: `Sandify (${autoCount})`, thumbClass: 'thumb-sandify', glyph: 'S', imgUrl: getAutoSandifyTracks()[0]?.cover || '', onClick: openAutoSandifyPlaylist },
+      { title: `Liked Songs (${likedCount})`, thumbClass: 'thumb-liked', glyph: '\u2665', imgUrl: readLocalJson(LS_LIKED, [])[0]?.cover || '', onClick: openLikedPlaylist },
+      { title: `Downloads (${offCount})`, thumbClass: 'thumb-offline', glyph: '\u2193', imgUrl: offlineRecords[0]?.cover || '', onClick: () => switchView('offline') },
+      { title: 'Independent Top Hits', thumbClass: 'grad-chart-top50', glyph: '♫', imgUrl: liveCoverPool[0] || '', onClick: () => openDynamicCollection('Independent Top Hits', 'INDEPENDENT', 'Royalty-free trending tracks from independent creators', '', 'grad-chart-top50', false, liveCoverPool[0] || '') },
+      { title: 'Lo-Fi & Chill Beats', thumbClass: 'grad-bollywood', glyph: '♪', imgUrl: liveCoverPool[1] || '', onClick: () => openDynamicCollection('Lo-Fi & Chill Beats', 'INDEPENDENT', 'Relaxing independent lo-fi & study beats', 'lofi chill', 'grad-bollywood', false, liveCoverPool[1] || '') },
+      { title: 'Acoustic & Instrumental', thumbClass: 'grad-punjabi', glyph: '♬', imgUrl: liveCoverPool[2] || '', onClick: () => openDynamicCollection('Acoustic & Instrumental', 'INDEPENDENT', 'Independent acoustic & instrumental tracks', 'acoustic instrumental', 'grad-punjabi', false, liveCoverPool[2] || '') }
+    ] : [
       { title: `Sandify (${autoCount})`, thumbClass: 'thumb-sandify', glyph: 'S', imgUrl: getAutoSandifyTracks()[0]?.cover || '', onClick: openAutoSandifyPlaylist },
       { title: `Liked Songs (${likedCount})`, thumbClass: 'thumb-liked', glyph: '\u2665', imgUrl: readLocalJson(LS_LIKED, [])[0]?.cover || '', onClick: openLikedPlaylist },
       { title: `Offline (${offCount})`, thumbClass: 'thumb-offline', glyph: '\u2193', imgUrl: offlineRecords[0]?.cover || '', onClick: () => switchView('offline') },
@@ -1641,7 +1816,9 @@
       $('heroGreetingTitle').textContent = firstName ? `${greet}, ${firstName}` : `${greet} — Your Music, Your Wave`;
     }
     if ($('heroGreetingBadge')) {
-      $('heroGreetingBadge').textContent = member ? 'SANDIFY MEMBER • FREE UNLIMITED' : 'SANDIFY MUSIC PLATFORM';
+      $('heroGreetingBadge').textContent = isAmazonStoreMode
+        ? 'SANDIFY • INDEPENDENT & DEVICE AUDIO PLAYER'
+        : (member ? 'SANDIFY MEMBER • FREE UNLIMITED' : 'SANDIFY MUSIC PLATFORM');
     }
   }
 
@@ -2707,18 +2884,18 @@
         showToast('You are offline. Play Offline Downloads or Local Files.');
         return { ok: false, track, reason: 'You are currently offline.' };
       }
-      const isYouTubeTrack = Boolean(
+      const isYouTubeTrack = !isAmazonStoreMode && Boolean(
         track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId) &&
         (track.sourcePlatform === 'youtube' || track.sourcePlatform === 'youtube_music' || track.source === 'youtube' || !track.audioUrl)
       );
       let streamUrl = isYouTubeTrack ? '' : track.audioUrl;
-      if (!streamUrl && !isYouTubeTrack) {
+      if (!streamUrl && !isYouTubeTrack && !isAmazonStoreMode) {
         $('playerArtist').textContent = `${track.artist} • Matching audio...`;
         streamUrl = await resolveTrackAudioIfNeeded(track);
       }
-      const verifiedDirect = Sec.safeUrl(streamUrl, ALLOWED_AUDIO_HOSTS);
+      const verifiedDirect = Sec.safeUrl(streamUrl, getActiveAllowedAudioHosts());
       if (!verifiedDirect) {
-        if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
+        if (!isAmazonStoreMode && track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
           // Compliant official visible YouTube IFrame Player (foreground playback, branding & controls preserved)
           stopNativeMedia3IfActive();
           if (!audio.paused) audio.pause();
@@ -2735,7 +2912,7 @@
         showToast(track.spotifyUrl ? 'Tap "Spotify" badge to open this track directly in Spotify.' : 'Playable audio unavailable for this track.');
         return { ok: false, track, reason: 'Playable audio stream unavailable for this track.' };
       }
-      playableSrc = `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
+      playableSrc = (isAmazonStoreMode && verifiedDirect.includes('audius.co')) ? verifiedDirect : `${API_BASE}/api/audio-proxy?url=${encodeURIComponent(verifiedDirect)}`;
       nativePlayableUri = playableSrc;
       $('playerArtist').textContent = track.artist;
     }
@@ -3422,6 +3599,18 @@
       : '');
     const inferredArtistName = meta.artistName || (inferredMode === 'artist' ? title : '');
     const colId = `dyn_${inferredMode}_${inferredCatId || inferredArtistName || query}`;
+    if (isAmazonStoreMode) {
+      openDetailView({ id: colId, type: type || 'INDEPENDENT', title, desc, gradClass, isCircle, coverUrl, tracks: [], canDelete: false, isDynamic: false });
+      $('detailStatusMsg').textContent = 'Loading royalty-free independent tracks...';
+      const tracks = await fetchAudiusIndependentTracks(query || '', 28);
+      if (currentDetailState && currentDetailState.id === colId) {
+        currentDetailState.tracks = tracks;
+        $('detailDesc').textContent = `${desc} • ${tracks.length} songs`;
+        $('detailStatusMsg').textContent = tracks.length ? '' : 'No independent tracks available right now. You can also play your own device audio files in Downloads.';
+        renderDetailTrackList(tracks);
+      }
+      return;
+    }
 
     openStaticPlaylistView({
       id: colId,
@@ -4607,6 +4796,30 @@
 
     lastSearchQuery = q;
     activeSearchTab = 'all';
+    if (isAmazonStoreMode) {
+      if ($('searchDiscoverBox')) $('searchDiscoverBox').classList.add('hidden');
+      if ($('searchCategoryTabs')) $('searchCategoryTabs').classList.add('hidden');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = `Searching device files & independent music for "${q}"...`;
+      renderRowSkeletons($('searchResultsList'), 5);
+      const qLow = q.toLowerCase();
+      const localMatches = localSessionTracks.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(qLow));
+      const offlineMatches = offlineRecords
+        .filter((r) => `${r.title} ${r.artist}`.toLowerCase().includes(qLow))
+        .map((r) => sanitizeTrack({ id: r.id, title: r.title, artist: r.artist, cover: r.cover, audioUrl: '' }));
+      const indieMatches = await fetchAudiusIndependentTracks(q, 24);
+      const seen = new Set();
+      const combined = [];
+      for (const tr of [...localMatches, ...offlineMatches, ...indieMatches]) {
+        if (tr && tr.id && !seen.has(tr.id)) { seen.add(tr.id); combined.push(tr); }
+      }
+      lastSearchPayload = { tracks: combined, categories: { songs: combined, artists: [], albums: [], movies: [], regional: [], playlists: [] } };
+      renderTrackRowsInto($('searchResultsList'), combined, false, false, 50);
+      statusEl.textContent = combined.length
+        ? `Found ${combined.length} track(s) for "${q}".`
+        : `No independent or device tracks matched "${q}". Try searching Electronic, Lo-Fi, Acoustic, or load files from Downloads.`;
+      return;
+    }
     const srcParam = publicConfig.showSearchChips ? activeSearchSource : 'all';
     const lruKey = `${srcParam}|${q.toLowerCase()}`;
     if (inFlightSearchKey === lruKey) return; // Duplicate query prevention while request is in flight
@@ -5223,6 +5436,7 @@
 
     // 3b. Apply Main Language Filter Chips & Browse Categories Visibility
     applyHomeCategoryVisibility();
+    if (isAmazonStoreMode) applyAmazonStoreModeUi();
 
     // 4. Apply Dynamic Footer & Social Links
     const soc = publicConfig.socialLinks || {};
@@ -8862,6 +9076,8 @@
 
     window.SandifyEcosystemBridge = Object.freeze({
       apiBase: API_BASE,
+      isAmazonStoreMode: () => isAmazonStoreMode,
+      fetchAudiusIndependentTracks: (q, lim) => fetchAudiusIndependentTracks(q, lim),
       getMember: () => getMember(),
       getHomeFeed: () => homeFeed,
       getCurrentDetail: () => currentDetailState,

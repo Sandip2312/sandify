@@ -1125,6 +1125,25 @@
     setVoiceGender(nextGender) {
       this.voiceGender = normalizeVoiceGender(nextGender);
       try { localStorage.setItem(LS_AI_VOICE_GENDER, this.voiceGender); } catch { /* ignore */ }
+      if (window.SandifyEcosystemBridge && typeof window.SandifyEcosystemBridge.isAmazonStoreMode === 'function' && window.SandifyEcosystemBridge.isAmazonStoreMode()) {
+        const amzPrompts = [
+          ['Play Lo-Fi Music', 'Lo-Fi Chill'],
+          ['Play Acoustic Beats', 'Acoustic'],
+          ['Play Electronic Music', 'Electronic'],
+          ['Create My Mix playlist', 'Create Playlist'],
+          ['Next song', 'Next Song'],
+          ['Pause music', 'Pause']
+        ];
+        const chips = document.querySelectorAll('#aiQuickPromptsRow [data-aiprompt]');
+        chips.forEach((chip, i) => {
+          if (amzPrompts[i]) {
+            chip.dataset.aiprompt = amzPrompts[i][0];
+            chip.textContent = amzPrompts[i][1];
+          } else {
+            chip.classList.add('hidden');
+          }
+        });
+      }
       if (this.voiceOut) this.voiceOut.setVoiceGender(this.voiceGender);
       this.syncVoiceGenderUi();
       if (this.isOpen) {
@@ -1683,6 +1702,23 @@
         const handledLocal = await this.tryHandleLocalPhase5VoiceIntent(text);
         if (handledLocal) return;
       } catch { /* fall back to AI API */ }
+
+      // Amazon Appstore Edition: Strictly play ONLY royalty-free independent music or local playback commands
+      if (window.SandifyEcosystemBridge && typeof window.SandifyEcosystemBridge.isAmazonStoreMode === 'function' && window.SandifyEcosystemBridge.isAmazonStoreMode()) {
+        const low = text.toLowerCase();
+        if (/\b(pause|stop|ruko)\b/.test(low)) { this.callBridge('pause'); this.speakAiReplyAndLog('Playback paused.', 'en-IN'); return; }
+        if (/\b(resume|continue)\b/.test(low)) { this.callBridge('resume'); this.speakAiReplyAndLog('Resuming music.', 'en-IN'); return; }
+        if (/\b(next|skip|agla)\b/.test(low)) { this.callBridge('next'); this.speakAiReplyAndLog('Playing next track.', 'en-IN'); return; }
+        if (/\b(previous|back|pichla)\b/.test(low)) { this.callBridge('previous'); this.speakAiReplyAndLog('Playing previous track.', 'en-IN'); return; }
+        const cleanSearch = text.replace(/\b(play|chalao|sunao|music|songs?|gaane|please)\b/gi, '').trim();
+        const indieTracks = await window.SandifyEcosystemBridge.fetchAudiusIndependentTracks(cleanSearch || 'chill', 15);
+        if (indieTracks.length) {
+          await this.playVerifiedQueueWithHonestConfirm(indieTracks, cleanSearch ? `Independent • ${cleanSearch}` : 'Independent Mix', null, true, `Playing independent music${cleanSearch ? ` for "${cleanSearch}"` : ''}.`, 'en-IN');
+        } else {
+          this.speakAiReplyAndLog('No independent tracks matched right now. Try Lo-Fi, Acoustic, Electronic, or play your own device files from Downloads.', 'en-IN');
+        }
+        return;
+      }
 
       // Monotonic request sequence guarantees stale responses NEVER overwrite newer turns!
       const mySeq = ++this.requestSeq;

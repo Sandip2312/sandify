@@ -45,6 +45,33 @@
 
   const JUNK_VIDEO_RE = /(#shorts|#youtubeshorts|top\s*\d+|jukebox|mashup|nonstop|playlist\s+in\s+20\d\d)/i;
 
+  function isAmazonEdition() {
+    const b = getBridge();
+    return Boolean(b && typeof b.isAmazonStoreMode === 'function' && b.isAmazonStoreMode());
+  }
+
+  const AMAZON_TRENDING_QUERIES = {
+    top50:      { label: 'Independent Top 50',   q: '',                useHomeSeed: true },
+    weekly:     { label: 'Weekly Independent',   q: 'electronic',      useHomeSeed: true },
+    regional:   { label: 'Lo-Fi & Chill',        q: 'lofi chill',      useHomeSeed: false },
+    hindi:      { label: 'Acoustic',             q: 'acoustic',        useHomeSeed: false },
+    punjabi:    { label: 'Hip-Hop & Beats',      q: 'hip hop beats',   useHomeSeed: false },
+    bhojpuri:   { label: 'Ambient',              q: 'ambient',         useHomeSeed: false },
+    gujarati:   { label: 'Folk & World',         q: 'world folk',      useHomeSeed: false },
+    english:    { label: 'Indie Pop',            q: 'indie pop',       useHomeSeed: false },
+    devotional: { label: 'Meditation & Peace',   q: 'meditation',      useHomeSeed: false },
+    recent:     { label: 'Instrumental',         q: 'instrumental',    useHomeSeed: true }
+  };
+
+  const AMAZON_SMART_DJ_MODES = {
+    relax:    { title: 'Relax Mode',      q: 'ambient chill lofi',       eq: 'latenight' },
+    study:    { title: 'Study Mode',      q: 'piano instrumental study', eq: 'flat' },
+    workout:  { title: 'Workout Mode',    q: 'electronic workout bass',  eq: 'workout' },
+    romantic: { title: 'Romantic Mode',   q: 'acoustic romantic chill',  eq: 'bollywood' },
+    sad:      { title: 'Sad Music Mode',  q: 'emotional acoustic piano', eq: 'vocal' },
+    party:    { title: 'Party Mode',      q: 'electronic house dance',   eq: 'bass' }
+  };
+
   function readJson(key, fallback) {
     try {
       const raw = global.localStorage.getItem(key);
@@ -61,6 +88,9 @@
   async function fetchCatalogTracks(query, limit = 25, page = 1) {
     const bridge = getBridge();
     if (!bridge || !navigator.onLine) return [];
+    if (isAmazonEdition() && typeof bridge.fetchAudiusIndependentTracks === 'function') {
+      return await bridge.fetchAudiusIndependentTracks(query, limit);
+    }
     const ck = `dir|${query}|${limit}|${page}`;
     const hit = ecoCache.get(ck);
     if (hit && (Date.now() - hit.ts) < 5 * 60 * 1000) return hit.tracks.slice();
@@ -158,12 +188,16 @@
   }
 
   async function loadTrendingCategory(catKey) {
-    activeTrendCat = TRENDING_QUERIES[catKey] ? catKey : 'top50';
+    const queryMap = isAmazonEdition() ? AMAZON_TRENDING_QUERIES : TRENDING_QUERIES;
+    activeTrendCat = queryMap[catKey] ? catKey : 'top50';
     trendVisibleCount = 10;
     document.querySelectorAll('#trendingFilterChips [data-trendcat]').forEach((b) => {
       b.classList.toggle('active', b.dataset.trendcat === activeTrendCat);
+      if (isAmazonEdition() && AMAZON_TRENDING_QUERIES[b.dataset.trendcat]) {
+        b.textContent = AMAZON_TRENDING_QUERIES[b.dataset.trendcat].label.replace('Independent ', '');
+      }
     });
-    const cfg = TRENDING_QUERIES[activeTrendCat];
+    const cfg = queryMap[activeTrendCat];
     if ($('trendingTop50Sub')) $('trendingTop50Sub').textContent = `${cfg.label} • Loading tracks...`;
     const bridge = getBridge();
     const hf = bridge && typeof bridge.getHomeFeed === 'function' ? bridge.getHomeFeed() : null;
@@ -297,7 +331,7 @@
   let activeListeningMode = '';
 
   async function activateSmartDjMode(modeKey) {
-    const cfg = SMART_DJ_MODES[modeKey];
+    const cfg = (isAmazonEdition() ? AMAZON_SMART_DJ_MODES : SMART_DJ_MODES)[modeKey];
     const bridge = getBridge();
     if (!cfg || !bridge) return;
     document.querySelectorAll('#smartDjGrid [data-djmode]').forEach((b) => b.classList.toggle('active', b.dataset.djmode === modeKey));
