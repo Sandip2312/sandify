@@ -141,10 +141,9 @@ java = removeBraceBlock(java, /^[ \t]*@JavascriptInterface\r?\n[ \t]*public bool
 java = removeBraceBlock(java, /^[ \t]*@JavascriptInterface\r?\n[ \t]*public boolean hasOfflineWakeWord\s*\(\s*\)\s*\{/m, '        @JavascriptInterface\n        public boolean hasOfflineWakeWord() { return false; }\n');
 java = removeBraceBlock(java, /^[ \t]*@JavascriptInterface\r?\n[ \t]*public boolean isBackgroundWakeWordRunning\s*\(\s*\)\s*\{/m, '        @JavascriptInterface\n        public boolean isBackgroundWakeWordRunning() { return false; }\n');
 
-// 2i. Update getAppInfo() flags & Amazon Store Mode URL cleanly
-java = java.replace('obj.put("selfUpdater", true);', 'obj.put("selfUpdater", false);\n                obj.put("storeTarget", "amazon");');
+// 2i. Update getAppInfo() flags cleanly
+java = java.replace('obj.put("selfUpdater", true);', 'obj.put("selfUpdater", false);');
 java = java.replace('obj.put("backgroundWakeWord", true);', 'obj.put("backgroundWakeWord", false);');
-java = java.replace('SITE_ORIGIN + "/?source=apk"', 'SITE_ORIGIN + "/?source=apk&store=amazon"');
 
 // Final strict guard on sanitized MainActivity.java
 for (const forbidden of [
@@ -164,21 +163,6 @@ for (const forbidden of [
 
 fs.writeFileSync(mainJavaPath, java, 'utf8');
 console.log('[Amazon] Sanitized MainActivity.java cleanly (0 forbidden symbols, balanced AST)');
-
-// 2j. Patch ephemeral Capacitor config inside Android assets so Amazon APK loads ?source=apk&store=amazon
-const capAssetCfgPath = path.join(androidAppDir, 'src/main/assets/capacitor.config.json');
-if (fs.existsSync(capAssetCfgPath)) {
-  try {
-    const capObj = JSON.parse(fs.readFileSync(capAssetCfgPath, 'utf8'));
-    if (capObj && capObj.server) {
-      capObj.server.url = 'https://sandify.in/?source=apk&store=amazon';
-    }
-    fs.writeFileSync(capAssetCfgPath, JSON.stringify(capObj, null, 2), 'utf8');
-    console.log('[Amazon] Patched ephemeral capacitor.config.json -> ?source=apk&store=amazon');
-  } catch (err) {
-    console.warn('[Amazon] Could not patch ephemeral capacitor.config.json:', err.message);
-  }
-}
 
 // 3. Prune bundled assets/public/ inside APK to ONLY offline-fallback.html & icons/
 //    (Capacitor loads https://sandify.in/?source=apk live — eliminates admin/fingerprinting JS strings from APK!)
