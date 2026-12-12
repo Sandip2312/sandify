@@ -4634,3 +4634,54 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sp-multiselect-bar { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); padding: 10px 12px; }
   .sp-faq-q { min-height: 46px; font-size: 0.86rem; }
 }
+
+/* High-Converting Official APK Banner Polish (v7.5.4) */
+.sp-apk-strip {
+  background: linear-gradient(135deg, #132c1f 0%, #0f1a1c 60%, #101513 100%);
+  border: 1px solid rgba(30, 215, 96, 0.36);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  padding: 18px 20px;
+}
+.sp-apk-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.sp-apk-icon {
+  border-radius: 14px;
+  border: 1px solid rgba(30, 215, 96, 0.45);
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(30, 215, 96, 0.2);
+}
+.sp-apk-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.sp-apk-trust-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.sp-apk-trust-pills span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(30, 215, 96, 0.12);
+  border: 1px solid rgba(30, 215, 96, 0.28);
+  color: #bdf5cf;
+}
+.sp-apk-dl-cta {
+  box-shadow: 0 6px 20px rgba(30, 215, 96, 0.32);
+  font-weight: 800;
+}
+@media (max-width: 640px) {
+  .sp-apk-left { flex-direction: column; gap: 10px; }
+  .sp-apk-btns .sp-apk-dl-cta { width: 100%; }
+}

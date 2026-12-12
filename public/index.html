@@ -281,22 +281,33 @@
             <a id="promoBannerBtn" class="btn btn-primary hidden" href="#" target="_blank" rel="noopener noreferrer">Open</a>
           </div>
 
-          <!-- Section: Official APK & Live Real-Time Counter Strip -->
+          <!-- Section: Official High-Converting Android APK Banner -->
           <div class="sp-apk-strip hidden" id="apkBannerStrip" data-secid="apk_strip">
-            <div class="sp-apk-info">
-              <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
-              <p>30 min/day free guest listening &bull; Create a free account once for Lifetime Unlimited &amp; Offline playback</p>
-              <div class="sp-apk-stats hidden" id="apkStatsRow">
-                <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
-                <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
-                <span>Latest: <strong id="apkVersionBadge">Checking...</strong> (<span id="apkSizeValue">Calculating...</span>)</span>
+            <div class="sp-apk-left">
+              <img class="sp-apk-icon" src="/icons/icon-192.png" alt="Sandify Android App" width="58" height="58" loading="lazy" />
+              <div class="sp-apk-info">
+                <div class="sp-apk-kicker">OFFICIAL DIRECT ANDROID APP &bull; ZERO AD TRACKERS</div>
+                <h2 id="appNoticePill">Sandify Official Android APK &amp; Offline Music Player</h2>
+                <p>Background playback, lock-screen controls, 5-Band Equalizer &amp; AI Voice. Create a free account once for unlimited listening.</p>
+                <div class="sp-apk-trust-pills">
+                  <span>Signed Release</span>
+                  <span>Background Audio</span>
+                  <span>5-Band EQ</span>
+                  <span>Android 7.0+</span>
+                </div>
+                <div class="sp-apk-stats hidden" id="apkStatsRow">
+                  <span>APK Downloads: <strong id="liveDownloadsCount">0</strong></span>
+                  <span>Registered Members: <strong id="liveUsersCount">0</strong></span>
+                  <span>Latest: <strong id="apkVersionBadge">Checking...</strong> (<span id="apkSizeValue">Calculating...</span>)</span>
+                </div>
+                <div class="status-msg" id="downloadStatusMsg"></div>
               </div>
-              <div class="status-msg" id="downloadStatusMsg"></div>
             </div>
             <div class="sp-apk-btns">
-              <button type="button" class="btn btn-primary" id="btnDownloadApk">Download APK</button>
-              <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
+              <button type="button" class="btn btn-primary sp-apk-dl-cta" id="btnDownloadApk">&#8595; Download Official APK</button>
+              <a class="btn btn-secondary" href="/download">Install Guide</a>
               <button type="button" class="btn btn-secondary" id="btnOpenApkInfoStrip">Release Info</button>
+              <button type="button" class="btn btn-secondary" id="btnOpenSignupHero">Unlock Lifetime Free</button>
               <button type="button" class="btn btn-secondary hidden" id="btnInstallPwa">Install App</button>
             </div>
           </div>
@@ -419,6 +430,7 @@
               <ul>
                 <li><a href="/about">About Sandify</a></li>
                 <li><button type="button" data-footeraction="apk">Download APK</button></li>
+                <li><a href="/download">APK Install Guide (/download)</a></li>
                 <li><button type="button" data-footeraction="apkinfo">Release Info &amp; Checksum</button></li>
                 <li><button type="button" data-footeraction="stats">Listening Statistics</button></li>
                 <li><button type="button" data-footeraction="artisthub">Artist Hub</button></li>
